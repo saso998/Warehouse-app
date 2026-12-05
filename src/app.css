@@ -126,3 +126,13 @@ details.extra summary { font-weight: 700; color: var(--ink2); padding: 8px 0; cu
 .info dt { color: var(--ink2); }
 .info dd { margin: 0; font-weight: 600; }
 .centro { min-height: 60dvh; display: grid; place-items: center; text-align: center; color: var(--ink2); padding: 24px; }
+
+/* Procedure a passi nei moduli */
+.passi { display: flex; gap: 6px; margin: -4px 0 12px; overflow-x: auto; scrollbar-width: none; }
+.passi button { flex: none; border: 0; background: #e9e6df; border-radius: 20px; padding: 8px 12px; font-weight: 600; color: var(--ink2); }
+.passi button b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #fff; margin-right: 4px; font-size: 12px; }
+.passi button.on { background: var(--ink); color: #fff; }
+.passi button.on b { background: var(--accent); color: var(--ink); }
+.passi button.fatto b { background: var(--accent-soft); }
+.guida { font-size: 15px; color: var(--ink2); margin: 0 0 12px; }
+.azioni.fondo { position: sticky; bottom: -20px; background: var(--bg); padding: 10px 0 4px; z-index: 2; }

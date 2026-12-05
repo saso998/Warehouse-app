@@ -52,6 +52,7 @@ export const S = $state({
   arredi: [] as Arredo[],
   ultimoBackup: 0,
   modalitaSemplice: false,
+  esempi: false, // gli esempi sono già stati caricati una volta
   persistente: false,
 });
 
@@ -66,6 +67,7 @@ export async function carica() {
     const imps = Object.fromEntries(imp.map((x) => [x.k, x.v]));
     S.ultimoBackup = (imps.ultimoBackup as number) ?? 0;
     S.modalitaSemplice = (imps.modalitaSemplice as boolean) ?? false;
+    S.esempi = (imps.esempi as boolean) ?? false;
     try {
       // Chiede al browser di non cancellare i dati per liberare spazio
       S.persistente = (await navigator.storage?.persist?.()) ?? false;
@@ -95,7 +97,7 @@ export async function carica() {
   }
 }
 
-export async function setImpostazione(k: 'ultimoBackup' | 'modalitaSemplice', v: number | boolean) {
+export async function setImpostazione(k: 'ultimoBackup' | 'modalitaSemplice' | 'esempi', v: number | boolean) {
   await db.impostazioni.put({ k, v });
   (S as Record<string, unknown>)[k] = v;
 }
@@ -464,12 +466,21 @@ export function layoutVano(vanoId: ID, larghezzaUtile: number, extra?: Scatola, 
     const d = dim(s);
     out.set(s.id, { s, ...d, x: s.posizione!.x!, z: Math.max(0, Math.min(profonditaUtile - d.d, s.posizione!.profondita ?? 0)), y: 0, fuori: false, dietro: false });
   }
-  let cursore = Math.max(2, ...[...out.values()].filter((b) => b.z < 10).map((b) => b.x + b.w + 3));
+  // le scatole senza posizione vanno nel primo spazio libero della prima fila
+  const occupati = [...out.values()].filter((b) => b.z < 10).map((b) => [b.x, b.x + b.w] as [number, number]);
+  const primoLibero = (w: number) => {
+    const iv = [...occupati].sort((a, b) => a[0] - b[0]);
+    let x = 2;
+    for (const [a, b] of iv) { if (x + w + 3 <= a) break; x = Math.max(x, b + 3); }
+    return x;
+  };
   for (const s of senza) {
     const d = dim(s);
-    out.set(s.id, { s, ...d, x: cursore, z: 0, y: 0, fuori: false, dietro: false });
-    cursore += d.w + 3;
+    const x = primoLibero(d.w);
+    out.set(s.id, { s, ...d, x, z: 0, y: 0, fuori: false, dietro: false });
+    occupati.push([x, x + d.w]);
   }
+  let cursore = Math.max(2, ...occupati.map(([, b]) => b + 3));
   // pile: ogni scatola sopra quella che la regge (più giri per le pile alte)
   let restanti = lista.filter(impilata);
   for (let giro = 0; giro < 10 && restanti.length; giro++) {

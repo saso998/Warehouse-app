@@ -18,9 +18,10 @@
   import Prestito from './fogli/Prestito.svelte';
   import FormArredo from './fogli/FormArredo.svelte';
   import { S, carica } from './lib/store.svelte';
+  import { esempiAlPrimoAvvio } from './lib/esempi';
   import { nav, vistaCorrente, scheda, chiudi, installaIndietro } from './lib/nav.svelte';
 
-  onMount(() => { installaIndietro(); carica(); });
+  onMount(async () => { installaIndietro(); await carica(); await esempiAlPrimoAvvio(); });
 
   const v = $derived(vistaCorrente());
   const f = $derived(nav.foglio);

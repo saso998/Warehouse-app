@@ -6,13 +6,14 @@
   import DoveGrafico from '../components/DoveGrafico.svelte';
   import Pianta from '../components/Pianta.svelte';
   import { S, ogg, scat, mob } from '../lib/store.svelte';
+  import { caricaEsempi } from '../lib/esempi';
   import { cerca, type Risultato } from '../lib/ricerca';
   import { nav, vai, scheda, apri } from '../lib/nav.svelte';
 
   const risultati = $derived((S.rev, cerca(nav.q)));
   const primo = $derived(risultati[0]);
   const prestiti = $derived(S.oggetti.filter((o) => o.prestito));
-  const backupVecchio = $derived(S.scatole.length + S.oggetti.length > 0 && Date.now() - S.ultimoBackup > 7 * 864e5);
+  const backupVecchio = $derived(import.meta.env.MODE !== 'anteprima' && S.scatole.length + S.oggetti.length > 0 && Date.now() - S.ultimoBackup > 7 * 864e5);
 
   // Ricerca vocale (Chrome su Android la supporta)
   const SR = (globalThis as any).SpeechRecognition ?? (globalThis as any).webkitSpeechRecognition;
@@ -104,6 +105,7 @@
         <button class="btn primario largo" onclick={() => { scheda('esplora'); apri({ k: 'magazzino' }); }}>
           <Icona n="piu" /> Crea il primo magazzino
         </button>
+        <button class="btn largo" style="margin-top:10px" onclick={() => caricaEsempi()}>Prova con un esempio</button>
       </div>
     </div>
   {:else}

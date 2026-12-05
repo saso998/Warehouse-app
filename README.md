@@ -4,6 +4,11 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Questa è la
 
 ## Cosa fa già
 
+### Novità (5 dicembre, seconda parte)
+- **Scatole e oggetti al loro posto**: in ogni ripiano c'è la vista dall'alto; con "Sistema" si trascinano scatole e oggetti a destra/sinistra e avanti/indietro, e lasciandone una sopra un'altra si impilano. Con i fianchi aperti il ripiano continua nelle colonne accanto e le scatole possono stare a cavallo. Nella vista frontale le file dietro sono più chiare; "Vedi dietro" rende trasparenti quelle davanti. Anche il 3D rispetta posizioni e pile.
+- **Editor a passi**: mobile (Tipo → Misure → Interno → Posizione) con i modelli disegnati, contatori per colonne/ripiani/cassetti e pallini da trascinare sul disegno per regolare piani e divisori; magazzino (Misure → Porte e finestre → Aspetto) dove si tocca un muro per aggiungere una porta e la si trascina per spostarla.
+- **Esempi**: "Prova con un esempio" carica un capannone e una cantina (nell'anteprima si caricano da soli).
+
 ### Novità di questa versione
 - **Mobili componibili**: si parte da un modello (scaffale metallico, scaffalatura a più campate, libreria, cassettiera, carrello attrezzi, armadi, pensile, mensola, tavolo, pannello, zona) e si regola tutto: colonne con la loro larghezza, ripiani e cassetti uno per uno con la loro altezza, ante (battente, scorrevoli, a ribalta), piedi/zoccolo, spessore dei piani, fianchi aperti o chiusi, schienale, altezza da terra per mensole e pensili. L'anteprima mostra le misure; si tocca un ripiano per modificarlo.
 - **Editor del magazzino**: larghezza, profondità, altezza del soffitto, pavimento e muri; porte (legno, metallo, vetri, scorrevole), saracinesche, basculanti, portoni, varchi e finestre con muro, distanza dall'angolo, larghezza, altezza e altezza da terra, con la vista del muro in scala e i controlli (fuori dal muro, più alta del soffitto, sovrapposte).
@@ -55,6 +60,7 @@ src/
   lib/
     types.ts          modello dei dati (Magazzino, Mobile, Vano, Scatola, Oggetto, …)
     store.svelte.ts   database locale (Dexie/IndexedDB), stato in memoria, tutte le operazioni
+    esempi.ts/.json   dati di esempio (capannone e cantina)
     geometria.ts      misure, struttura dei mobili a colonne, modelli, aperture, elementi (funzioni pure)
     scena3d.ts        costruzione della scena 3D dai dati
     ricerca.ts        indice di ricerca (MiniSearch) con tolleranza agli errori
@@ -76,7 +82,6 @@ Regole principali (in `store.svelte.ts`):
 ## Prossime fasi (dal documento di progetto)
 
 2. Pianta a forma libera (stanze a L, più locali, cantine con nicchie).
-3. Scatole trascinabili sul ripiano, file davanti/dietro, pile, scaffali uniti in file.
 4. Gestione: annulla e cestino, spazi liberi.
 5. Grafica realistica.
 6. Rifinitura con tuo padre.

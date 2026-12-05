@@ -2,6 +2,7 @@
   import Icona from '../components/Icona.svelte';
   import { S, creaBackup, validaBackup, ripristinaBackup, setImpostazione } from '../lib/store.svelte';
   import { avvisa, chiedi } from '../lib/nav.svelte';
+  import { caricaEsempi } from '../lib/esempi';
 
   let lavoro = $state('');
   let errore = $state('');
@@ -79,6 +80,14 @@
       <span class="testo"><div class="t1">Modalità semplice</div><div class="t2" style="white-space:normal">Nasconde la creazione e modifica di magazzini e mobili</div></span>
       <input type="checkbox" style="width:26px;height:26px" checked={S.modalitaSemplice} onchange={(e) => setImpostazione('modalitaSemplice', (e.target as HTMLInputElement).checked)} />
     </label>
+  </div>
+
+  <div class="card">
+    <h2>Esempi</h2>
+    <div style="padding:0 16px 16px">
+      <p style="margin:4px 0 12px;color:var(--ink2)">Un capannone e una cantina già pronti, per vedere come funziona.</p>
+      <button class="btn largo" onclick={async () => { if (!S.magazzini.length || (await chiedi('Caricare gli esempi?\nI dati attuali su questo telefono verranno SOSTITUITI.', 'Carica'))) { await caricaEsempi(); avvisa('Esempi caricati'); } }}>Carica gli esempi</button>
+    </div>
   </div>
 
   <div class="card">

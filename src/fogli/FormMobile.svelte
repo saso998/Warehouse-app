@@ -136,6 +136,56 @@
   const ruota = () => { rotazione = ((rotazione + 90) % 360) as 0 | 90 | 180 | 270; };
 
   // ---- salvataggio -----------------------------------------------------------
+
+  // ---- passi: modello → misure → ripiani e cassetti → posizione ---------------
+  const PASSI = ['Tipo', 'Misure', 'Interno', 'Posizione'] as const;
+  let passo = $state(es ? 1 : 0);
+
+  // ---- regolazione semplice: totali e numeri, il resto si distribuisce da solo ----
+  const conta = (t: TipoElemento) => (colonne[0]?.elementi.filter((e) => e.tipo === t).length ?? 0);
+  function impostaNumero(t: TipoElemento, n: number) {
+    n = Math.max(0, Math.min(30, n));
+    const H = dim.h;
+    for (const c of colonne) {
+      const altri = c.elementi.filter((e) => e.tipo !== t);
+      const simili = c.elementi.filter((e) => e.tipo === t);
+      const h = simili[0]?.altezza ?? (t === 'ripiano' ? 40 : 18);
+      const nuovi = Array.from({ length: n }, (_, i) => simili[i] ?? { tipo: t, altezza: h });
+      // i cassetti stanno in basso, i ripiani sopra
+      c.elementi = t === 'cassetto' ? [...nuovi, ...altri] : [...altri, ...nuovi];
+      if (!c.elementi.length) c.elementi = [{ tipo: 'ripiano', altezza: 40 }];
+    }
+    altezzaVoluta = H; distribuisciTutte();
+  }
+  function impostaColonne(n: number) {
+    n = Math.max(1, Math.min(12, n));
+    const L = dim.l;
+    while (colonne.length < n) colonne.push(clona(colonne[colonne.length - 1]));
+    while (colonne.length > n) colonne.pop();
+    larghezzaVoluta = L; distribuisciLarghezza();
+    colSel = Math.min(colSel, colonne.length - 1);
+  }
+  function distribuisciTutte() {
+    const salva = colSel;
+    colonne.forEach((_, i) => { colSel = i; distribuisci(); });
+    colSel = salva;
+  }
+  // trascinando i piani e i divisori nel disegno
+  function regola(t: 'piano' | 'divisorio', colonna: number, pos: number, d: number) {
+    if (t === 'piano') {
+      const c = colonne[colonna - 1], sotto = c?.elementi[pos - 1], sopra = c?.elementi[pos];
+      if (!sotto || !sopra) return;
+      const dd = Math.max(-(sotto.altezza - 5), Math.min(d, sopra.altezza - 5));
+      sotto.altezza += dd; sopra.altezza -= dd;
+      colSel = colonna - 1; elSel = pos;
+    } else {
+      const a = colonne[colonna - 1], b = colonne[colonna];
+      if (!a || !b) return;
+      const dd = Math.max(-(a.larghezza - 10), Math.min(d, b.larghezza - 10));
+      a.larghezza += dd; b.larghezza -= dd;
+    }
+  }
+
   async function salva(e: SubmitEvent) {
     e.preventDefault();
     if (!codice.trim()) { errore = 'Serve un codice (es. A, B, C).'; return; }
@@ -159,58 +209,94 @@
 
 <form onsubmit={salva}>
   <h2 class="titolo">{es ? `Modifica ${ETICHETTA_TIPO[es.tipo].toLowerCase()} ${es.codice}` : 'Nuovo mobile'}</h2>
+
+  <!-- i passi: si può saltare avanti e indietro in qualsiasi momento -->
+  <div class="passi">
+    {#each PASSI as p, i}
+      {#if i !== 2 || colonneTipo}
+        <button type="button" class:on={passo === i} class:fatto={passo > i} onclick={() => (passo = i)}><b>{i + 1}</b> {p}</button>
+      {/if}
+    {/each}
+  </div>
   {#if errore}<div class="errore">{errore}</div>{/if}
 
-  {#if !es}
-    <div class="campo"><span>Parti da un modello simile (scorri), poi aggiusta le misure</span>
-      <div class="scelte scorri">
-        {#each MODELLI as md (md.id)}
-          <button type="button" class:on={modello === md.id} onclick={() => applicaModello(md)}><Icona n={md.tipo} s={18} /> {md.nome}</button>
-        {/each}
-      </div>
+  {#if passo !== 0}
+    <!-- anteprima sempre visibile: tocca un ripiano per sceglierlo, trascina i pallini per regolare -->
+    <div class="card anteprima">
+      <Fronte mobile={anteprima} quote selezione={passo === 2 && elSel != null ? { colonna: colSel + 1, pos: elSel } : undefined}
+        onelemento={(c, p) => { tocca(c, p); passo = 2; }} onregola={colonneTipo ? regola : undefined} altezzaMax="26vh" />
+      <div class="misure">{Math.round(dim.l)} × {Math.round(dim.p)} × {Math.round(dim.h)} cm{z ? ` · a ${z} cm da terra` : ''}{colonneTipo ? ' · trascina i pallini per regolare' : ''}</div>
     </div>
   {/if}
 
-  <div class="riga-campi">
-    <label class="campo" style="flex:0 0 96px"><span>Codice</span><input bind:value={codice} maxlength="4" style="text-transform:uppercase" /></label>
-    <label class="campo"><span>Descrizione (facoltativa)</span><input bind:value={nome} placeholder="es. vicino alla porta" /></label>
-  </div>
-
-  <!-- anteprima con le misure: tocca un ripiano o un cassetto per modificarlo -->
-  <div class="card anteprima">
-    <Fronte mobile={anteprima} quote selezione={elSel == null ? undefined : { colonna: colSel + 1, pos: elSel }} onelemento={tocca} altezzaMax="28vh" />
-    <div class="misure">{Math.round(dim.l)} × {Math.round(dim.p)} × {Math.round(dim.h)} cm (largh. × prof. × alt.){z ? ` · a ${z} cm da terra` : ''}</div>
-  </div>
-
-  {#if colonneTipo}
-    <!-- ===== struttura a colonne ===== -->
-    <div class="campo"><span>Colonne (da sinistra a destra)</span>
-      <div class="scelte">
-        {#each colonne as _, i}
-          <button type="button" class:on={colSel === i} onclick={() => { colSel = i; elSel = null; }}>Colonna {i + 1}</button>
-        {/each}
-        <button type="button" onclick={aggiungiColonna}><Icona n="piu" s={18} /> Colonna</button>
-      </div>
+  {#if passo === 0}
+    <!-- ===== 1. che mobile è ===== -->
+    <p class="guida">Scegli quello che gli somiglia di più. Le misure si sistemano dopo.</p>
+    <div class="modelli">
+      {#each MODELLI as md (md.id)}
+        {@const prova = { id: 'm-' + md.id, magazzinoId: '', tipo: md.tipo, codice: '', nRipiani: md.valori.nRipiani ?? 0, nCassetti: 0, ...md.valori, x: 0, y: 0, z: 0, creato: 0 } as Mobile}
+        <button type="button" class="modello" class:on={modello === md.id} onclick={() => { applicaModello(md); passo = 1; }}>
+          <div class="mini"><Fronte mobile={prova} altezzaMax="90px" /></div>
+          <span>{md.nome}</span>
+        </button>
+      {/each}
     </div>
-
+  {:else if passo === 1}
+    <!-- ===== 2. misure principali ===== -->
+    <div class="riga-campi">
+      <label class="campo" style="flex:0 0 96px"><span>Codice</span><input bind:value={codice} maxlength="4" style="text-transform:uppercase" /></label>
+      <label class="campo"><span>Descrizione (facoltativa)</span><input bind:value={nome} placeholder="es. vicino alla porta" /></label>
+    </div>
+    {#if colonneTipo}
+      <div class="riga-campi">
+        <label class="campo"><span>Larghezza cm</span><input type="number" inputmode="numeric" value={Math.round(dim.l)} onchange={(e) => { larghezzaVoluta = Number((e.target as HTMLInputElement).value); distribuisciLarghezza(); }} /></label>
+        <label class="campo"><span>Altezza cm</span><input type="number" inputmode="numeric" value={Math.round(dim.h)} onchange={(e) => { altezzaVoluta = Number((e.target as HTMLInputElement).value); distribuisciTutte(); }} /></label>
+        <label class="campo"><span>Profondità cm</span><input type="number" inputmode="numeric" bind:value={profondita} /></label>
+      </div>
+      <div class="contatori">
+        <div class="campo"><span>Colonne</span><div class="stepper"><button type="button" onclick={() => impostaColonne(colonne.length - 1)}>−</button><output>{colonne.length}</output><button type="button" onclick={() => impostaColonne(colonne.length + 1)}>+</button></div></div>
+        <div class="campo"><span>Ripiani</span><div class="stepper"><button type="button" onclick={() => impostaNumero('ripiano', conta('ripiano') - 1)}>−</button><output>{conta('ripiano')}</output><button type="button" onclick={() => impostaNumero('ripiano', conta('ripiano') + 1)}>+</button></div></div>
+        <div class="campo"><span>Cassetti</span><div class="stepper"><button type="button" onclick={() => impostaNumero('cassetto', conta('cassetto') - 1)}>−</button><output>{conta('cassetto')}</output><button type="button" onclick={() => impostaNumero('cassetto', conta('cassetto') + 1)}>+</button></div></div>
+      </div>
+      <p class="guida">Ripiani e cassetti valgono per ogni colonna e si dividono lo spazio in parti uguali. Se non sono tutti uguali, passa a <button type="button" class="link" onclick={() => (passo = 2)}>Interno</button>.</p>
+    {:else}
+      <div class="riga-campi">
+        <label class="campo"><span>Largh. cm</span><input type="number" inputmode="numeric" bind:value={larghezza} /></label>
+        <label class="campo"><span>Prof. cm</span><input type="number" inputmode="numeric" bind:value={profondita} /></label>
+        <label class="campo"><span>Alt. cm</span><input type="number" inputmode="numeric" bind:value={altezza} /></label>
+      </div>
+      {#if tipo === 'tavolo'}
+        <div class="campo"><span>Ripiani</span>
+          <div class="scelte">
+            <button type="button" class:on={nRipiani < 2} onclick={() => (nRipiani = 1)}>Solo piano</button>
+            <button type="button" class:on={nRipiani >= 2} onclick={() => (nRipiani = 2)}>Piano + ripiano sotto</button>
+          </div>
+        </div>
+      {/if}
+    {/if}
+    <div class="riga-campi">
+      <label class="campo"><span>Materiale</span>
+        <select bind:value={materiale}><option value="">—</option><option>metallo</option><option>legno</option><option>truciolato</option><option>plastica</option></select>
+      </label>
+      <label class="campo" style="flex:0 0 96px"><span>Colore</span><input type="color" bind:value={colore} style="height:50px;padding:4px" /></label>
+    </div>
+  {:else if passo === 2 && colonneTipo}
+    <!-- ===== 3. interno, una colonna alla volta ===== -->
+    <p class="guida">Tocca un ripiano nel disegno o nell'elenco per cambiarlo. L'altezza di un ripiano è lo spazio libero sopra il piano.</p>
+    {#if colonne.length > 1}
+      <div class="scelte" style="margin-bottom:10px">
+        {#each colonne as _, i}<button type="button" class:on={colSel === i} onclick={() => { colSel = i; elSel = null; }}>Colonna {i + 1}</button>{/each}
+      </div>
+    {/if}
     {#if col}
       <div class="card blocco">
         <div class="riga-campi">
-          <label class="campo"><span>Larghezza interna (cm)</span><input type="number" inputmode="numeric" min="5" bind:value={col.larghezza} /></label>
-          <div class="campo" style="justify-content:flex-end">
-            <div class="azioni" style="flex-wrap:nowrap">
-              {#if colonne.length > 1}
-                <button type="button" class="btn piccolo" onclick={copiaSuTutte} title="Copia questa colonna sulle altre"><Icona n="copia" s={18} /> Su tutte</button>
-                <button type="button" class="btn piccolo pericolo" onclick={togliColonna} aria-label="Togli colonna"><Icona n="elimina" s={18} /></button>
-              {/if}
-            </div>
-          </div>
+          <label class="campo"><span>Larghezza colonna {colSel + 1} (cm)</span><input type="number" inputmode="numeric" min="5" bind:value={col.larghezza} /></label>
+          {#if colonne.length > 1}<button type="button" class="btn piccolo" style="align-self:flex-end;margin-bottom:14px" onclick={copiaSuTutte}><Icona n="copia" s={18} /> Uguale per tutte</button>{/if}
         </div>
         <div class="campo"><span>Ante</span>
           <div class="scelte">{#each ANTE as a}<button type="button" class:on={col.ante === a.k} onclick={() => (col.ante = a.k)}>{a.t}</button>{/each}</div>
         </div>
-
-        <div class="campo" style="margin-bottom:6px"><span>Ripiani e cassetti (dall'alto) — altezza in cm</span></div>
         <div class="elementi">
           {#each [...col.elementi.keys()].reverse() as i (i)}
             {@const el = col.elementi[i]}
@@ -219,100 +305,79 @@
                 <Icona n={el.tipo === 'cassetto' ? 'cassetto' : 'ripiano'} s={20} />
                 {el.tipo === 'cassetto' ? 'Cassetto' : 'Ripiano'}
               </button>
-              <input type="number" inputmode="numeric" min="3" bind:value={el.altezza} aria-label="Altezza in cm" title={el.tipo === 'ripiano' ? 'Spazio utile sopra il ripiano' : 'Altezza del cassetto'} />
-              <button type="button" class="icona-btn" onclick={() => sposta(i, 1)} aria-label="Su" disabled={i === col.elementi.length - 1}><Icona n="su" s={20} /></button>
-              <button type="button" class="icona-btn" onclick={() => sposta(i, -1)} aria-label="Giù" disabled={i === 0}><Icona n="giu" s={20} /></button>
-              <button type="button" class="icona-btn" onclick={() => togli(i)} aria-label="Togli" style="color:var(--danger)"><Icona n="x" s={20} /></button>
+              <div class="stepper piccolo">
+                <button type="button" onclick={() => (el.altezza = Math.max(3, el.altezza - 1))} aria-label="Meno">−</button>
+                <input type="number" inputmode="numeric" min="3" bind:value={el.altezza} aria-label="Altezza in cm" />
+                <button type="button" onclick={() => (el.altezza += 1)} aria-label="Più">+</button>
+              </div>
+              {#if elSel === i}
+                <button type="button" class="icona-btn" onclick={() => sposta(i, 1)} aria-label="Su" disabled={i === col.elementi.length - 1}><Icona n="su" s={20} /></button>
+                <button type="button" class="icona-btn" onclick={() => sposta(i, -1)} aria-label="Giù" disabled={i === 0}><Icona n="giu" s={20} /></button>
+                <button type="button" class="icona-btn" onclick={() => togli(i)} aria-label="Togli" style="color:var(--danger)"><Icona n="elimina" s={20} /></button>
+              {/if}
             </div>
           {/each}
         </div>
-        <div class="azioni" style="margin-top:10px">
+        <div class="azioni" style="margin:10px 0 12px">
           <button type="button" class="btn piccolo" onclick={() => aggiungi('ripiano')}><Icona n="piu" s={18} /> Ripiano</button>
           <button type="button" class="btn piccolo" onclick={() => aggiungi('cassetto')}><Icona n="piu" s={18} /> Cassetto</button>
+          {#if colonne.length > 1}<button type="button" class="btn piccolo pericolo" onclick={togliColonna}>Togli colonna</button>{/if}
         </div>
-        <p class="nota">{elSel == null ? 'Si aggiungono in cima.' : 'Si aggiungono sopra quello selezionato.'} Per un ripiano l'altezza è lo spazio libero sopra il piano.</p>
-        <div class="riga-campi" style="align-items:flex-end">
-          <label class="campo"><span>Altezza totale voluta (cm)</span><input type="number" inputmode="numeric" bind:value={altezzaVoluta} placeholder={String(Math.round(dim.h))} /></label>
-          <button type="button" class="btn piccolo" style="margin-bottom:14px" onclick={distribuisci}>Ripiani uguali</button>
-        </div>
-      </div>
-
-      <div class="riga-campi" style="align-items:flex-end">
-        <label class="campo"><span>Larghezza totale voluta (cm)</span><input type="number" inputmode="numeric" bind:value={larghezzaVoluta} placeholder={String(Math.round(dim.l))} /></label>
-        <button type="button" class="btn piccolo" style="margin-bottom:14px" onclick={distribuisciLarghezza}>Colonne uguali</button>
       </div>
     {/if}
-
-    <div class="riga-campi">
-      <label class="campo"><span>Profondità (cm)</span><input type="number" inputmode="numeric" bind:value={profondita} /></label>
-      <label class="campo"><span>Piedi / zoccolo (cm)</span><input type="number" inputmode="numeric" bind:value={zoccolo} placeholder={String(zoccoloDi({ tipo }))} /></label>
-    </div>
-    <div class="riga-campi">
-      <label class="campo"><span>Spessore piani (cm)</span><input type="number" inputmode="decimal" bind:value={spessore} placeholder={String(spessoreDi({ tipo }))} /></label>
-      <label class="campo"><span>Da terra (cm)</span><input type="number" inputmode="numeric" bind:value={z} placeholder="0" /></label>
-    </div>
-    <div class="campo"><span>Fianchi</span>
+    <details class="extra">
+      <summary>Costruzione (piedi, spessori, fianchi, schienale)</summary>
+      <div class="riga-campi">
+        <label class="campo"><span>Piedi / zoccolo cm</span><input type="number" inputmode="numeric" bind:value={zoccolo} placeholder={String(zoccoloDi({ tipo }))} /></label>
+        <label class="campo"><span>Spessore piani cm</span><input type="number" inputmode="decimal" bind:value={spessore} placeholder={String(spessoreDi({ tipo }))} /></label>
+      </div>
       <div class="scelte">
-        <button type="button" class:on={fianchi === 'aperti'} onclick={() => (fianchi = 'aperti')}>Aperti (si passa da una colonna all'altra)</button>
-        <button type="button" class:on={fianchi === 'chiusi'} onclick={() => (fianchi = 'chiusi')}>Chiusi</button>
+        <button type="button" class:on={fianchi === 'aperti'} onclick={() => (fianchi = 'aperti')}>Fianchi aperti</button>
+        <button type="button" class:on={fianchi === 'chiusi'} onclick={() => (fianchi = 'chiusi')}>Fianchi chiusi</button>
         <button type="button" class:on={schienale} onclick={() => (schienale = !schienale)}>{schienale ? '✓ ' : ''}Schienale</button>
       </div>
-    </div>
+      <p class="guida">Con i fianchi aperti le scatole possono stare a cavallo di due colonne.</p>
+    </details>
   {:else}
-    <!-- ===== tavolo, pannello, zona ===== -->
-    <div class="riga-campi">
-      <label class="campo"><span>Largh. cm</span><input type="number" inputmode="numeric" bind:value={larghezza} /></label>
-      <label class="campo"><span>Prof. cm</span><input type="number" inputmode="numeric" bind:value={profondita} /></label>
-      <label class="campo"><span>Alt. cm</span><input type="number" inputmode="numeric" bind:value={altezza} /></label>
-    </div>
-    {#if tipo === 'tavolo'}
-      <div class="campo"><span>Ripiani</span>
-        <div class="scelte">
-          <button type="button" class:on={nRipiani < 2} onclick={() => (nRipiani = 1)}>Solo piano</button>
-          <button type="button" class:on={nRipiani >= 2} onclick={() => (nRipiani = 2)}>Piano + ripiano sotto</button>
-        </div>
-      </div>
-    {:else if tipo === 'pannello'}
-      <label class="campo"><span>Da terra (cm)</span><input type="number" inputmode="numeric" bind:value={z} /></label>
-    {/if}
-  {/if}
-
-  <div class="riga-campi">
-    <label class="campo"><span>Materiale</span>
-      <select bind:value={materiale}>
-        <option value="">—</option><option>metallo</option><option>legno</option><option>truciolato</option><option>plastica</option>
-      </select>
-    </label>
-    <label class="campo" style="flex:0 0 96px"><span>Colore</span><input type="color" bind:value={colore} style="height:50px;padding:4px" /></label>
-  </div>
-
-  <!-- ===== posizione ===== -->
-  <div class="campo">
-    <span>Dove si trova (trascinalo; il bordo scuro è il davanti)</span>
-    <div class="scelte">
+    <!-- ===== 4. posizione ===== -->
+    <p class="guida">Trascina il mobile dov'è nel magazzino. Il bordo scuro è il davanti, quello da cui prendi le cose.</p>
+    <div class="scelte" style="margin-bottom:8px">
       <button type="button" class:on={vista === 'pianta'} onclick={() => (vista = 'pianta')}>Pianta</button>
       <button type="button" class:on={vista === '3d'} onclick={() => (vista = '3d')}>Controlla in 3D</button>
-      <button type="button" onclick={ruota}>↻ Ruota di 90°</button>
+      <button type="button" onclick={ruota}>↻ Ruota</button>
     </div>
-    <div class="card" style="padding:6px">
+    <div class="card" style="padding:6px;margin-bottom:14px">
       {#if vista === '3d'}
         <Vista3D magazzinoId={magId} {anteprima} altezza="40vh" />
       {:else}
-        <Pianta magazzinoId={magId} {anteprima} onsposta={(_: string, nx: number, ny: number) => { x = nx; y = ny; }} altezzaMax="36vh" />
+        <Pianta magazzinoId={magId} {anteprima} onsposta={(_: string, nx: number, ny: number) => { x = nx; y = ny; }} altezzaMax="40vh" />
       {/if}
     </div>
-  </div>
+    {#if colonneTipo || tipo === 'pannello'}
+      <label class="campo"><span>Appeso al muro? Altezza da terra (cm)</span><input type="number" inputmode="numeric" bind:value={z} placeholder="0 = appoggiato a terra" /></label>
+    {/if}
+    <label class="campo"><span>Note</span><textarea bind:value={note}></textarea></label>
+  {/if}
 
-  <label class="campo"><span>Note</span><textarea bind:value={note}></textarea></label>
-
-  <div class="azioni">
-    <button type="submit" class="btn primario">Salva</button>
-    <button type="button" class="btn" onclick={chiudi}>Annulla</button>
+  <div class="azioni fondo">
+    {#if passo > 0}<button type="button" class="btn" onclick={() => (passo = passo === 3 && !colonneTipo ? 1 : passo - 1)}>Indietro</button>{/if}
+    {#if passo < 3}<button type="button" class="btn {es ? '' : 'primario'}" onclick={() => (passo = passo === 1 && !colonneTipo ? 3 : passo + 1)}>Avanti</button>{/if}
+    {#if es || passo === 3}<button type="submit" class="btn primario">Salva</button>{/if}
   </div>
+  {#if !es && passo > 0 && passo < 3}<button type="submit" class="btn largo" style="margin-top:8px">Salva così</button>{/if}
   {#if es}<button type="button" class="btn pericolo largo" style="margin-top:8px" onclick={elimina}>Elimina mobile</button>{/if}
 </form>
 
 <style>
+  .link { border: 0; background: none; color: #9a5a00; font-weight: 700; padding: 0; text-decoration: underline; }
+  .modelli { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .modello { border: 2px solid var(--line); background: #fff; border-radius: 14px; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
+  .modello.on { border-color: var(--accent); background: var(--accent-soft); }
+  .modello .mini { width: 100%; height: 96px; display: grid; place-items: center; pointer-events: none; }
+  .contatori { display: flex; gap: 10px; flex-wrap: wrap; }
+  .contatori .campo { flex: 1 1 100px; }
+  .stepper.piccolo button { width: 36px; height: 40px; font-size: 20px; }
+  .stepper.piccolo input { width: 52px; border: 0; text-align: center; font-size: 17px; font-weight: 700; padding: 0; }
   .anteprima { padding: 10px; margin-bottom: 14px; position: sticky; top: -8px; z-index: 2; box-shadow: 0 6px 16px #0000001a; }
   .misure { text-align: center; font-size: 14px; color: var(--ink2); padding-top: 4px; }
   .blocco { padding: 14px 14px 4px; margin-bottom: 14px; }

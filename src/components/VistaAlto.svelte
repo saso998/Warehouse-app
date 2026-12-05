@@ -30,7 +30,9 @@
     });
   });
 
-  const fs = $derived(Math.max(6, Math.min(14, P * 0.22, L * 0.05)));
+  // la profondità è disegnata più grande quando il ripiano è lungo e stretto (si tocca meglio)
+  const fy = $derived(Math.min(3, Math.max(1, L / (P * 2.4))));
+  const fs = $derived(Math.max(6, Math.min(14, P * fy * 0.22, L * 0.05)));
   const R = 7; // raggio dei segnaposto degli oggetti
 
   // ---- trascinamento ----------------------------------------------------
@@ -39,7 +41,7 @@
   let partenza = { x: 0, y: 0 };
   const punto = (e: PointerEvent) => {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
-    return { x: p.x, y: p.y };
+    return { x: p.x, y: p.y / fy }; // in cm reali
   };
   function giu(e: PointerEvent, tipo: 'scatola' | 'oggetto', id: string, x: number, y: number, w: number, d: number) {
     partenza = { x: e.clientX, y: e.clientY };
@@ -109,16 +111,16 @@
 </script>
 
 {#if fila}
-  <svg bind:this={svg} viewBox="{-8} {-8} {L + 16} {P + 16 + fs * 1.6}" style="width:100%;display:block;max-height:40vh;touch-action:{modifica ? 'none' : 'auto'}"
+  <svg bind:this={svg} viewBox="{-8} {-8} {L + 16} {P * fy + 16 + fs * 1.6}" style="width:100%;display:block;max-height:40vh;touch-action:{modifica ? 'none' : 'auto'}"
     role="img" aria-label="Ripiano visto dall'alto" onpointermove={muovi}>
     <!-- piano dei ripiani della fila -->
     {#each fila.segmenti as sg, i (sg.vanoId)}
-      <rect x={sg.x0} y="0" width={sg.w} height={P} fill={sg.vanoId === vanoId ? '#f3ead9' : '#ece6da'} stroke="#c9bfae" stroke-width="0.8" />
+      <rect x={sg.x0} y="0" width={sg.w} height={P * fy} fill={sg.vanoId === vanoId ? '#f3ead9' : '#ece6da'} stroke="#c9bfae" stroke-width="0.8" />
       {#if fila.segmenti.length > 1}<text x={sg.x0 + 3} y={fs * 0.9} font-size={fs * 0.6} fill="#8a8476">col. {sg.colonna}</text>{/if}
-      {#if i > 0}{#each [0, P - 4] as py}<rect x={sg.x0 - 4} y={py} width="4" height="4" fill="#3d5f8c" />{/each}{/if}
+      {#if i > 0}{#each [0, P * fy - 4] as py}<rect x={sg.x0 - 4} y={py} width="4" height="4" fill="#3d5f8c" />{/each}{/if}
     {/each}
-    <line x1="0" x2={L} y1={P} y2={P} stroke="#e07a1f" stroke-width="2.5" />
-    <text x={L / 2} y={P + fs * 1.3} text-anchor="middle" font-size={fs * 0.8} font-weight="700" fill="#9a5a00">DAVANTI</text>
+    <line x1="0" x2={L} y1={P * fy} y2={P * fy} stroke="#e07a1f" stroke-width="2.5" />
+    <text x={L / 2} y={P * fy + fs * 1.3} text-anchor="middle" font-size={fs * 0.8} font-weight="700" fill="#9a5a00">DAVANTI</text>
 
     <!-- scatole (le impilate disegnate dopo, più piccole, con il numero del piano) -->
     {#each scatole as b (b.s.id)}
@@ -130,15 +132,15 @@
       <g role="button" tabindex="-1" style="cursor:{modifica ? 'grab' : 'pointer'}"
         onpointerdown={(e) => giu(e, 'scatola', b.s.id, b.ax, P - b.z - b.d, b.w, b.d)}
         onpointerup={(e) => su(e, 'scatola', b.s.id)} onpointercancel={() => (trascina = null)} onkeydown={() => {}}>
-        <rect x={p.x + ins} y={p.y + ins} width={b.w - 2 * ins} height={b.d - 2 * ins} rx="1.5"
+        <rect x={p.x + ins} y={p.y * fy + ins} width={b.w - 2 * ins} height={b.d * fy - 2 * ins} rx="1.5"
           fill={col} stroke={tgt ? '#2f8a4c' : ev ? '#e8951c' : b.fuori ? '#c23a2b' : '#00000050'} stroke-width={tgt || ev ? 2.5 : 0.8}
           stroke-dasharray={b.fuori && !ev ? '3 2' : ''} opacity={trascina?.id === b.s.id ? 0.75 : 1} />
-        <text x={p.x + b.w / 2} y={p.y + b.d / 2 + fs * 0.35} text-anchor="middle" font-size={Math.min(fs, b.w * 0.4)} font-weight="800" fill="#1d1f23">{b.s.numero}</text>
-        {#if b.y > 0}<text x={p.x + b.w - ins - 2} y={p.y + ins + fs * 0.6} text-anchor="end" font-size={fs * 0.5} fill="#1d1f23">impilata</text>{/if}
+        <text x={p.x + b.w / 2} y={(p.y + b.d / 2) * fy + fs * 0.35} text-anchor="middle" font-size={Math.min(fs, b.w * 0.4)} font-weight="800" fill="#1d1f23">{b.s.numero}</text>
+        {#if b.y > 0}<text x={p.x + b.w - ins - 2} y={p.y * fy + ins + fs * 0.6} text-anchor="end" font-size={fs * 0.5} fill="#1d1f23">impilata</text>{/if}
       </g>
     {/each}
     {#if bersaglio && trascina}
-      <text x={bersaglio.ax + bersaglio.w / 2} y={P - bersaglio.z - bersaglio.d - 2} text-anchor="middle" font-size={fs * 0.7} font-weight="700" fill="#2f8a4c">metti sopra la {bersaglio.s.numero}</text>
+      <text x={bersaglio.ax + bersaglio.w / 2} y={(P - bersaglio.z - bersaglio.d) * fy - 2} text-anchor="middle" font-size={fs * 0.7} font-weight="700" fill="#2f8a4c">metti sopra la {bersaglio.s.numero}</text>
     {/if}
 
     <!-- oggetti sciolti -->
@@ -147,9 +149,9 @@
       <g role="button" tabindex="-1" style="cursor:{modifica ? 'grab' : 'pointer'}"
         onpointerdown={(e) => giu(e, 'oggetto', q.o.id, q.ax, P - q.z - 2 * R, 2 * R, 2 * R)}
         onpointerup={(e) => su(e, 'oggetto', q.o.id)} onpointercancel={() => (trascina = null)} onkeydown={() => {}}>
-        <circle cx={p.x + R} cy={p.y + R} r={R} fill="#ffffff" stroke="#5f6470" stroke-width="1.2" />
-        <circle cx={p.x + R} cy={p.y + R} r="2" fill="#5f6470" />
-        <text x={p.x + R} y={p.y - 2} text-anchor="middle" font-size={fs * 0.6} fill="#1d1f23">{nomeBreve(q.o)}</text>
+        <circle cx={p.x + R} cy={(p.y + R) * fy} r={R} fill="#ffffff" stroke="#5f6470" stroke-width="1.2" />
+        <circle cx={p.x + R} cy={(p.y + R) * fy} r="2" fill="#5f6470" />
+        <text x={p.x + R} y={p.y * fy - 2} text-anchor="middle" font-size={fs * 0.6} fill="#1d1f23">{nomeBreve(q.o)}</text>
       </g>
     {/each}
   </svg>

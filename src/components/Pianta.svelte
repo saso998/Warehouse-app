@@ -4,11 +4,11 @@
   // Il bordo scuro di ogni mobile è il suo davanti.
   import { S, mag, impronta, mobiliDi, arrediDi } from '../lib/store.svelte';
   import { dimMagazzino, dimMobile, improntaDi, segmentoApertura, TIPI_APERTURA, TIPI_ARREDO } from '../lib/geometria';
-  import type { Arredo, Magazzino, Mobile, TipoMobile } from '../lib/types';
+  import type { Apertura, Arredo, Lato, Magazzino, Mobile, TipoMobile } from '../lib/types';
 
   let {
     magazzinoId, magazzino, evidMobile, evidArredo, evidApertura, modifica = false, anteprima, anteprimaArredo,
-    onmobile, onarredo, onsposta, onspostaArredo, altezzaMax = '52vh',
+    onmobile, onarredo, onsposta, onspostaArredo, altezzaMax = '52vh', onmuro, onapertura, onspostaApertura,
   }: {
     magazzinoId: string;
     magazzino?: Magazzino; // anteprima di un magazzino non ancora salvato
@@ -23,6 +23,9 @@
     onsposta?: (id: string, x: number, y: number) => void;
     onspostaArredo?: (id: string, x: number, y: number) => void;
     altezzaMax?: string;
+    onmuro?: (lato: Lato, pos: number) => void; // tocco su un muro (per aggiungere porte e finestre)
+    onapertura?: (id: string) => void;
+    onspostaApertura?: (id: string, pos: number) => void; // se presente, le aperture si trascinano lungo il muro
   } = $props();
 
   const COLORI: Record<TipoMobile, string> = {
@@ -85,12 +88,36 @@
 
   // ---- aperture ---------------------------------------------------------
   const aperture = $derived(g?.aperture ?? []);
+  let trAp = $state<{ id: string; pos: number; d: number } | null>(null);
+  const lungo = (lato: Lato, p: { x: number; y: number }) => (lato === 'sopra' || lato === 'sotto' ? p.x : p.y);
+  function giuAp(e: PointerEvent, a: Apertura) {
+    partenza = { x: e.clientX, y: e.clientY };
+    if (!onspostaApertura) return;
+    e.preventDefault(); e.stopPropagation();
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    trAp = { id: a.id, pos: a.pos, d: lungo(a.lato, punto(e)) - a.pos };
+  }
+  function muoviAp(e: PointerEvent, a: Apertura) {
+    if (!trAp || trAp.id !== a.id) return;
+    const L = a.lato === 'sopra' || a.lato === 'sotto' ? dim.l : dim.p;
+    trAp.pos = Math.max(0, Math.min(L - a.larghezza, Math.round((lungo(a.lato, punto(e)) - trAp.d) / 5) * 5));
+  }
+  function suAp(e: PointerEvent, a: Apertura) {
+    const t = trAp; trAp = null;
+    const mosso = Math.hypot(e.clientX - partenza.x, e.clientY - partenza.y) > 4;
+    if (t && mosso) onspostaApertura?.(a.id, t.pos);
+    else onapertura?.(a.id);
+  }
+  function toccaMuro(e: PointerEvent, lato: Lato) {
+    e.stopPropagation();
+    onmuro?.(lato, Math.round(lungo(lato, punto(e))));
+  }
 </script>
 
 <svg
   bind:this={svg}
   viewBox="{-M} {-M} {dim.l + 2 * M} {dim.p + 2 * M}"
-  style="width:100%;max-height:{altezzaMax};display:block;touch-action:{modifica || anteprima || anteprimaArredo ? 'none' : 'auto'}"
+  style="width:100%;max-height:{altezzaMax};display:block;touch-action:{modifica || anteprima || anteprimaArredo || onspostaApertura ? 'none' : 'auto'}"
   role="img"
   aria-label="Pianta del magazzino"
 >
@@ -102,14 +129,23 @@
   <rect x="-10" y="-10" width={dim.l + 20} height={dim.p + 20} fill="none" stroke="#3a3d44" stroke-width="20" />
 
   <!-- porte e finestre -->
-  {#each aperture as a (a.id)}
+  <!-- muri toccabili (editor del magazzino) -->
+  {#if onmuro}
+    {#each [{ l: 'sopra', x: -30, y: -30, w: dim.l + 60, h: 40 }, { l: 'sotto', x: -30, y: dim.p - 10, w: dim.l + 60, h: 40 }, { l: 'sinistra', x: -30, y: 0, w: 40, h: dim.p }, { l: 'destra', x: dim.l - 10, y: 0, w: 40, h: dim.p }] as m (m.l)}
+      <rect x={m.x} y={m.y} width={m.w} height={m.h} fill="#e8951c" fill-opacity="0.12" stroke="#e8951c" stroke-opacity="0.5" stroke-dasharray="8 8" stroke-width="2"
+        role="button" tabindex="-1" style="cursor:copy" onpointerup={(e) => toccaMuro(e, m.l as Lato)} onkeydown={() => {}} />
+    {/each}
+  {/if}
+
+  {#each aperture.map((x) => (trAp && trAp.id === x.id ? { ...x, pos: trAp.pos } : x)) as a (a.id)}
     {@const s = segmentoApertura(g ?? {}, a)}
     {@const t = TIPI_APERTURA[a.tipo]}
     {@const ev = a.id === evidApertura}
     {@const ox = -s.nx * 10}
     {@const oy = -s.ny * 10}
     {@const col = ev ? '#e8951c' : t.porta ? '#9a5a00' : '#4f86c6'}
-    <g>
+    <g role="button" tabindex="-1" style="cursor:{onspostaApertura ? 'grab' : 'default'}" onpointerdown={(e) => giuAp(e, a)} onpointermove={(e) => muoviAp(e, a)} onpointerup={(e) => suAp(e, a)} onkeydown={() => {}}>
+      <rect x={Math.min(s.x0, s.x1) - 18} y={Math.min(s.y0, s.y1) - 18} width={Math.abs(s.x1 - s.x0) + 36} height={Math.abs(s.y1 - s.y0) + 36} fill="transparent" />
       <!-- buco nel muro -->
       <line x1={s.x0 + ox} y1={s.y0 + oy} x2={s.x1 + ox} y2={s.y1 + oy} stroke={t.porta ? (g?.colorePavimento ?? '#ece8e1') : '#cfe3f2'} stroke-width="22" />
       {#if a.tipo === 'saracinesca' || a.tipo === 'basculante'}

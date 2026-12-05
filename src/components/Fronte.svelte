@@ -8,7 +8,7 @@
 
   let {
     mobile, evidVano, evidScatola, anteprima, onvano, onscatola, altezzaMax = '48vh',
-    quote = false, selezione, onelemento, raggiX = false,
+    quote = false, selezione, onelemento, raggiX = false, onregola,
   }: {
     mobile: Mobile;
     evidVano?: string;
@@ -21,7 +21,27 @@
     selezione?: { colonna: number; pos: number }; // elemento selezionato nell'editor
     onelemento?: (colonna: number, pos: number) => void;
     raggiX?: boolean; // le scatole davanti diventano trasparenti per vedere quelle dietro
+    /** editor: trascinando un piano (su/giù) o un divisorio (destra/sinistra) arriva la variazione in cm */
+    onregola?: (tipo: 'piano' | 'divisorio', colonna: number, pos: number, delta: number) => void;
   } = $props();
+
+  // ---- maniglie per regolare piani e divisori trascinandoli ----
+  let svgEl: SVGSVGElement;
+  let reg: { tipo: 'piano' | 'divisorio'; colonna: number; pos: number; start: number; fatto: number } | null = null;
+  const puntoSvg = (e: PointerEvent) => new DOMPoint(e.clientX, e.clientY).matrixTransform(svgEl.getScreenCTM()!.inverse());
+  function iniziaRegola(e: PointerEvent, tipo: 'piano' | 'divisorio', colonna: number, pos: number) {
+    e.stopPropagation(); e.preventDefault();
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    const p = puntoSvg(e);
+    reg = { tipo, colonna, pos, start: tipo === 'piano' ? p.y : p.x, fatto: 0 };
+  }
+  function muoviRegola(e: PointerEvent) {
+    if (!reg || !onregola) return;
+    const p = puntoSvg(e);
+    const tot = Math.round(reg.tipo === 'piano' ? reg.start - p.y : p.x - reg.start);
+    const d = tot - reg.fatto;
+    if (d) { onregola(reg.tipo, reg.colonna, reg.pos, d); reg.fatto = tot; }
+  }
 
   const C = {
     montante: '#3d5f8c', trave: '#e07a1f', legno: '#c49a64', legnoScuro: '#8a5a2e', metallo: '#9aa1a9',
@@ -116,7 +136,7 @@
   }
 </script>
 
-<svg viewBox={vb} style="width:100%;max-height:{altezzaMax};display:block" role="img" aria-label="Vista frontale">
+<svg bind:this={svgEl} viewBox={vb} style="width:100%;max-height:{altezzaMax};display:block;touch-action:{onregola ? 'none' : 'auto'}" role="img" aria-label="Vista frontale">
   <defs>
     <pattern id="fori-{mobile.id}" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="0.9" fill="#00000030" /></pattern>
   </defs>
@@ -279,6 +299,31 @@
     {/if}
     <text x={-ML + 4} y={H / 2} font-size={fs * 0.7} fill={C.ink} font-weight="700" transform="rotate(-90 {-ML + 4 + fs * 0.25} {H / 2})" text-anchor="middle">{Math.round(H)} cm</text>
     <text x={W / 2} y={H + MB - 1} text-anchor="middle" font-size={fs * 0.7} font-weight="700" fill={C.ink}>{Math.round(W)} cm</text>
+  {/if}
+
+  <!-- ===== maniglie (editor): trascina i piani su/giù e i divisori a destra/sinistra ===== -->
+  {#if quote && onregola && geo}
+    {@const rr = Math.max(4, fs * 0.45)}
+    {#each geo.colonne as c (c.n)}
+      {#each c.elementi.filter((e) => e.pos > 0) as e (e.pos)}
+        {@const yb = H - (e.tipo === 'ripiano' ? e.y0 - geo.sp / 2 : e.y0)}
+        <g role="slider" aria-label="Sposta il piano" aria-valuenow={Math.round(e.y0)} tabindex="-1" style="cursor:ns-resize"
+          onpointerdown={(ev) => iniziaRegola(ev, 'piano', c.n, e.pos)} onpointermove={muoviRegola} onpointerup={() => (reg = null)} onpointercancel={() => (reg = null)}>
+          <rect x={c.x1 - rr * 3.2} y={yb - rr * 1.6} width={rr * 3.2} height={rr * 3.2} fill="transparent" />
+          <circle cx={c.x1 - rr * 1.6} cy={yb} r={rr} fill="#fff" stroke={C.accento} stroke-width="1.6" />
+          <path d="M{c.x1 - rr * 1.6} {yb - rr * 0.55} l{-rr * 0.35} {rr * 0.3} h{rr * 0.7}z M{c.x1 - rr * 1.6} {yb + rr * 0.55} l{-rr * 0.35} {-rr * 0.3} h{rr * 0.7}z" fill={C.accento} />
+        </g>
+      {/each}
+      {#if c.n < geo.colonne.length}
+        {@const xd = c.x1 + geo.fianco / 2}
+        <g role="slider" aria-label="Sposta il divisorio" aria-valuenow={Math.round(c.x1)} tabindex="-1" style="cursor:ew-resize"
+          onpointerdown={(ev) => iniziaRegola(ev, 'divisorio', c.n, 0)} onpointermove={muoviRegola} onpointerup={() => (reg = null)} onpointercancel={() => (reg = null)}>
+          <rect x={xd - rr * 1.6} y={H - geo.zoccolo - rr * 4} width={rr * 3.2} height={rr * 3.2} fill="transparent" />
+          <circle cx={xd} cy={H - geo.zoccolo - rr * 2.4} r={rr} fill="#fff" stroke={C.accento} stroke-width="1.6" />
+          <path d="M{xd - rr * 0.55} {H - geo.zoccolo - rr * 2.4} l{rr * 0.3} {-rr * 0.35} v{rr * 0.7}z M{xd + rr * 0.55} {H - geo.zoccolo - rr * 2.4} l{-rr * 0.3} {-rr * 0.35} v{rr * 0.7}z" fill={C.accento} />
+        </g>
+      {/if}
+    {/each}
   {/if}
 </svg>
 
