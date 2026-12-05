@@ -1,30 +1,30 @@
 <script lang="ts">
   // Vista frontale di un mobile, come lo vedi stando davanti.
   // Ripiani, cassetti e scatole sono toccabili; quello cercato è evidenziato.
-  import { S, vaniPrevisti, dimMobile, layoutVano, oggettiIn, type BoxDisegno } from '../lib/store.svelte';
+  // In modalità editor (quote) mostra le misure e permette di scegliere un elemento.
+  import { S, layoutVano, oggettiIn, type BoxDisegno } from '../lib/store.svelte';
+  import { aColonne, chiaveVano, dimMobile, geometriaMobile, vaniPrevisti } from '../lib/geometria';
   import type { Mobile, Scatola, TipoVano } from '../lib/types';
 
   let {
-    mobile,
-    evidVano,
-    evidScatola,
-    anteprima,
-    onvano,
-    onscatola,
-    altezzaMax = '48vh',
+    mobile, evidVano, evidScatola, anteprima, onvano, onscatola, altezzaMax = '48vh',
+    quote = false, selezione, onelemento,
   }: {
     mobile: Mobile;
     evidVano?: string;
     evidScatola?: string;
-    anteprima?: Scatola; // scatola nuova o in modifica, disegnata ed evidenziata
+    anteprima?: Scatola;
     onvano?: (id: string) => void;
     onscatola?: (id: string) => void;
     altezzaMax?: string;
+    quote?: boolean; // mostra le misure (editor)
+    selezione?: { colonna: number; pos: number }; // elemento selezionato nell'editor
+    onelemento?: (colonna: number, pos: number) => void;
   } = $props();
 
-  const COL = {
-    montante: '#3d5f8c', trave: '#e07a1f', legno: '#b98250', legnoScuro: '#8a5a2e',
-    rosso: '#b8312a', metallo: '#9aa1a9', ink: '#1d1f23', ink2: '#5f6470', accento: '#e8951c',
+  const C = {
+    montante: '#3d5f8c', trave: '#e07a1f', legno: '#c49a64', legnoScuro: '#8a5a2e', metallo: '#9aa1a9',
+    ink: '#1d1f23', ink2: '#5f6470', accento: '#e8951c', soft: '#fdf0dc',
   };
   const coloreScatola = (s: Scatola) => {
     if (s.materiale === 'plastica trasparente') return '#d6e8f0';
@@ -32,23 +32,60 @@
     return { cartone: '#c9a06a', plastica: '#4f86c6', legno: '#a8753f', metallo: '#9aa0a6', 'plastica trasparente': '#d6e8f0' }[s.materiale];
   };
   const testoSu = (hex: string) => {
-    const n = parseInt(hex.replace('#', ''), 16);
+    const n = parseInt(hex.replace('#', '').slice(0, 6), 16);
     const l = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
     return l > 140 ? '#1d1f23' : '#ffffff';
   };
+  const schiarisci = (hex: string, k: number) => {
+    const n = parseInt(hex.replace('#', '').slice(0, 6), 16);
+    const f = (c: number) => Math.round(c + (255 - c) * k).toString(16).padStart(2, '0');
+    return `#${f((n >> 16) & 255)}${f((n >> 8) & 255)}${f(n & 255)}`;
+  };
 
-  // vani previsti dal tipo di mobile, collegati a quelli salvati (per contenuti e click)
-  const vani = $derived.by(() => {
+  // vani previsti collegati a quelli salvati (per contenuti e tocchi)
+  const idVano = $derived.by(() => {
     S.rev;
     const salvati = S.vani.filter((v) => v.mobileId === mobile.id);
-    return vaniPrevisti(mobile).map((p) => ({ ...p, id: salvati.find((v) => v.tipo === p.tipo && v.indice === p.indice)?.id }));
+    const mappa = new Map<string, string>();
+    for (const p of vaniPrevisti(mobile)) {
+      const v = salvati.find((x) => chiaveVano(x) === chiaveVano(p));
+      if (v) mappa.set(chiaveVano(p), v.id);
+    }
+    return mappa;
   });
-  const vano = (tipo: TipoVano, indice: number) => vani.find((v) => v.tipo === tipo && v.indice === indice);
+  const vid = (tipo: TipoVano, indice: number, colonna = 1) => idVano.get(chiaveVano({ tipo, indice, colonna }));
 
   const D = $derived(dimMobile(mobile));
   const W = $derived(D.l), H = $derived(D.h);
-  const ML = $derived(mobile.tipo === 'tavolo' ? 62 : 30); // margine sinistro per le etichette
-  const fs = $derived(Math.max(11, Math.min(W, H) * 0.09)); // grandezza testo in cm
+  const fs = $derived(Math.max(10, Math.min(Math.max(W, 60), Math.max(H, 60)) * 0.075));
+  const legno = $derived(mobile.materiale === 'legno' || mobile.materiale === 'truciolato');
+  const coloreCorpo = $derived(mobile.colore && mobile.colore !== '#8a8f98' ? mobile.colore : legno ? C.legno : mobile.tipo === 'scaffale' ? C.montante : C.metallo);
+
+  // --- bande (ripiani/piani) e cassetti, in coordinate SVG (y verso il basso) ---
+  type Banda = { tipo: TipoVano; indice: number; colonna: number; pos: number; x0: number; x1: number; yPiano: number; spazio: number; etichetta: string };
+  type Cassetto = { indice: number; colonna: number; pos: number; x0: number; x1: number; y0: number; y1: number };
+  const geo = $derived(aColonne(mobile) ? geometriaMobile(mobile) : null);
+  const multi = $derived((geo?.colonne.length ?? 1) > 1);
+
+  const bande = $derived.by((): Banda[] => {
+    if (geo) {
+      return geo.colonne.flatMap((c) => c.elementi.filter((e) => e.tipo === 'ripiano').map((e) => ({
+        tipo: 'ripiano' as TipoVano, indice: e.indice, colonna: c.n, pos: e.pos, x0: c.x0, x1: c.x1,
+        yPiano: H - e.y0, spazio: e.y1 - e.y0, etichetta: `${e.indice}°`,
+      })));
+    }
+    if (mobile.tipo === 'tavolo') {
+      const out: Banda[] = [{ tipo: 'piano', indice: 1, colonna: 1, pos: 0, x0: 0, x1: W, yPiano: 0, spazio: 60, etichetta: 'Piano' }];
+      if (mobile.nRipiani >= 2) out.push({ tipo: 'piano', indice: 2, colonna: 1, pos: 1, x0: 6, x1: W - 6, yPiano: H - 14, spazio: H - 26, etichetta: 'Sotto' });
+      return out;
+    }
+    if (mobile.tipo === 'zona') return [{ tipo: 'zona', indice: 1, colonna: 1, pos: 0, x0: 0, x1: W, yPiano: H, spazio: H - 6, etichetta: '' }];
+    return [];
+  });
+  const cassetti = $derived.by((): Cassetto[] =>
+    geo ? geo.colonne.flatMap((c) => c.elementi.filter((e) => e.tipo === 'cassetto').map((e) => ({
+      indice: e.indice, colonna: c.n, pos: e.pos, x0: c.x0, x1: c.x1, y0: H - e.y1, y1: H - e.y0,
+    }))) : []);
 
   function boxes(vanoId: string | undefined, larghezza: number): BoxDisegno[] {
     S.rev;
@@ -56,161 +93,181 @@
     if (!vanoId) return extra ? layoutVano('__nuovo__', larghezza, extra) : [];
     return layoutVano(vanoId, larghezza, extra);
   }
-  const nSciolti = (vanoId?: string) => (vanoId ? oggettiIn({ vanoId }).length : 0);
+  const nSciolti = (id?: string) => (id ? oggettiIn({ vanoId: id }).length : 0);
+  const nInCassetto = (id?: string) => (id ? oggettiIn({ vanoId: id }).length + S.scatole.filter((s) => s.vanoId === id && !s.dentroScatolaId).length : 0);
 
-  // --- geometria per tipo -------------------------------------------------
-  type Piano = { tipo: TipoVano; indice: number; nome: string; y: number; spazio: number; x0: number; x1: number; etichetta: string };
-  const piani = $derived.by((): Piano[] => {
-    const out: Piano[] = [];
-    if (mobile.tipo === 'scaffale' || (mobile.tipo === 'armadio' && mobile.nRipiani > 0)) {
-      const n = Math.max(1, mobile.nRipiani);
-      const base = mobile.tipo === 'armadio' && mobile.nCassetti > 0 ? H * 0.36 : 8;
-      const step = (H - base - 6) / n;
-      const x0 = mobile.tipo === 'armadio' ? 4 : 5, x1 = mobile.tipo === 'armadio' ? W - 4 : W - 5;
-      for (let i = 1; i <= n; i++) out.push({ tipo: 'ripiano', indice: i, nome: `${i}° ripiano`, y: H - base - (i - 1) * step, spazio: step - 4, x0, x1, etichetta: `${i}°` });
-    }
-    if (mobile.tipo === 'tavolo') {
-      out.push({ tipo: 'piano', indice: 1, nome: 'Piano', y: H - D.h + 4, spazio: 60, x0: 0, x1: W, etichetta: 'Piano' });
-      if (mobile.nRipiani >= 2) out.push({ tipo: 'piano', indice: 2, nome: 'Ripiano sotto', y: H - 14, spazio: D.h - 26, x0: 6, x1: W - 6, etichetta: 'Sotto' });
-    }
-    if (mobile.tipo === 'zona') out.push({ tipo: 'zona', indice: 1, nome: 'Zona', y: H, spazio: H - 6, x0: 0, x1: W, etichetta: '' });
-    return out;
-  });
-  // spazio sopra il tavolo/zona per le scatole appoggiate
-  const extraSopra = $derived.by(() => {
+  // spazio sopra (scatole appoggiate sul tavolo) e margini per etichette e misure
+  const sopra = $derived.by(() => {
     if (mobile.tipo !== 'tavolo') return 0;
-    const v = vano('piano', 1);
-    const bs = boxes(v?.id, W);
-    return Math.max(10, ...bs.map((b) => b.h + 6));
+    return Math.max(10, ...boxes(vid('piano', 1), W).map((b) => b.h + 6));
   });
-  type Cassetto = { indice: number; y: number; h: number; x0: number; x1: number };
-  const cassetti = $derived.by((): Cassetto[] => {
-    const out: Cassetto[] = [];
-    if (mobile.tipo === 'cassettiera') {
-      const n = Math.max(1, mobile.nCassetti), top = 4, bottom = H - 10, h = (bottom - top) / n;
-      for (let i = 1; i <= n; i++) out.push({ indice: i, y: top + (i - 1) * h, h, x0: 4, x1: W - 4 });
-    }
-    if (mobile.tipo === 'armadio' && mobile.nCassetti > 0) {
-      const n = mobile.nCassetti, top = mobile.nRipiani > 0 ? H - H * 0.36 + 4 : 6, bottom = H - 8, h = (bottom - top) / n;
-      for (let i = 1; i <= n; i++) out.push({ indice: i, y: top + (i - 1) * h, h, x0: 5, x1: W - 5 });
-    }
-    return out;
-  });
+  const ML = $derived(mobile.tipo === 'tavolo' ? 62 : multi ? (quote ? 30 : 8) : 30);
+  const MB = $derived(quote ? 28 : 12);
+  const ante = $derived(geo && geo.colonne.some((c) => c.ante === 'battente') ? Math.min(30, Math.max(...geo.colonne.map((c) => (c.x1 - c.x0) / 2))) : 0);
+  const vb = $derived(`${-ML - ante} ${-12 - sopra} ${W + ML + 2 * ante + 10} ${H + 12 + sopra + MB}`);
 
-  const ante = $derived(mobile.tipo === 'armadio' ? 22 : 0); // ante aperte ai lati
-  const vb = $derived(`${-ML - ante} ${-12 - extraSopra} ${W + ML + 2 * ante + 8} ${H + 22 + extraSopra}`);
-
-  function clicca(e: Event, id?: string, cb?: (id: string) => void) {
-    if (!id || !cb) return;
-    e.stopPropagation();
-    cb(id);
+  function clic(e: Event, f: () => void) { e.stopPropagation(); f(); }
+  const evid = (id?: string) => !!id && id === evidVano;
+  const scelto = (colonna: number, pos: number) => !!selezione && selezione.colonna === colonna && selezione.pos === pos;
+  function toccaElemento(e: Event, colonna: number, pos: number, id?: string) {
+    if (onelemento) clic(e, () => onelemento(colonna, pos));
+    else if (id && onvano) clic(e, () => onvano(id));
   }
-  const evidenziato = (id?: string) => !!id && id === evidVano;
 </script>
 
 <svg viewBox={vb} style="width:100%;max-height:{altezzaMax};display:block" role="img" aria-label="Vista frontale">
   <defs>
     <pattern id="fori-{mobile.id}" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="0.9" fill="#00000030" /></pattern>
   </defs>
-  <!-- pavimento -->
-  <line x1={-ML - ante} x2={W + ante + 8} y1={H} y2={H} stroke="#c9c5bc" stroke-width="1.5" />
 
-  {#if mobile.tipo === 'scaffale'}
-    {#each [0, W - 5] as x}<rect {x} y={-6} width="5" height={H + 6} fill={COL.montante} rx="1" />{/each}
+  {#if (mobile.z ?? 0) > 0}
+    <!-- appeso al muro: niente pavimento, solo l'indicazione dell'altezza -->
+    <text x={W / 2} y={H + 10} text-anchor="middle" font-size={fs * 0.7} fill={C.ink2}>a {mobile.z} cm da terra</text>
+  {:else}
+    <line x1={-ML - ante} x2={W + ante + 10} y1={H} y2={H} stroke="#c9c5bc" stroke-width="1.5" />
   {/if}
 
-  {#if mobile.tipo === 'armadio'}
+  <!-- ===== mobili a colonne: telaio ===== -->
+  {#if geo}
+    {#if mobile.schienale}<rect x={geo.fianco} y={0} width={W - 2 * geo.fianco} height={H - geo.zoccolo} fill={schiarisci(coloreCorpo, 0.72)} />{/if}
+    {#if mobile.tipo === 'mensola'}
+      <!-- staffe -->
+      {#each [W * 0.15, W * 0.85] as bx}<path d="M{bx - 1.5} {H} h3 v12 l-3 -3z" fill={C.ink2} />{/each}
+    {:else if mobile.fianchi === 'chiusi' || legno || mobile.tipo !== 'scaffale'}
+      <!-- fianchi pieni, divisori e cappello -->
+      {#each [0, ...geo.colonne.map((c) => c.x1)] as x}<rect {x} y="0" width={geo.fianco} height={H} fill={coloreCorpo} />{/each}
+      <rect x="0" y="0" width={W} height={geo.sp} fill={coloreCorpo} />
+      {#if geo.zoccolo > 0}<rect x="0" y={H - geo.zoccolo} width={W} height={geo.zoccolo} fill={coloreCorpo} opacity="0.85" />{/if}
+      {#if mobile.tipo === 'cassettiera' && geo.zoccolo >= 10}{#each [8, W - 8] as cx}<circle {cx} cy={H - 3} r="3" fill="#222" />{/each}{/if}
+    {:else}
+      <!-- scaffale metallico: montanti -->
+      {#each [0, ...geo.colonne.map((c) => c.x1)] as x}<rect {x} y="-4" width={geo.fianco} height={H + 4} fill={coloreCorpo} rx="1" />{/each}
+    {/if}
+
     <!-- ante aperte -->
-    <polygon points="0,{-4} {-ante},{6} {-ante},{H - 8} 0,{H - 2}" fill={COL.legnoScuro} opacity="0.55" />
-    <polygon points="{W},{-4} {W + ante},{6} {W + ante},{H - 8} {W},{H - 2}" fill={COL.legnoScuro} opacity="0.55" />
-    <rect x="0" y="-6" width={W} height={H + 4} fill="#efe6da" stroke={COL.legnoScuro} stroke-width="4" rx="2" />
+    {#each geo.colonne as c (c.n)}
+      {#if c.ante === 'battente'}
+        {@const half = !multi && c.x1 - c.x0 > 70}
+        {@const lw = Math.min(ante, (c.x1 - c.x0) / (half ? 2 : 1))}
+        <polygon points="{c.x0 - geo.fianco},{2} {c.x0 - geo.fianco - lw},{10} {c.x0 - geo.fianco - lw},{H - geo.zoccolo - 6} {c.x0 - geo.fianco},{H - geo.zoccolo}" fill={coloreCorpo} opacity="0.45" />
+        {#if half || !multi}
+          <polygon points="{c.x1 + geo.fianco},{2} {c.x1 + geo.fianco + lw},{10} {c.x1 + geo.fianco + lw},{H - geo.zoccolo - 6} {c.x1 + geo.fianco},{H - geo.zoccolo}" fill={coloreCorpo} opacity="0.45" />
+        {/if}
+      {:else if c.ante === 'scorrevole'}
+        <rect x={c.x0 + (c.x1 - c.x0) / 2} y={geo.sp} width={(c.x1 - c.x0) / 2} height={H - geo.zoccolo - geo.sp} fill={coloreCorpo} opacity="0.35" stroke={coloreCorpo} stroke-dasharray="4 3" />
+      {:else if c.ante === 'ribalta'}
+        <rect x={c.x0} y={-10} width={c.x1 - c.x0} height="6" fill={coloreCorpo} opacity="0.45" />
+      {/if}
+    {/each}
   {/if}
 
-  {#if mobile.tipo === 'cassettiera'}
-    <rect x="0" y="0" width={W} height={H - 6} fill={COL.rosso} rx="3" />
-    {#each [8, W - 8] as cx}<circle {cx} cy={H - 3} r="3" fill="#222" />{/each}
-  {/if}
-
+  <!-- ===== tavolo, pannello, zona ===== -->
   {#if mobile.tipo === 'tavolo'}
-    {@const yPiano = H - D.h}
-    {#each [4, W - 10] as x}<rect {x} y={yPiano} width="6" height={D.h} fill={COL.metallo} />{/each}
-    <rect x="-4" y={yPiano} width={W + 8} height="5" fill={COL.legno} rx="1" />
-    {#if mobile.nRipiani >= 2}<rect x="4" y={H - 14} width={W - 8} height="3" fill={COL.legno} />{/if}
+    {@const yP = H - D.h}
+    {#each [4, W - 10] as x}<rect {x} y={yP} width="6" height={D.h} fill={C.metallo} />{/each}
+    <rect x="-4" y={yP} width={W + 8} height="5" fill={C.legno} rx="1" />
+    {#if mobile.nRipiani >= 2}<rect x="4" y={H - 14} width={W - 8} height="3" fill={C.legno} />{/if}
   {/if}
-
   {#if mobile.tipo === 'pannello'}
-    {@const v = vano('pannello', 1)}
-    {@const og = v?.id ? oggettiIn({ vanoId: v.id }) : []}
-    <g role="button" tabindex="-1" onclick={(e) => clicca(e, v?.id, onvano)} onkeydown={() => {}} style="cursor:pointer">
-      <rect x="0" y={H * 0.2} width={W} height={H * 0.6} fill="#d9c7a7" stroke={evidenziato(v?.id) ? COL.accento : COL.legnoScuro} stroke-width={evidenziato(v?.id) ? 4 : 2} rx="2" />
-      <rect x="0" y={H * 0.2} width={W} height={H * 0.6} fill="url(#fori-{mobile.id})" />
-      {#each og.slice(0, 5) as o, i}
-        <text x={W / 2} y={H * 0.2 + 14 + i * fs * 1.1} text-anchor="middle" font-size={fs * 0.8} fill={COL.ink}>{o.nome}</text>
-      {/each}
-      {#if og.length > 5}<text x={W / 2} y={H * 0.78} text-anchor="middle" font-size={fs * 0.7} fill={COL.ink2}>+{og.length - 5} altri</text>{/if}
+    {@const id = vid('pannello', 1)}
+    {@const og = id ? oggettiIn({ vanoId: id }) : []}
+    <g role="button" tabindex="-1" onclick={(e) => id && onvano && clic(e, () => onvano(id))} onkeydown={() => {}} style="cursor:pointer">
+      <rect x="0" y="0" width={W} height={H} fill="#d9c7a7" stroke={evid(id) ? C.accento : C.legnoScuro} stroke-width={evid(id) ? 4 : 2} rx="2" />
+      <rect x="0" y="0" width={W} height={H} fill="url(#fori-{mobile.id})" />
+      {#each og.slice(0, 5) as o, i}<text x={W / 2} y={14 + i * fs * 1.1} text-anchor="middle" font-size={fs * 0.8} fill={C.ink}>{o.nome}</text>{/each}
+      {#if og.length > 5}<text x={W / 2} y={H - 6} text-anchor="middle" font-size={fs * 0.7} fill={C.ink2}>+{og.length - 5} altri</text>{/if}
     </g>
   {/if}
-
   {#if mobile.tipo === 'zona'}
-    {@const v = vano('zona', 1)}
-    <rect x="0" y="0" width={W} height={H} fill={evidenziato(v?.id) ? '#fdf0dc' : '#00000006'} stroke={evidenziato(v?.id) ? COL.accento : '#9a958c'} stroke-dasharray="6 5" stroke-width="2" rx="4"
-      role="button" tabindex="-1" onclick={(e) => clicca(e, v?.id, onvano)} onkeydown={() => {}} style="cursor:pointer" />
+    {@const id = vid('zona', 1)}
+    <rect x="0" y="0" width={W} height={H} fill={evid(id) ? C.soft : '#00000006'} stroke={evid(id) ? C.accento : '#9a958c'} stroke-dasharray="6 5" stroke-width="2" rx="4"
+      role="button" tabindex="-1" onclick={(e) => id && onvano && clic(e, () => onvano(id))} onkeydown={() => {}} style="cursor:pointer" />
   {/if}
 
-  <!-- ripiani / piani con le loro scatole -->
-  {#each piani as p (p.tipo + p.indice)}
-    {@const v = vano(p.tipo, p.indice)}
-    {@const bs = boxes(v?.id, p.x1 - p.x0)}
-    {@const n = nSciolti(v?.id)}
-    <g role="button" tabindex="-1" onclick={(e) => clicca(e, v?.id, onvano)} onkeydown={() => {}} style="cursor:pointer">
-      <!-- area cliccabile ed evidenziazione del ripiano -->
-      <rect x={p.x0} y={p.y - p.spazio} width={p.x1 - p.x0} height={p.spazio} fill={evidenziato(v?.id) ? '#fdf0dc' : 'transparent'} />
-      {#if evidenziato(v?.id)}<rect x={p.x0} y={p.y - p.spazio} width={p.x1 - p.x0} height={p.spazio} fill="none" stroke={COL.accento} stroke-width="2.5" stroke-dasharray="5 3" />{/if}
-      {#if p.tipo === 'ripiano'}
-        <rect x={mobile.tipo === 'armadio' ? 2 : 0} y={p.y} width={mobile.tipo === 'armadio' ? W - 4 : W} height="4" fill={mobile.tipo === 'armadio' ? COL.legno : COL.trave} rx="1" />
+  <!-- ===== ripiani con le scatole ===== -->
+  {#each bande as b (b.tipo + b.colonna + ':' + b.indice)}
+    {@const id = vid(b.tipo, b.indice, b.colonna)}
+    {@const bs = boxes(id, b.x1 - b.x0)}
+    {@const n = nSciolti(id)}
+    {@const sel = scelto(b.colonna, b.pos)}
+    <g role="button" tabindex="-1" onclick={(e) => toccaElemento(e, b.colonna, b.pos, id)} onkeydown={() => {}} style="cursor:pointer">
+      <rect x={b.x0} y={b.yPiano - b.spazio} width={b.x1 - b.x0} height={b.spazio} fill={evid(id) || sel ? C.soft : 'transparent'} />
+      {#if evid(id) || sel}<rect x={b.x0 + 1} y={b.yPiano - b.spazio + 1} width={b.x1 - b.x0 - 2} height={b.spazio - 2} fill="none" stroke={C.accento} stroke-width="2.5" stroke-dasharray={sel ? '' : '5 3'} />{/if}
+      {#if b.tipo === 'ripiano' && geo}
+        <rect x={b.x0 - (geo.fianco && mobile.tipo === 'scaffale' && !legno ? geo.fianco : 0)} y={b.yPiano} width={b.x1 - b.x0 + (mobile.tipo === 'scaffale' && !legno ? 2 * geo.fianco : 0)} height={geo.sp}
+          fill={mobile.tipo === 'scaffale' && !legno ? C.trave : coloreCorpo} rx="0.8" />
       {/if}
-      {#if p.etichetta}
-        <text x={-ante - 6} y={p.y - p.spazio / 2 + fs * 0.35} text-anchor="end" font-size={fs} font-weight={evidenziato(v?.id) ? 800 : 600} fill={evidenziato(v?.id) ? COL.ink : COL.ink2}>{p.etichetta}</text>
+      {#if b.etichetta && !quote}
+        {#if multi}
+          <text x={b.x0 + 3} y={b.yPiano - b.spazio + fs * 0.85} font-size={fs * 0.75} font-weight={evid(id) ? 800 : 600} fill={evid(id) ? C.ink : C.ink2} opacity="0.8">{b.etichetta}</text>
+        {:else}
+          <text x={-ante - 6} y={b.yPiano - b.spazio / 2 + fs * 0.35} text-anchor="end" font-size={fs} font-weight={evid(id) ? 800 : 600} fill={evid(id) ? C.ink : C.ink2}>{b.etichetta}</text>
+        {/if}
+      {/if}
+      {#if quote && b.tipo === 'ripiano'}
+        <text x={b.x1 - 3} y={b.yPiano - 3} text-anchor="end" font-size={fs * 0.6} fill={C.ink2}>{Math.round(b.spazio)}</text>
       {/if}
 
-      {#each bs as b (b.s.id)}
-        {@const h = Math.min(b.h, p.spazio - 2)}
-        {@const x = p.x0 + b.x}
-        {@const y = p.y - h}
-        {@const ev = b.s.id === evidScatola || b.s.id === anteprima?.id}
-        {@const col = coloreScatola(b.s)}
-        <g role="button" tabindex="-1" onclick={(e) => clicca(e, b.s.id, onscatola)} onkeydown={() => {}} style="cursor:pointer">
-          {#if ev}<rect x={x - 4} y={y - 4} width={b.w + 8} height={h + 4} rx="4" fill="none" stroke={COL.accento} stroke-width="3" class="pulsa" />{/if}
-          <rect {x} {y} width={b.w} height={h} rx="1.5" fill={col} stroke={ev ? COL.accento : b.fuori ? '#c23a2b' : '#00000040'} stroke-width={ev ? 2.5 : 1} stroke-dasharray={b.fuori && !ev ? '3 2' : ''} opacity={b.s.materiale === 'plastica trasparente' ? 0.85 : 1} />
-          {#if b.s.materiale === 'cartone'}<line x1={x + b.w / 2} x2={x + b.w / 2} y1={y} y2={y + Math.min(8, h / 3)} stroke="#00000030" stroke-width="3" />{/if}
-          <text x={x + b.w / 2} y={y + h / 2 + Math.min(h * 0.45, b.w * 0.42, 18) * 0.36} text-anchor="middle" font-size={Math.min(h * 0.45, b.w * 0.42, 18)} font-weight="800" fill={testoSu(col)}>{b.s.numero}</text>
-          {#if b.s.scritta && h > 26}
-            <text x={x + b.w / 2} y={y + h - 4} text-anchor="middle" font-size={Math.min(7, b.w / Math.max(4, b.s.scritta.length) * 1.6)} fill={testoSu(col)} opacity="0.85">{b.s.scritta}</text>
-          {/if}
-        </g>
-      {/each}
-      {#if n > 0}
-        {@const xs = Math.min(p.x1 - 24, p.x0 + (bs.length ? Math.max(...bs.map((b) => b.x + b.w)) + 4 : 4))}
-        <rect x={xs} y={p.y - 12} width="22" height="11" rx="5" fill="#ffffffd0" stroke="#00000030" />
-        <text x={xs + 11} y={p.y - 4} text-anchor="middle" font-size="7" font-weight="700" fill={COL.ink}>{n} ogg.</text>
+      {#if !quote}
+        {#each bs as x (x.s.id)}
+          {@const h = Math.min(x.h, b.spazio - 2)}
+          {@const bx = b.x0 + x.x}
+          {@const by = b.yPiano - h}
+          {@const ev = x.s.id === evidScatola || x.s.id === anteprima?.id}
+          {@const col = coloreScatola(x.s)}
+          {@const fz = Math.max(4, Math.min(h * 0.45, x.w * 0.42, 18))}
+          <g role="button" tabindex="-1" onclick={(e) => onscatola && clic(e, () => onscatola(x.s.id))} onkeydown={() => {}} style="cursor:pointer">
+            {#if ev}<rect x={bx - 4} y={by - 4} width={x.w + 8} height={h + 4} rx="4" fill="none" stroke={C.accento} stroke-width="3" class="pulsa" />{/if}
+            <rect x={bx} y={by} width={x.w} height={h} rx="1.5" fill={col} stroke={ev ? C.accento : x.fuori ? '#c23a2b' : '#00000040'} stroke-width={ev ? 2.5 : 1} stroke-dasharray={x.fuori && !ev ? '3 2' : ''} />
+            {#if x.s.materiale === 'cartone'}<line x1={bx + x.w / 2} x2={bx + x.w / 2} y1={by} y2={by + Math.min(8, h / 3)} stroke="#00000030" stroke-width="3" />{/if}
+            <text x={bx + x.w / 2} y={by + h / 2 + fz * 0.36} text-anchor="middle" font-size={fz} font-weight="800" fill={testoSu(col)}>{x.s.numero}</text>
+            {#if x.s.scritta && h > 26}
+              <text x={bx + x.w / 2} y={by + h - 4} text-anchor="middle" font-size={Math.min(7, x.w / Math.max(4, x.s.scritta.length) * 1.6)} fill={testoSu(col)} opacity="0.85">{x.s.scritta}</text>
+            {/if}
+          </g>
+        {/each}
+        {#if n > 0}
+          {@const xs = Math.min(b.x1 - 24, b.x0 + (bs.length ? Math.max(...bs.map((q) => q.x + q.w)) + 4 : 4))}
+          <rect x={xs} y={b.yPiano - 12} width="22" height="11" rx="5" fill="#ffffffd0" stroke="#00000030" />
+          <text x={xs + 11} y={b.yPiano - 4} text-anchor="middle" font-size="7" font-weight="700" fill={C.ink}>{n} ogg.</text>
+        {/if}
       {/if}
     </g>
   {/each}
 
-  <!-- cassetti -->
-  {#each cassetti as c (c.indice)}
-    {@const v = vano('cassetto', c.indice)}
-    {@const ev = evidenziato(v?.id)}
-    {@const nOgg = v?.id ? oggettiIn({ vanoId: v.id }).length + S.scatole.filter((s) => s.vanoId === v!.id && !s.dentroScatolaId).length : 0}
+  <!-- ===== cassetti ===== -->
+  {#each cassetti as c (c.colonna + ':' + c.indice)}
+    {@const id = vid('cassetto', c.indice, c.colonna)}
+    {@const ev = evid(id)}
+    {@const sel = scelto(c.colonna, c.pos)}
+    {@const n = nInCassetto(id)}
+    {@const h = c.y1 - c.y0}
     {@const sporgi = ev ? 4 : 0}
-    <g role="button" tabindex="-1" onclick={(e) => clicca(e, v?.id, onvano)} onkeydown={() => {}} style="cursor:pointer">
-      <rect x={c.x0 - sporgi} y={c.y + 1.5 - sporgi / 2} width={c.x1 - c.x0 + 2 * sporgi} height={c.h - 3 + sporgi} rx="2"
-        fill={ev ? '#fdf0dc' : mobile.tipo === 'cassettiera' ? '#c94a40' : '#e3d3bd'} stroke={ev ? COL.accento : '#00000035'} stroke-width={ev ? 3 : 1} class:pulsa={ev} />
-      <rect x={(c.x0 + c.x1) / 2 - (c.x1 - c.x0) * 0.2} y={c.y + c.h * 0.22} width={(c.x1 - c.x0) * 0.4} height={Math.min(3, c.h * 0.12)} rx="1.5" fill={ev ? COL.ink : '#e9e9e9'} />
-      <text x={c.x0 + 5} y={c.y + c.h * 0.72} font-size={Math.min(fs, c.h * 0.42)} font-weight="800" fill={ev ? COL.ink : mobile.tipo === 'cassettiera' ? '#fff' : COL.ink}>{c.indice}°</text>
-      {#if nOgg}<text x={c.x1 - 5} y={c.y + c.h * 0.72} text-anchor="end" font-size={Math.min(fs * 0.75, c.h * 0.34)} fill={ev ? COL.ink : mobile.tipo === 'cassettiera' ? '#ffffffd0' : COL.ink2}>{nOgg}</text>{/if}
+    {@const fondo = mobile.colore && mobile.colore !== '#8a8f98' ? schiarisci(mobile.colore, 0.12) : legno ? '#d8b98f' : '#c94a40'}
+    <g role="button" tabindex="-1" onclick={(e) => toccaElemento(e, c.colonna, c.pos, id)} onkeydown={() => {}} style="cursor:pointer">
+      <rect x={c.x0 - sporgi} y={c.y0 + 0.8 - sporgi / 2} width={c.x1 - c.x0 + 2 * sporgi} height={h - 1.6 + sporgi} rx="1.5"
+        fill={ev || sel ? C.soft : fondo} stroke={ev || sel ? C.accento : '#00000035'} stroke-width={ev || sel ? 3 : 1} class:pulsa={ev} />
+      <rect x={(c.x0 + c.x1) / 2 - (c.x1 - c.x0) * 0.18} y={c.y0 + Math.min(h * 0.25, 6)} width={(c.x1 - c.x0) * 0.36} height={Math.min(2.5, h * 0.12)} rx="1" fill={ev || sel ? C.ink : '#ffffffcc'} />
+      {#if quote}
+        <text x={c.x1 - 3} y={c.y1 - 3} text-anchor="end" font-size={Math.min(fs * 0.6, h * 0.5)} fill={ev || sel ? C.ink : testoSu(fondo)}>{Math.round(h)}</text>
+      {:else}
+        <text x={c.x0 + 3} y={c.y0 + h * 0.72} font-size={Math.min(fs * 0.9, h * 0.45)} font-weight="800" fill={ev ? C.ink : testoSu(fondo)}>{c.indice}°</text>
+        {#if n}<text x={c.x1 - 3} y={c.y0 + h * 0.72} text-anchor="end" font-size={Math.min(fs * 0.7, h * 0.36)} fill={ev ? C.ink : testoSu(fondo)} opacity="0.85">{n}</text>{/if}
+      {/if}
     </g>
   {/each}
+
+  <!-- ===== misure (editor) ===== -->
+  {#if quote}
+    {#if geo}
+      {#each geo.colonne as c (c.n)}
+        <line x1={c.x0} x2={c.x1} y1={H + 8} y2={H + 8} stroke={C.ink2} stroke-width="0.8" />
+        <text x={(c.x0 + c.x1) / 2} y={H + 18} text-anchor="middle" font-size={fs * 0.65} fill={C.ink2}>{Math.round(c.x1 - c.x0)}</text>
+      {/each}
+    {/if}
+    <text x={-ML + 4} y={H / 2} font-size={fs * 0.7} fill={C.ink} font-weight="700" transform="rotate(-90 {-ML + 4 + fs * 0.25} {H / 2})" text-anchor="middle">{Math.round(H)} cm</text>
+    <text x={W / 2} y={H + MB - 1} text-anchor="middle" font-size={fs * 0.7} font-weight="700" fill={C.ink}>{Math.round(W)} cm</text>
+  {/if}
 </svg>
 
 <style>
