@@ -4,6 +4,14 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Questa è la
 
 ## Cosa fa già
 
+### Novità di questa versione
+- **Mobili componibili**: si parte da un modello (scaffale metallico, scaffalatura a più campate, libreria, cassettiera, carrello attrezzi, armadi, pensile, mensola, tavolo, pannello, zona) e si regola tutto: colonne con la loro larghezza, ripiani e cassetti uno per uno con la loro altezza, ante (battente, scorrevoli, a ribalta), piedi/zoccolo, spessore dei piani, fianchi aperti o chiusi, schienale, altezza da terra per mensole e pensili. L'anteprima mostra le misure; si tocca un ripiano per modificarlo.
+- **Editor del magazzino**: larghezza, profondità, altezza del soffitto, pavimento e muri; porte (legno, metallo, vetri, scorrevole), saracinesche, basculanti, portoni, varchi e finestre con muro, distanza dall'angolo, larghezza, altezza e altezza da terra, con la vista del muro in scala e i controlli (fuori dal muro, più alta del soffitto, sovrapposte).
+- **Elementi del posto** che non contengono niente: pilastri, muri interni, gradini, scale, caldaia, quadro elettrico, termosifoni, lavatrice, frigo, congelatore, lavandino, tubi, auto, moto, bici, botti, damigiane…
+- **Vista 3D** (Three.js, caricata solo quando serve): si ruota con un dito e si zooma con due, i muri dal lato della telecamera diventano trasparenti, si tocca un mobile o una scatola per aprirli. È nella pagina del magazzino, nei risultati di ricerca (pulsante 3D) e negli editor ("Controlla in 3D").
+
+### Base
+
 - Magazzini → mobili (scaffale, cassettiera, armadio, tavolo, pannello, zona) → vani generati in automatico (ripiani, cassetti) → scatole → oggetti.
 - Scatole numerate in modo unico in tutti i magazzini (proposto il primo numero libero), con scritta, forma, materiale, misure, categoria e foto. Una scatola può stare dentro un'altra.
 - Oggetti con quantità, foto, parole chiave, note; possono stare in una scatola o direttamente in un vano.
@@ -47,6 +55,8 @@ src/
   lib/
     types.ts          modello dei dati (Magazzino, Mobile, Vano, Scatola, Oggetto, …)
     store.svelte.ts   database locale (Dexie/IndexedDB), stato in memoria, tutte le operazioni
+    geometria.ts      misure, struttura dei mobili a colonne, modelli, aperture, elementi (funzioni pure)
+    scena3d.ts        costruzione della scena 3D dai dati
     ricerca.ts        indice di ricerca (MiniSearch) con tolleranza agli errori
     nav.svelte.ts     navigazione a pila + tasto indietro + fogli + avvisi
   pagine/             una schermata per tipo (Cerca, Esplora, Magazzino, Mobile, Vano, Scatola, Oggetto, Altro…)
@@ -60,11 +70,12 @@ Regole principali (in `store.svelte.ts`):
 - Non si elimina niente che abbia ancora contenuto: prima si sposta.
 - Posizione dei mobili in pianta: `Mobile.x`, `y` (cm, centro) e `rotazione` (0 = il davanti guarda verso il basso). Misure mancanti → valori tipici per tipo (`dimMobile`).
 - Scatole sul ripiano: disposte da sinistra in ordine di numero (`layoutVano`); `Scatola.posizione` (x, profondità, sopra a) servirà al trascinamento e alle file dietro.
-- I disegni sono in `components/Pianta.svelte` e `components/Fronte.svelte` (SVG): la grafica 3D li sostituirà senza cambiare i dati.
+- Mobili a colonne: `Mobile.colonne[]` (da sinistra), ognuna con `larghezza`, `ante` ed `elementi[]` dal basso (`ripiano` = spazio libero sopra il piano, `cassetto` = altezza del frontale). I vani derivano da qui (`vaniPrevisti`, chiave tipo+colonna+indice); i mobili vecchi vengono convertiti al primo avvio.
+- Disegni: `Pianta.svelte` e `Fronte.svelte` (SVG), `VistaMuro.svelte`, `Vista3D.svelte` (Three.js, caricata in modo pigro da `Vista3DPigra.svelte`).
 
 ## Prossime fasi (dal documento di progetto)
 
-2. Pianta più completa (forme non rettangolari, muri interni, finestre) + mappa 3D con Three.js.
+2. Pianta a forma libera (stanze a L, più locali, cantine con nicchie).
 3. Scatole trascinabili sul ripiano, file davanti/dietro, pile, scaffali uniti in file.
 4. Gestione: annulla e cestino, spazi liberi.
 5. Grafica realistica.
@@ -72,4 +83,4 @@ Regole principali (in `store.svelte.ts`):
 
 ## Tecnologie
 
-Svelte 5 · TypeScript · Vite · Dexie (IndexedDB) · MiniSearch · vite-plugin-pwa
+Svelte 5 · TypeScript · Vite · Dexie (IndexedDB) · MiniSearch · Three.js · vite-plugin-pwa

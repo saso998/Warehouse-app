@@ -132,7 +132,7 @@
   {#if sel}
     <div class="card" style="padding:14px 14px 4px;margin-bottom:14px;border:2px solid var(--accent)">
       <div class="campo"><span>Tipo</span>
-        <div class="scelte">{#each TIPI as t}<button type="button" class:on={sel.tipo === t} onclick={() => cambiaTipo(sel, t)}>{TIPI_APERTURA[t].nome}</button>{/each}</div>
+        <div class="scelte scorri">{#each TIPI as t}<button type="button" class:on={sel.tipo === t} onclick={() => cambiaTipo(sel, t)}>{TIPI_APERTURA[t].nome}</button>{/each}</div>
       </div>
       <div class="campo"><span>Su quale muro (come nella pianta)</span>
         <div class="scelte">{#each LATI as l}<button type="button" class:on={sel.lato === l.k} onclick={() => { sel.lato = l.k; centra(sel); }}>{l.t}</button>{/each}</div>

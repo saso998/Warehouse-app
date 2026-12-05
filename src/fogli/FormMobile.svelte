@@ -162,8 +162,8 @@
   {#if errore}<div class="errore">{errore}</div>{/if}
 
   {#if !es}
-    <div class="campo"><span>Parti da un modello simile, poi aggiusta le misure</span>
-      <div class="scelte">
+    <div class="campo"><span>Parti da un modello simile (scorri), poi aggiusta le misure</span>
+      <div class="scelte scorri">
         {#each MODELLI as md (md.id)}
           <button type="button" class:on={modello === md.id} onclick={() => applicaModello(md)}><Icona n={md.tipo} s={18} /> {md.nome}</button>
         {/each}
@@ -178,7 +178,7 @@
 
   <!-- anteprima con le misure: tocca un ripiano o un cassetto per modificarlo -->
   <div class="card anteprima">
-    <Fronte mobile={anteprima} quote selezione={elSel == null ? undefined : { colonna: colSel + 1, pos: elSel }} onelemento={tocca} altezzaMax="36vh" />
+    <Fronte mobile={anteprima} quote selezione={elSel == null ? undefined : { colonna: colSel + 1, pos: elSel }} onelemento={tocca} altezzaMax="28vh" />
     <div class="misure">{Math.round(dim.l)} × {Math.round(dim.p)} × {Math.round(dim.h)} cm (largh. × prof. × alt.){z ? ` · a ${z} cm da terra` : ''}</div>
   </div>
 

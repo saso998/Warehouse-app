@@ -149,8 +149,12 @@
       {#if c.ante === 'battente'}
         {@const half = !multi && c.x1 - c.x0 > 70}
         {@const lw = Math.min(ante, (c.x1 - c.x0) / (half ? 2 : 1))}
-        <polygon points="{c.x0 - geo.fianco},{2} {c.x0 - geo.fianco - lw},{10} {c.x0 - geo.fianco - lw},{H - geo.zoccolo - 6} {c.x0 - geo.fianco},{H - geo.zoccolo}" fill={coloreCorpo} opacity="0.45" />
-        {#if half || !multi}
+        {@const ultima = c.n === geo.colonne.length}
+        <!-- colonne con anta singola: cerniera a sinistra, l'ultima a destra -->
+        {#if !multi || !ultima}
+          <polygon points="{c.x0 - geo.fianco},{2} {c.x0 - geo.fianco - lw},{10} {c.x0 - geo.fianco - lw},{H - geo.zoccolo - 6} {c.x0 - geo.fianco},{H - geo.zoccolo}" fill={coloreCorpo} opacity="0.45" />
+        {/if}
+        {#if half || !multi || ultima}
           <polygon points="{c.x1 + geo.fianco},{2} {c.x1 + geo.fianco + lw},{10} {c.x1 + geo.fianco + lw},{H - geo.zoccolo - 6} {c.x1 + geo.fianco},{H - geo.zoccolo}" fill={coloreCorpo} opacity="0.45" />
         {/if}
       {:else if c.ante === 'scorrevole'}

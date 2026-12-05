@@ -59,7 +59,7 @@
   {#if errore}<div class="errore">{errore}</div>{/if}
 
   <div class="campo"><span>Che cos'è</span>
-    <div class="scelte">{#each TIPI as t}<button type="button" class:on={tipo === t} onclick={() => scegli(t)}>{TIPI_ARREDO[t].nome}</button>{/each}</div>
+    <div class="scelte scorri">{#each TIPI as t}<button type="button" class:on={tipo === t} onclick={() => scegli(t)}>{TIPI_ARREDO[t].nome}</button>{/each}</div>
   </div>
   <label class="campo"><span>Nome (facoltativo)</span><input bind:value={nome} placeholder={TIPI_ARREDO[tipo].nome} /></label>
   <div class="riga-campi">

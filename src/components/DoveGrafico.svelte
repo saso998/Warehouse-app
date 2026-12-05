@@ -37,7 +37,7 @@
   <div class="passo">
     <div class="num">2</div>
     <div class="testo">
-      {v.tipo === 'cassetto' ? 'Apri il' : v.tipo === 'ripiano' ? 'Guarda il' : 'Guarda:'} <b>{v.nome}</b>{#if esterna}, <b>scatola {esterna.numero}</b>{/if}{#if dentro}, dentro c'è la <b>scatola {dentro.numero}</b>{/if}
+      {#if v.colonna && v.nome.startsWith('Colonna')}<b>Colonna {v.colonna}</b>: {/if}{v.tipo === 'cassetto' ? 'apri il' : v.tipo === 'ripiano' ? 'guarda il' : 'guarda:'} <b>{v.nome.replace(/^Colonna \d+, /, '')}</b>{#if esterna}, <b>scatola {esterna.numero}</b>{/if}{#if dentro}, dentro c'è la <b>scatola {dentro.numero}</b>{/if}
     </div>
   </div>
   <Fronte mobile={m} evidVano={v.id} evidScatola={esterna?.id} onvano={(id) => vai({ k: 'vano', id })} onscatola={(id) => vai({ k: 'scatola', id })} altezzaMax={compatto ? '34vh' : '44vh'} />
