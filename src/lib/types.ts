@@ -95,12 +95,12 @@ export interface Vano {
 export type FormaScatola = 'scatola' | 'cassetta' | 'cilindro' | 'sacco' | 'valigetta';
 export type MaterialeScatola = 'cartone' | 'plastica' | 'plastica trasparente' | 'legno' | 'metallo';
 
-/** Posizione fisica sul ripiano: usata dalla vista frontale (fase 3). */
+/** Posizione sul ripiano (cm). Senza posizione la scatola va in prima fila, da sinistra. */
 export interface PosizioneScatola {
   x?: number; // cm dal bordo sinistro della fila
   profondita?: number; // cm dal bordo davanti
   rotazione?: 0 | 90;
-  sopraId?: ID; // scatola su cui è impilata
+  sopraId?: ID; // scatola su cui è impilata (allora x e profondità seguono quella sotto)
 }
 
 export interface Scatola {
@@ -137,6 +137,7 @@ export interface Oggetto {
   scatolaId?: ID; // dentro una scatola…
   vanoId?: ID; // …oppure direttamente in un vano (cassetto, pannello, zona)
   prestito?: Prestito;
+  posizione?: { x?: number; profondita?: number }; // oggetti sciolti su un ripiano/piano/zona (cm)
   aggiornato: number;
 }
 

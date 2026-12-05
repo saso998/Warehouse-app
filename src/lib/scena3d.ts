@@ -15,7 +15,7 @@ export interface DatiScena {
   arredi: Arredo[];
   vani: Vano[];
   scatole: Scatola[];
-  layout: (vanoId: string, larghezza: number) => { s: Scatola; x: number; w: number; h: number }[];
+  layout: (vanoId: string, larghezza: number, profondita: number) => { s: Scatola; x: number; z: number; y: number; w: number; h: number; d: number }[];
   evidMobile?: string;
   evidArredo?: string;
   evidScatola?: string;
@@ -188,8 +188,8 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
 
   const scatoleSu = (vanoId: string | undefined, x0cm: number, larghezzaCm: number, yBase: number, profMax: number, altMax: number) => {
     if (!vanoId) return;
-    for (const b of dati.layout(vanoId, larghezzaCm)) {
-      const w = m(b.w), h = Math.min(m(b.h), altMax - 0.005), d = Math.min(m(b.s.profondita || 40), profMax);
+    for (const b of dati.layout(vanoId, larghezzaCm, profMax * 100)) {
+      const w = m(b.w), h = Math.min(m(b.h), altMax - m(b.y) - 0.005), d = Math.min(m(b.d), profMax);
       if (h <= 0.01) continue;
       const col = coloreScatola(b.s);
       const lati = mat(col, { r: 0.85, op: b.s.materiale === 'plastica trasparente' ? 0.7 : 1 });
@@ -198,7 +198,7 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
       const evS = b.s.id === dati.evidScatola;
       const mats = evS ? [matEvid, matEvid, matEvid, matEvid, fronte, matEvid] : [lati, lati, lati, lati, fronte, lati];
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats);
-      mesh.position.set(X(x0cm + b.x) + w / 2, yBase + h / 2, P / 2 - d / 2 - 0.01 + (evS ? 0.06 : 0));
+      mesh.position.set(X(x0cm + b.x) + w / 2, yBase + m(b.y) + h / 2, P / 2 - m(b.z) - d / 2 - 0.01 + (evS ? 0.06 : 0));
       mesh.castShadow = true; mesh.receiveShadow = true;
       mesh.userData.scatolaId = b.s.id;
       grp.add(mesh);

@@ -68,7 +68,7 @@
     if (corrente) { scene.remove(corrente.radice); libera(corrente.radice); }
     corrente = costruisciScena({
       magazzino: g, mobili, arredi, vani: S.vani, scatole: S.scatole,
-      layout: (vanoId, larghezza) => layoutVano(vanoId, larghezza),
+      layout: (vanoId, larghezza, profondita) => layoutVano(vanoId, larghezza, undefined, profondita),
       evidMobile: evidMobile ?? anteprima?.id, evidArredo: evidArredo ?? anteprimaArredo?.id, evidScatola, evidVano,
     });
     scene.add(corrente.radice);

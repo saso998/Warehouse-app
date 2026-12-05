@@ -2,13 +2,13 @@
   // Vista frontale di un mobile, come lo vedi stando davanti.
   // Ripiani, cassetti e scatole sono toccabili; quello cercato è evidenziato.
   // In modalità editor (quote) mostra le misure e permette di scegliere un elemento.
-  import { S, layoutVano, oggettiIn, type BoxDisegno } from '../lib/store.svelte';
+  import { S, layoutVano, layoutOggetti, oggettiIn, type BoxDisegno } from '../lib/store.svelte';
   import { aColonne, chiaveVano, dimMobile, geometriaMobile, vaniPrevisti } from '../lib/geometria';
   import type { Mobile, Scatola, TipoVano } from '../lib/types';
 
   let {
     mobile, evidVano, evidScatola, anteprima, onvano, onscatola, altezzaMax = '48vh',
-    quote = false, selezione, onelemento,
+    quote = false, selezione, onelemento, raggiX = false,
   }: {
     mobile: Mobile;
     evidVano?: string;
@@ -20,6 +20,7 @@
     quote?: boolean; // mostra le misure (editor)
     selezione?: { colonna: number; pos: number }; // elemento selezionato nell'editor
     onelemento?: (colonna: number, pos: number) => void;
+    raggiX?: boolean; // le scatole davanti diventano trasparenti per vedere quelle dietro
   } = $props();
 
   const C = {
@@ -90,10 +91,10 @@
   function boxes(vanoId: string | undefined, larghezza: number): BoxDisegno[] {
     S.rev;
     const extra = anteprima && anteprima.vanoId === vanoId && !anteprima.dentroScatolaId ? anteprima : undefined;
-    if (!vanoId) return extra ? layoutVano('__nuovo__', larghezza, extra) : [];
-    return layoutVano(vanoId, larghezza, extra);
+    const prof = dimMobile(mobile).p;
+    if (!vanoId) return extra ? layoutVano('__nuovo__', larghezza, extra, prof) : [];
+    return layoutVano(vanoId, larghezza, extra, prof);
   }
-  const nSciolti = (id?: string) => (id ? oggettiIn({ vanoId: id }).length : 0);
   const nInCassetto = (id?: string) => (id ? oggettiIn({ vanoId: id }).length + S.scatole.filter((s) => s.vanoId === id && !s.dentroScatolaId).length : 0);
 
   // spazio sopra (scatole appoggiate sul tavolo) e margini per etichette e misure
@@ -192,7 +193,8 @@
   {#each bande as b (b.tipo + b.colonna + ':' + b.indice)}
     {@const id = vid(b.tipo, b.indice, b.colonna)}
     {@const bs = boxes(id, b.x1 - b.x0)}
-    {@const n = nSciolti(id)}
+    {@const og = id && !quote ? layoutOggetti(id, b.x1 - b.x0, bs.filter((q) => !q.dietro).reduce((a, q) => Math.max(a, q.x + q.w), 0)) : []}
+    {@const consentito = geo && mobile.fianchi !== 'chiusi' && multi ? W - geo.fianco - b.x0 : b.x1 - b.x0}
     {@const sel = scelto(b.colonna, b.pos)}
     <g role="button" tabindex="-1" onclick={(e) => toccaElemento(e, b.colonna, b.pos, id)} onkeydown={() => {}} style="cursor:pointer">
       <rect x={b.x0} y={b.yPiano - b.spazio} width={b.x1 - b.x0} height={b.spazio} fill={evid(id) || sel ? C.soft : 'transparent'} />
@@ -214,15 +216,17 @@
 
       {#if !quote}
         {#each bs as x (x.s.id)}
-          {@const h = Math.min(x.h, b.spazio - 2)}
+          {@const h = Math.max(2, Math.min(x.h, b.spazio - 2 - x.y))}
           {@const bx = b.x0 + x.x}
-          {@const by = b.yPiano - h}
+          {@const by = b.yPiano - x.y - h}
+          {@const fuori = x.x < -0.5 || x.x + x.w > consentito + 0.5}
+          {@const op = raggiX ? (x.dietro ? 1 : 0.28) : x.dietro ? 0.55 : 1}
           {@const ev = x.s.id === evidScatola || x.s.id === anteprima?.id}
           {@const col = coloreScatola(x.s)}
           {@const fz = Math.max(4, Math.min(h * 0.45, x.w * 0.42, 18))}
-          <g role="button" tabindex="-1" onclick={(e) => onscatola && clic(e, () => onscatola(x.s.id))} onkeydown={() => {}} style="cursor:pointer">
+          <g role="button" tabindex="-1" onclick={(e) => onscatola && clic(e, () => onscatola(x.s.id))} onkeydown={() => {}} style="cursor:pointer" opacity={ev ? 1 : op}>
             {#if ev}<rect x={bx - 4} y={by - 4} width={x.w + 8} height={h + 4} rx="4" fill="none" stroke={C.accento} stroke-width="3" class="pulsa" />{/if}
-            <rect x={bx} y={by} width={x.w} height={h} rx="1.5" fill={col} stroke={ev ? C.accento : x.fuori ? '#c23a2b' : '#00000040'} stroke-width={ev ? 2.5 : 1} stroke-dasharray={x.fuori && !ev ? '3 2' : ''} />
+            <rect x={bx} y={by} width={x.w} height={h} rx="1.5" fill={col} stroke={ev ? C.accento : fuori ? '#c23a2b' : x.dietro ? '#00000070' : '#00000040'} stroke-width={ev ? 2.5 : 1} stroke-dasharray={(fuori || x.dietro) && !ev ? '3 2' : ''} />
             {#if x.s.materiale === 'cartone'}<line x1={bx + x.w / 2} x2={bx + x.w / 2} y1={by} y2={by + Math.min(8, h / 3)} stroke="#00000030" stroke-width="3" />{/if}
             <text x={bx + x.w / 2} y={by + h / 2 + fz * 0.36} text-anchor="middle" font-size={fz} font-weight="800" fill={testoSu(col)}>{x.s.numero}</text>
             {#if x.s.scritta && h > 26}
@@ -230,11 +234,15 @@
             {/if}
           </g>
         {/each}
-        {#if n > 0}
-          {@const xs = Math.min(b.x1 - 24, b.x0 + (bs.length ? Math.max(...bs.map((q) => q.x + q.w)) + 4 : 4))}
-          <rect x={xs} y={b.yPiano - 12} width="22" height="11" rx="5" fill="#ffffffd0" stroke="#00000030" />
-          <text x={xs + 11} y={b.yPiano - 4} text-anchor="middle" font-size="7" font-weight="700" fill={C.ink}>{n} ogg.</text>
-        {/if}
+        <!-- oggetti sciolti: un'etichetta col nome, nel punto in cui stanno -->
+        {#each og as q (q.o.id)}
+          {@const testo = q.o.nome.length > 10 ? q.o.nome.slice(0, 9) + '…' : q.o.nome}
+          {@const lw = Math.max(14, testo.length * 3.6 + 6)}
+          <g opacity={q.z >= 10 && !raggiX ? 0.6 : 1}>
+            <rect x={b.x0 + q.x} y={b.yPiano - 11} width={lw} height="10" rx="5" fill="#ffffffe6" stroke="#00000040" />
+            <text x={b.x0 + q.x + lw / 2} y={b.yPiano - 3.6} text-anchor="middle" font-size="6.2" font-weight="600" fill={C.ink}>{testo}</text>
+          </g>
+        {/each}
       {/if}
     </g>
   {/each}
