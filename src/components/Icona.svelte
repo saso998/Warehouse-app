@@ -31,6 +31,15 @@
     x: 'M6 6l12 12M18 6L6 18',
     check: 'M5 12l5 5 9-10',
     avviso: 'M12 3l10 18H2zM12 10v5M12 18h.01',
+    mensola: 'M3 9h18M6 9v4l3-4M18 9v4l-3-4',
+    arredo: 'M4 20V9l8-5 8 5v11M9 20v-6h6v6',
+    porta: 'M6 21V3h12v18M3 21h18M14 12h.01',
+    finestra: 'M4 4h16v16H4zM12 4v16M4 12h16',
+    saracinesca: 'M3 4h18v16H3zM3 8h18M3 12h18M3 16h18',
+    cubo: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5',
+    su: 'M6 15l6-6 6 6',
+    giu: 'M6 9l6 6 6-6',
+    copia: 'M8 8h12v12H8zM4 16V4h12',
   };
 </script>
 

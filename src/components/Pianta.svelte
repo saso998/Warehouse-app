@@ -138,7 +138,8 @@
         <line x1={s.x0 + ox * 0.4} y1={s.y0 + oy * 0.4} x2={s.x1 + ox * 0.4} y2={s.y1 + oy * 0.4} stroke={col} stroke-width="2" />
       {/if}
       {#if t.porta && a.tipo !== 'varco'}
-        <text x={(s.x0 + s.x1) / 2 - s.nx * (30 + fs * 0.5)} y={(s.y0 + s.y1) / 2 - s.ny * (30 + fs * 0.3) + fs * 0.3} text-anchor="middle" font-size={fs * 0.62} font-weight="700" fill={col}>{t.nome.split(' ')[0]}</text>
+        <text x={(s.x0 + s.x1) / 2 + s.nx * fs * 0.9} y={(s.y0 + s.y1) / 2 + s.ny * fs * 0.9 + fs * 0.22} text-anchor="middle" font-size={fs * 0.55} font-weight="700" fill={col} opacity="0.9"
+          transform={s.nx ? `rotate(${s.nx > 0 ? 90 : -90} ${(s.x0 + s.x1) / 2 + s.nx * fs * 0.9} ${(s.y0 + s.y1) / 2})` : ''}>{t.nome.split(' ')[0]}</text>
       {/if}
     </g>
   {/each}

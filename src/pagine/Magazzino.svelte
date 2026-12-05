@@ -2,6 +2,7 @@
   import Barra from '../components/Barra.svelte';
   import Icona from '../components/Icona.svelte';
   import Pianta from '../components/Pianta.svelte';
+  import Vista3D from '../components/Vista3D.svelte';
   import { S, mag, mob, mobiliDi, nomeMobile, salvaMobile } from '../lib/store.svelte';
   import { vai, apri, avvisa } from '../lib/nav.svelte';
   import type { Mobile } from '../lib/types';
@@ -9,6 +10,7 @@
   const g = $derived(mag(id));
   const mobili = $derived((S.rev, mobiliDi(id)));
   let disponi = $state(false);
+  let vista = $state<'pianta' | '3d'>('pianta');
   async function sposta(mid: string, x: number, y: number) {
     const m = mob(mid); if (!m) return;
     try { await salvaMobile({ ...m, x, y }); } catch (e) { avvisa((e as Error).message); }
@@ -19,8 +21,11 @@
     const sc = S.scatole.filter((s) => s.vanoId && vIds.has(s.vanoId) && !s.dentroScatolaId).length;
     const og = S.oggetti.filter((o) => !o.scatolaId && o.vanoId && vIds.has(o.vanoId)).length;
     const parti = [];
-    if (m.tipo === 'scaffale' || m.tipo === 'armadio') parti.push(`${m.nRipiani} ripiani`);
-    if (m.tipo === 'cassettiera' || (m.tipo === 'armadio' && m.nCassetti)) parti.push(`${m.nCassetti} cassetti`);
+    const vv = S.vani.filter((v) => v.mobileId === m.id);
+    const nr = vv.filter((v) => v.tipo === 'ripiano').length, nc = vv.filter((v) => v.tipo === 'cassetto').length;
+    if (nr) parti.push(`${nr} ${nr === 1 ? 'ripiano' : 'ripiani'}`);
+    if (nc) parti.push(`${nc} ${nc === 1 ? 'cassetto' : 'cassetti'}`);
+    if (m.z) parti.push(`a ${m.z} cm da terra`);
     if (sc) parti.push(`${sc} scatole`);
     if (og) parti.push(`${og} oggetti`);
     return parti.join(' · ') || 'vuoto';
@@ -39,7 +44,15 @@
   <div class="contenuto">
     {#if mobili.length}
       <div class="card">
-        <Pianta magazzinoId={id} modifica={disponi} onmobile={(mid) => vai({ k: 'mobile', id: mid })} onsposta={sposta} />
+        <div class="scelte" style="padding:12px 12px 8px">
+          <button class:on={vista === 'pianta'} onclick={() => (vista = 'pianta')}>Pianta</button>
+          <button class:on={vista === '3d'} onclick={() => { vista = '3d'; disponi = false; }}>3D</button>
+        </div>
+        {#if vista === '3d'}
+          <div style="padding:0 8px"><Vista3D magazzinoId={id} onmobile={(mid) => vai({ k: 'mobile', id: mid })} onscatola={(sid) => vai({ k: 'scatola', id: sid })} /></div>
+        {:else}
+          <Pianta magazzinoId={id} modifica={disponi} onmobile={(mid) => vai({ k: 'mobile', id: mid })} onsposta={sposta} />
+        {/if}
         <div style="padding:8px 16px 14px;display:flex;align-items:center;gap:10px">
           <span style="flex:1;color:var(--ink2);font-size:14px">{disponi ? 'Trascina i mobili dove sono davvero.' : 'Tocca un mobile per vederlo di fronte. Il bordo scuro è il davanti.'}</span>
           {#if !S.modalitaSemplice}
