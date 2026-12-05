@@ -17,7 +17,8 @@ export type Foglio =
   | { k: 'scatola'; id?: ID; vanoId?: ID; dentroScatolaId?: ID }
   | { k: 'oggetto'; id?: ID; vanoId?: ID; scatolaId?: ID }
   | { k: 'sposta'; cosa: 'oggetto' | 'scatola'; id: ID }
-  | { k: 'prestito'; id: ID };
+  | { k: 'prestito'; id: ID }
+  | { k: 'arredo'; id?: ID; magazzinoId?: ID };
 
 type Scheda = 'cerca' | 'esplora' | 'altro';
 

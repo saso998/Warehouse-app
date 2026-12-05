@@ -4,6 +4,7 @@
   import Pianta from './Pianta.svelte';
   import Fronte from './Fronte.svelte';
   import Dove from './Dove.svelte';
+  import Vista3D from './Vista3DPigra.svelte';
   import { scat, vano, mob, mag, nomeMobile } from '../lib/store.svelte';
   import { vai } from '../lib/nav.svelte';
 
@@ -18,6 +19,7 @@
   const v = $derived(vano(esterna ? esterna.vanoId : vanoId));
   const m = $derived(mob(v?.mobileId));
   const g = $derived(mag(m?.magazzinoId));
+  let in3d = $state(false);
   const dentro = $derived(scatolaId && esterna && esterna.id !== scatolaId ? scat(scatolaId) : undefined);
 </script>
 
@@ -25,8 +27,13 @@
   <div class="passo">
     <div class="num">1</div>
     <div class="testo">In <b>{g.nome}</b>, vai a <b>{nomeMobile(m)}</b>{m.nome ? ` (${m.nome})` : ''}</div>
+    <button class="btn piccolo" onclick={() => (in3d = !in3d)}>{in3d ? 'Pianta' : '3D'}</button>
   </div>
-  <Pianta magazzinoId={g.id} evidMobile={m.id} onmobile={(id) => vai({ k: 'mobile', id })} altezzaMax={compatto ? '30vh' : '40vh'} />
+  {#if in3d}
+    <div style="padding:0 8px"><Vista3D magazzinoId={g.id} evidMobile={m.id} evidScatola={esterna?.id} evidVano={v.id} onmobile={(id: string) => vai({ k: 'mobile', id })} onscatola={(id: string) => vai({ k: 'scatola', id })} altezza={compatto ? '36vh' : '44vh'} /></div>
+  {:else}
+    <Pianta magazzinoId={g.id} evidMobile={m.id} onmobile={(id: string) => vai({ k: 'mobile', id })} altezzaMax={compatto ? '30vh' : '40vh'} />
+  {/if}
   <div class="passo">
     <div class="num">2</div>
     <div class="testo">
