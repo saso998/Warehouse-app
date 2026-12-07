@@ -80,6 +80,10 @@
       <span class="testo"><div class="t1">Modalità semplice</div><div class="t2" style="white-space:normal">Nasconde la creazione e modifica di magazzini e mobili</div></span>
       <input type="checkbox" style="width:26px;height:26px" checked={S.modalitaSemplice} onchange={(e) => setImpostazione('modalitaSemplice', (e.target as HTMLInputElement).checked)} />
     </label>
+    <label class="riga" style="cursor:pointer">
+      <span class="testo"><div class="t1">Rotazione 3D al contrario</div><div class="t2" style="white-space:normal">Cambia il verso in cui gira la scena quando trascini il dito</div></span>
+      <input type="checkbox" style="width:26px;height:26px" checked={S.rotazioneInvertita} onchange={(e) => setImpostazione('rotazioneInvertita', (e.target as HTMLInputElement).checked)} />
+    </label>
   </div>
 
   <div class="card">

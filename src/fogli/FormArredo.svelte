@@ -5,9 +5,9 @@
   import Vista3D from '../components/Vista3DPigra.svelte';
   import { arredo, uid, salvaArredo, eliminaArredo, posizioneLibera } from '../lib/store.svelte';
   import { TIPI_ARREDO, improntaDi } from '../lib/geometria';
-  import { chiudi, avvisa, chiedi } from '../lib/nav.svelte';
+  import { chiudi, avvisa, chiedi, nav } from '../lib/nav.svelte';
   import type { Arredo, TipoArredo } from '../lib/types';
-  let { id, magazzinoId }: { id?: string; magazzinoId?: string } = $props();
+  let { id, magazzinoId, daMondo = false }: { id?: string; magazzinoId?: string; daMondo?: boolean } = $props();
   const es = arredo(id);
   const magId = es?.magazzinoId ?? magazzinoId!;
 
@@ -44,7 +44,7 @@
 
   async function salva(e: SubmitEvent) {
     e.preventDefault();
-    try { await salvaArredo(anteprima); chiudi(); avvisa(es ? 'Salvato' : `Aggiunto: ${nome.trim() || TIPI_ARREDO[tipo].nome}`); }
+    try { await salvaArredo(anteprima); chiudi(); if (daMondo) nav.selezione3d = { id: anteprima.id }; avvisa(es ? 'Salvato' : `Aggiunto: ${nome.trim() || TIPI_ARREDO[tipo].nome}`); }
     catch (err) { errore = (err as Error).message; }
   }
   async function elimina() {

@@ -5,7 +5,7 @@
   import Fronte from '../components/Fronte.svelte';
   import { ogg, scat, mob, vano, uid, salvaOggetto, eliminaOggetto, percorsoOggetto, percorsoScatola, percorsoVano, eliminaFoto } from '../lib/store.svelte';
   import { chiudi, chiudiETorna, avvisa, chiedi } from '../lib/nav.svelte';
-  let { id, vanoId, scatolaId }: { id?: string; vanoId?: string; scatolaId?: string } = $props();
+  let { id, vanoId, scatolaId, posizione, daMondo = false }: { id?: string; vanoId?: string; scatolaId?: string; posizione?: { x: number; profondita: number }; daMondo?: boolean } = $props();
   const es = ogg(id);
 
   let nome = $state(es?.nome ?? '');
@@ -32,7 +32,7 @@
       id: es?.id ?? uid(), nome: nome.trim(), quantita: quantita && quantita > 0 ? Math.round(quantita) : undefined, paroleChiave: paroleChiave.trim() || undefined,
       note: note.trim() || undefined, fotoId,
       scatolaId: es ? es.scatolaId : scatolaId, vanoId: es ? es.vanoId : scatolaId ? undefined : vanoId,
-      prestito: es?.prestito, aggiornato: Date.now(),
+      prestito: es?.prestito, posizione: es?.posizione ?? (scatolaId ? undefined : posizione), aggiornato: Date.now(),
     });
     if (fotoIniziale && fotoIniziale !== fotoId) await eliminaFoto(fotoIniziale);
   }

@@ -27,7 +27,7 @@
   <div class="passo">
     <div class="num">1</div>
     <div class="testo">In <b>{g.nome}</b>, vai a <b>{nomeMobile(m)}</b>{m.nome ? ` (${m.nome})` : ''}</div>
-    <button class="btn piccolo" onclick={() => (in3d = !in3d)}>{in3d ? 'Pianta' : '3D'}</button>
+    <button class="btn piccolo primario" onclick={() => vai({ k: 'magazzino', id: g.id, focus: scatolaId ?? m.id })}>Vedi in 3D</button>
   </div>
   {#if in3d}
     <div style="padding:0 8px"><Vista3D magazzinoId={g.id} evidMobile={m.id} evidScatola={esterna?.id} evidVano={v.id} onmobile={(id: string) => vai({ k: 'mobile', id })} onscatola={(id: string) => vai({ k: 'scatola', id })} altezza={compatto ? '36vh' : '44vh'} /></div>

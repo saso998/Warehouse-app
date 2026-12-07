@@ -6,9 +6,9 @@
   import {
     S, scat, mob, vano, uid, salvaScatolaEFigli, eliminaScatola, primoNumeroLibero, percorsoVano, percorsoScatola, eliminaFoto,
   } from '../lib/store.svelte';
-  import { chiudi, chiudiETorna, chiudiEVai, avvisa, chiedi } from '../lib/nav.svelte';
+  import { chiudi, chiudiETorna, chiudiEVai, avvisa, chiedi, nav } from '../lib/nav.svelte';
   import type { FormaScatola, MaterialeScatola, Scatola } from '../lib/types';
-  let { id, vanoId, dentroScatolaId }: { id?: string; vanoId?: string; dentroScatolaId?: string } = $props();
+  let { id, vanoId, dentroScatolaId, posizione, daMondo = false }: { id?: string; vanoId?: string; dentroScatolaId?: string; posizione?: { x: number; profondita: number }; daMondo?: boolean } = $props();
   const es = scat(id);
   const genitore = scat(es?.dentroScatolaId ?? dentroScatolaId);
 
@@ -36,7 +36,7 @@
     genitore || es?.dentroScatolaId ? undefined : {
       id: idScatola, numero: Number(numero) || 0, scritta: scritta || undefined, vanoId: vanoDest, forma, materiale, colore,
       larghezza: larghezza || undefined, profondita: profondita || undefined, altezza: altezza || undefined,
-      posizione: es?.posizione, aggiornato: 0,
+      posizione: es?.posizione ?? posizione, aggiornato: 0,
     },
   );
   const dove = es ? percorsoScatola(es) : genitore ? [...percorsoScatola(genitore), `Scatola ${genitore.numero}`] : percorsoVano(vanoId);
@@ -54,11 +54,11 @@
         dentroScatolaId: es ? es.dentroScatolaId : genitore?.id,
         forma, materiale, colore, larghezza, profondita, altezza,
         categoria: categoria.trim() || undefined, note: note.trim() || undefined, fotoId,
-        posizione: es?.posizione, aggiornato: Date.now(),
+        posizione: es?.posizione ?? posizione, aggiornato: Date.now(),
       });
       salvato = true;
       if (fotoIniziale && fotoIniziale !== fotoId) await eliminaFoto(fotoIniziale);
-      if (es) chiudi(); else chiudiEVai({ k: 'scatola', id: nuovoId });
+      if (es || daMondo) { chiudi(); if (daMondo) nav.selezione3d = { id: nuovoId }; } else chiudiEVai({ k: 'scatola', id: nuovoId });
     } catch (err) { errore = (err as Error).message; }
   }
   async function elimina() {

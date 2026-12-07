@@ -4,7 +4,7 @@ export type Vista =
   | { k: 'cerca' }
   | { k: 'esplora' }
   | { k: 'altro' }
-  | { k: 'magazzino'; id: ID }
+  | { k: 'magazzino'; id: ID; focus?: ID }
   | { k: 'mobile'; id: ID }
   | { k: 'vano'; id: ID }
   | { k: 'scatola'; id: ID }
@@ -13,12 +13,12 @@ export type Vista =
 
 export type Foglio =
   | { k: 'magazzino'; id?: ID }
-  | { k: 'mobile'; id?: ID; magazzinoId?: ID }
-  | { k: 'scatola'; id?: ID; vanoId?: ID; dentroScatolaId?: ID }
-  | { k: 'oggetto'; id?: ID; vanoId?: ID; scatolaId?: ID }
+  | { k: 'mobile'; id?: ID; magazzinoId?: ID; daMondo?: boolean }
+  | { k: 'scatola'; id?: ID; vanoId?: ID; dentroScatolaId?: ID; posizione?: { x: number; profondita: number }; daMondo?: boolean }
+  | { k: 'oggetto'; id?: ID; vanoId?: ID; scatolaId?: ID; posizione?: { x: number; profondita: number }; daMondo?: boolean }
   | { k: 'sposta'; cosa: 'oggetto' | 'scatola'; id: ID }
   | { k: 'prestito'; id: ID }
-  | { k: 'arredo'; id?: ID; magazzinoId?: ID };
+  | { k: 'arredo'; id?: ID; magazzinoId?: ID; daMondo?: boolean };
 
 type Scheda = 'cerca' | 'esplora' | 'altro';
 
@@ -27,6 +27,8 @@ export const nav = $state({
   foglio: null as Foglio | null,
   avviso: '' as string,
   q: '' as string, // testo della ricerca (resta quando si torna indietro)
+  /** elemento da selezionare nel mondo 3D (dopo averlo creato da lì) */
+  selezione3d: null as null | { id: ID },
   domanda: null as null | { testo: string; si: string; pericolo: boolean; risolvi: (ok: boolean) => void },
 });
 

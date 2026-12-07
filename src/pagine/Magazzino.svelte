@@ -2,16 +2,16 @@
   import Barra from '../components/Barra.svelte';
   import Icona from '../components/Icona.svelte';
   import Pianta from '../components/Pianta.svelte';
-  import Vista3D from '../components/Vista3DPigra.svelte';
+  import Mondo from '../components/MondoPigro.svelte';
   import { TIPI_ARREDO } from '../lib/geometria';
   import { S, mag, mob, mobiliDi, nomeMobile, salvaMobile, arredo, arrediDi, salvaArredo } from '../lib/store.svelte';
   import { vai, apri, avvisa } from '../lib/nav.svelte';
   import type { Mobile } from '../lib/types';
-  let { id }: { id: string } = $props();
+  let { id, focus }: { id: string; focus?: string } = $props();
   const g = $derived(mag(id));
   const mobili = $derived((S.rev, mobiliDi(id)));
   let disponi = $state(false);
-  let vista = $state<'pianta' | '3d'>('pianta');
+  let vista = $state<'pianta' | '3d'>('3d');
   const arredi = $derived((S.rev, arrediDi(id)));
   async function spostaArredo(aid: string, x: number, y: number) {
     const a = arredo(aid); if (a) await salvaArredo({ ...a, x, y });
@@ -48,26 +48,26 @@
   </Barra>
 
   <div class="contenuto">
-    {#if g}
+    <!-- il cuore dell'app: il magazzino in 3D -->
+    {#if vista === '3d'}
+      <Mondo magazzinoId={id} {focus} altezza="calc(100dvh - 190px - env(safe-area-inset-bottom))" />
+      <div class="scelte" style="justify-content:center">
+        <button onclick={() => (vista = 'pianta')}>Pianta 2D</button>
+        <button onclick={() => document.getElementById('elenco')?.scrollIntoView({ behavior: 'smooth' })}>Elenco</button>
+      </div>
+    {:else}
       <div class="card">
-        <div class="scelte" style="padding:12px 12px 8px">
-          <button class:on={vista === 'pianta'} onclick={() => (vista = 'pianta')}>Pianta</button>
-          <button class:on={vista === '3d'} onclick={() => { vista = '3d'; disponi = false; }}>3D</button>
-        </div>
-        {#if vista === '3d'}
-          <div style="padding:0 8px"><Vista3D magazzinoId={id} onmobile={(mid) => vai({ k: 'mobile', id: mid })} onscatola={(sid) => vai({ k: 'scatola', id: sid })} onarredo={apriArredo} /></div>
-        {:else}
-          <Pianta magazzinoId={id} modifica={disponi} onmobile={(mid) => vai({ k: 'mobile', id: mid })} onsposta={sposta} onarredo={apriArredo} onspostaArredo={spostaArredo} />
-        {/if}
-        <div style="padding:8px 16px 14px;display:flex;align-items:center;gap:10px">
-          <span style="flex:1;color:var(--ink2);font-size:14px">{disponi ? 'Trascina mobili ed elementi dove sono davvero.' : vista === '3d' ? 'Ruota con un dito, zooma con due. Tocca un mobile per aprirlo.' : 'Tocca un mobile per vederlo di fronte. Il bordo scuro è il davanti.'}</span>
+        <Pianta magazzinoId={id} modifica={disponi} onmobile={(mid) => vai({ k: 'mobile', id: mid })} onsposta={sposta} onarredo={apriArredo} onspostaArredo={spostaArredo} />
+        <div style="padding:8px 16px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <span style="flex:1;color:var(--ink2);font-size:14px">{disponi ? 'Trascina mobili ed elementi dove sono davvero.' : 'Tocca un mobile per vederlo di fronte. Il bordo scuro è il davanti.'}</span>
           {#if !S.modalitaSemplice}
             <button class="btn piccolo {disponi ? 'scuro' : ''}" onclick={() => (disponi = !disponi)}>{disponi ? 'Fatto' : 'Sposta mobili'}</button>
           {/if}
+          <button class="btn piccolo primario" onclick={() => { vista = '3d'; disponi = false; }}>Torna al 3D</button>
         </div>
       </div>
     {/if}
-    <div class="card">
+    <div class="card" id="elenco">
       <h2>Mobili</h2>
       {#each mobili as m (m.id)}
         <button class="riga" onclick={() => vai({ k: 'mobile', id: m.id })}>

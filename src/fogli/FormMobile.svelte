@@ -7,9 +7,9 @@
   import Vista3D from '../components/Vista3DPigra.svelte';
   import { mob, uid, salvaMobile, eliminaMobile, prossimoCodice, posizioneLibera, ETICHETTA_TIPO } from '../lib/store.svelte';
   import { MODELLI, aColonne, dimMobile, fiancoDi, spessoreDi, zoccoloDi, colonneDi, type Modello } from '../lib/geometria';
-  import { chiudi, chiudiETorna, avvisa, chiudiEVai, chiedi } from '../lib/nav.svelte';
+  import { chiudi, chiudiETorna, avvisa, chiudiEVai, chiedi, nav } from '../lib/nav.svelte';
   import type { Ante, Colonna, Mobile, TipoElemento, TipoMobile } from '../lib/types';
-  let { id, magazzinoId }: { id?: string; magazzinoId?: string } = $props();
+  let { id, magazzinoId, daMondo = false }: { id?: string; magazzinoId?: string; daMondo?: boolean } = $props();
   const es = mob(id);
   const magId = es?.magazzinoId ?? magazzinoId!;
   const clona = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -197,7 +197,7 @@
     try {
       const nuovoId = idAnteprima;
       await salvaMobile({ ...anteprima, codice: codice.trim().toUpperCase(), nome: nome.trim() || undefined, note: note.trim() || undefined, creato: es?.creato ?? Date.now() });
-      if (es) chiudi(); else chiudiEVai({ k: 'mobile', id: nuovoId });
+      if (es || daMondo) { chiudi(); if (daMondo) nav.selezione3d = { id: nuovoId }; } else chiudiEVai({ k: 'mobile', id: nuovoId });
     } catch (err) { errore = (err as Error).message; }
   }
   async function elimina() {

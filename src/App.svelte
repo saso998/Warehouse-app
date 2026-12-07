@@ -45,7 +45,7 @@
       {#if v.k === 'cerca'}<Cerca />
       {:else if v.k === 'esplora'}<Esplora />
       {:else if v.k === 'altro'}<Altro />
-      {:else if v.k === 'magazzino'}<Magazzino id={v.id} />
+      {:else if v.k === 'magazzino'}<Magazzino id={v.id} focus={v.focus} />
       {:else if v.k === 'mobile'}<Mobile id={v.id} />
       {:else if v.k === 'vano'}<Vano id={v.id} />
       {:else if v.k === 'scatola'}<Scatola id={v.id} />
@@ -73,12 +73,12 @@
       <div class="maniglia"></div>
       {#key f}
       {#if f.k === 'magazzino'}<FormMagazzino id={f.id} />
-      {:else if f.k === 'mobile'}<FormMobile id={f.id} magazzinoId={f.magazzinoId} />
-      {:else if f.k === 'scatola'}<FormScatola id={f.id} vanoId={f.vanoId} dentroScatolaId={f.dentroScatolaId} />
-      {:else if f.k === 'oggetto'}<FormOggetto id={f.id} vanoId={f.vanoId} scatolaId={f.scatolaId} />
+      {:else if f.k === 'mobile'}<FormMobile id={f.id} magazzinoId={f.magazzinoId} daMondo={f.daMondo} />
+      {:else if f.k === 'scatola'}<FormScatola id={f.id} vanoId={f.vanoId} dentroScatolaId={f.dentroScatolaId} posizione={f.posizione} daMondo={f.daMondo} />
+      {:else if f.k === 'oggetto'}<FormOggetto id={f.id} vanoId={f.vanoId} scatolaId={f.scatolaId} posizione={f.posizione} daMondo={f.daMondo} />
       {:else if f.k === 'sposta'}<Sposta cosa={f.cosa} id={f.id} />
       {:else if f.k === 'prestito'}<Prestito id={f.id} />
-      {:else if f.k === 'arredo'}<FormArredo id={f.id} magazzinoId={f.magazzinoId} />
+      {:else if f.k === 'arredo'}<FormArredo id={f.id} magazzinoId={f.magazzinoId} daMondo={f.daMondo} />
       {/if}
       {/key}
     </div>

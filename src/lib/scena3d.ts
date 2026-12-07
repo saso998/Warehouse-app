@@ -16,6 +16,8 @@ export interface DatiScena {
   vani: Vano[];
   scatole: Scatola[];
   layout: (vanoId: string, larghezza: number, profondita: number) => { s: Scatola; x: number; z: number; y: number; w: number; h: number; d: number }[];
+  /** oggetti sciolti di un vano con la posizione (cm) */
+  oggetti?: (vanoId: string, larghezza: number, dopo: number) => { o: { id: string; nome: string }; x: number; z: number }[];
   evidMobile?: string;
   evidArredo?: string;
   evidScatola?: string;
@@ -36,6 +38,9 @@ function mat(colore: string, opts: { r?: number; met?: number; op?: number } = {
   return x;
 }
 const ACCENTO = '#e8951c';
+const matInvisibile = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
+const geoSegnaposto = new THREE.CylinderGeometry(0.06, 0.06, 0.1, 20);
+const geoPuntino = new THREE.CylinderGeometry(0.02, 0.02, 0.006, 12);
 const matEvid = new THREE.MeshStandardMaterial({ color: ACCENTO, roughness: 0.5, emissive: new THREE.Color(ACCENTO), emissiveIntensity: 0.35 });
 
 function box(w: number, h: number, d: number, materiale: THREE.Material, x = 0, y = 0, z = 0, arrotonda = false) {
@@ -188,6 +193,18 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
 
   const scatoleSu = (vanoId: string | undefined, x0cm: number, larghezzaCm: number, yBase: number, profMax: number, altMax: number) => {
     if (!vanoId) return;
+    // superficie invisibile del piano: serve a capire dove si tocca e dove lasciare le scatole.
+    // Origine nell'angolo davanti a sinistra, x verso destra, -z verso il fondo (in metri).
+    const surf = new THREE.Group();
+    surf.position.set(X(x0cm), yBase, P / 2 - 0.01);
+    const piano = new THREE.Mesh(new THREE.PlaneGeometry(m(larghezzaCm), profMax), matInvisibile);
+    piano.rotation.x = -Math.PI / 2;
+    piano.position.set(m(larghezzaCm) / 2, 0.002, -profMax / 2);
+    piano.userData = { superficie: true, vanoId, rif: surf, wcm: larghezzaCm, dcm: profMax * 100, altcm: altMax * 100 };
+    surf.add(piano);
+    surf.userData.superficieDi = vanoId;
+    grp.add(surf);
+    let destra = 0;
     for (const b of dati.layout(vanoId, larghezzaCm, profMax * 100)) {
       const w = m(b.w), h = Math.min(m(b.h), altMax - m(b.y) - 0.005), d = Math.min(m(b.d), profMax);
       if (h <= 0.01) continue;
@@ -201,7 +218,21 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
       mesh.position.set(X(x0cm + b.x) + w / 2, yBase + m(b.y) + h / 2, P / 2 - m(b.z) - d / 2 - 0.01 + (evS ? 0.06 : 0));
       mesh.castShadow = true; mesh.receiveShadow = true;
       mesh.userData.scatolaId = b.s.id;
+      mesh.userData.vanoId = vanoId;
+      mesh.userData.cima = m(b.y) + h; // altezza della faccia di sopra rispetto al piano
       grp.add(mesh);
+      if (b.z < 10) destra = Math.max(destra, b.x + b.w);
+    }
+    // oggetti sciolti: piccoli segnaposto toccabili
+    for (const q of dati.oggetti?.(vanoId, larghezzaCm, destra) ?? []) {
+      const seg = new THREE.Mesh(geoSegnaposto, mat('#f3efe6', { r: 0.6 }));
+      seg.position.set(m(q.x) + 0.06, Math.min(0.05, altMax / 2), -m(q.z) - 0.06);
+      seg.castShadow = true;
+      seg.userData = { oggettoId: q.o.id, vanoId };
+      const punto = new THREE.Mesh(geoPuntino, mat('#e8951c'));
+      punto.position.y = 0.052; punto.userData = seg.userData;
+      seg.add(punto);
+      surf.add(seg);
     }
   };
 
@@ -281,7 +312,8 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
     scatoleSu(idVano('zona', 1), 0, D.l, 0.004, P, 3);
   }
 
-  grp.traverse((o) => { if (!o.userData.scatolaId && !o.userData.vanoId) o.userData.mobileId = mo.id; });
+  grp.traverse((o) => { if (!o.userData.scatolaId && !o.userData.vanoId && !o.userData.oggettoId && !o.userData.superficieDi) o.userData.mobileId = mo.id; });
+  grp.userData.nodoMobile = mo.id;
   return grp;
 }
 
@@ -349,6 +381,7 @@ function costruisciArredo(a: Arredo, evid: boolean): THREE.Group {
       if (['lavatrice'].includes(a.tipo)) { const o = new THREE.Mesh(new THREE.CircleGeometry(L * 0.28, 24), mat('#2a3440', { r: 0.2 })); o.position.set(0, H * 0.45, P / 2 + 0.002); grp.add(o); }
   }
   grp.traverse((o) => (o.userData.arredoId = a.id));
+  grp.userData.nodoArredo = a.id;
   return grp;
 }
 
@@ -371,11 +404,13 @@ export function costruisciScena(dati: DatiScena) {
   muri.forEach((x) => radice.add(x.mesh));
 
   const posizioni = new Map<string, THREE.Vector3>();
+  const nodi = new Map<string, THREE.Object3D>(); // mobili ed elementi per id (per spostarli e inquadrarli)
   for (const mo of dati.mobili) {
     const grp = costruisciMobile(mo, dati);
     grp.position.set(m(mo.x ?? d.l / 2), m(mo.z ?? 0), m(mo.y ?? d.p / 2));
     grp.rotation.y = -((mo.rotazione ?? 0) * Math.PI) / 180;
     radice.add(grp);
+    nodi.set(mo.id, grp);
     const h = m(dimMobile(mo).h);
     const lab = etichetta(mo.codice, mo.id === dati.evidMobile ? '#1d1f23' : '#ffffff', mo.id === dati.evidMobile ? ACCENTO : '#1d1f23cc', 0.28);
     lab.position.set(grp.position.x, grp.position.y + h + 0.25, grp.position.z);
@@ -388,7 +423,10 @@ export function costruisciScena(dati: DatiScena) {
     grp.position.set(m(a.x), m(a.z ?? 0), m(a.y));
     grp.rotation.y = -(a.rotazione * Math.PI) / 180;
     radice.add(grp);
+    nodi.set(a.id, grp);
     posizioni.set(a.id, new THREE.Vector3(grp.position.x, grp.position.y + m(a.altezza) / 2, grp.position.z));
   }
-  return { radice, muri, posizioni, W, P, H: m(d.h) };
+  // scatole e segnaposto per id
+  radice.traverse((o) => { if (o.userData.scatolaId && (o as THREE.Mesh).isMesh) nodi.set(o.userData.scatolaId, o); if (o.userData.oggettoId && !nodi.has(o.userData.oggettoId)) nodi.set(o.userData.oggettoId, o); });
+  return { radice, muri, posizioni, nodi, W, P, H: m(d.h) };
 }

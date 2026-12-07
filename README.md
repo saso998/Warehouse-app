@@ -4,6 +4,14 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Questa è la
 
 ## Cosa fa già
 
+### Novità (7 dicembre): il 3D al centro
+- La pagina di ogni magazzino è il **mondo 3D** (`components/Mondo.svelte`): un dito gira la scena (verso invertibile in Altro), due dita zoomano e spostano.
+- **Tocca** per selezionare una scatola, un oggetto, un ripiano, un cassetto (si apre), un mobile o un elemento: in basso compare una barra con le azioni.
+- **Trascina ciò che è selezionato**: le scatole si spostano sui ripiani (anche di altri mobili) o sopra un'altra scatola per impilarle, con un'anteprima arancione (verde = impila, rossa = troppo alta); mobili ed elementi si spostano sul pavimento. In alternativa "Sposta qui…" e poi un tocco sul punto di arrivo.
+- **Aggiungere dal 3D**: tocca un ripiano → "Scatola qui"; oppure "+" → Scatola/Oggetto e tocca dove metterla. Mobili ed elementi nuovi vengono selezionati appena creati.
+- **Cerca dentro il 3D**: la telecamera vola sull'elemento trovato; i mobili che coprono la vista diventano trasparenti.
+- Le misure restano nei moduli dedicati (Misure / Modifica); pianta 2D ed elenco sono ancora disponibili sotto il 3D.
+
 ### Novità (5 dicembre, seconda parte)
 - **Scatole e oggetti al loro posto**: in ogni ripiano c'è la vista dall'alto; con "Sistema" si trascinano scatole e oggetti a destra/sinistra e avanti/indietro, e lasciandone una sopra un'altra si impilano. Con i fianchi aperti il ripiano continua nelle colonne accanto e le scatole possono stare a cavallo. Nella vista frontale le file dietro sono più chiare; "Vedi dietro" rende trasparenti quelle davanti. Anche il 3D rispetta posizioni e pile.
 - **Editor a passi**: mobile (Tipo → Misure → Interno → Posizione) con i modelli disegnati, contatori per colonne/ripiani/cassetti e pallini da trascinare sul disegno per regolare piani e divisori; magazzino (Misure → Porte e finestre → Aspetto) dove si tocca un muro per aggiungere una porta e la si trascina per spostarla.
