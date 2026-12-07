@@ -4,9 +4,14 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Questa è la
 
 ## Cosa fa già
 
-### Novità: visuale in prima persona e contenuto delle scatole
-- **Prima persona, sempre dentro la stanza**: un dito ti fa guardare intorno (più lento di prima), un tocco sul pavimento ti porta lì come in Street View, il pizzico va avanti/indietro e il trascinamento a due dita ti sposta. Con la rotella o le frecce/WASD sul PC. La telecamera non esce mai dai muri.
-- **Inquadrature pronte**: tocca la lettera di un mobile → scaffali, armadi, cassettiere e mensole si vedono di fronte e interi; tavoli e zone da un angolo, dall'alto. "Vedi tutto" passa da un angolo alto all'altro.
+### Novità: telecamera stabile e "Muovi"
+- **Telecamera**: si torna alla vista da fuori, ma più tranquilla. Un dito gira attorno al punto guardato senza cambiare altezza (rotazione lenta); due dita zoomano e spostano sul pavimento, sempre alla stessa altezza; il punto guardato non esce mai dal magazzino e la telecamera non va sotto il pavimento. Tocco sul pavimento: ci si sposta lì e si torna a un'altezza comoda. "Vedi tutto" gira attorno al magazzino da quattro lati.
+- **Niente più cose davanti**: a ogni movimento, mobili ed elementi tra la telecamera e il punto guardato diventano trasparenti (anche i muri dal lato della telecamera).
+- **Muovi**: toccare un elemento lo seleziona e basta. Per spostarlo si preme "Muovi": allora il dito (partendo da qualunque punto) lo trascina, oppure si tocca dove metterlo; "Fatto" chiude. Durante lo spostamento la sagoma arancione è sempre visibile, anche dietro altri mobili, e la scena non gira.
+- Negli esempi i mobili lungo i muri laterali ora guardano verso la stanza.
+
+### Contenuto delle scatole e ricerca verso il 3D
+- **Inquadrature pronte**: tocca la lettera di un mobile → scaffali, armadi, cassettiere e mensole si vedono di fronte e interi; tavoli e zone da un angolo, dall'alto.
 - **Aprire una scatola** mostra solo il contenuto: numero grande, scritta, foto, elenco chiaro con quantità e prestiti, e un campo per aggiungere al volo ("3 lampadine", "viti x 20"). Niente "si trova in": si vede nel 3D. Modificare un oggetto dal contenuto torna al contenuto.
 - **La ricerca porta dritta al 3D**, già inquadrato; se cerchi un oggetto dentro una scatola, nella barra è evidenziato.
 - **Elementi inclinati**: oltre a girare, si possono ribaltare e mettere sul fianco (es. bici appesa in verticale); la pianta usa l'ingombro reale.
