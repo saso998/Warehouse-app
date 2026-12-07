@@ -175,6 +175,9 @@ export interface Arredo {
   profondita: number;
   altezza: number;
   rotazione: 0 | 90 | 180 | 270;
+  /** inclinazioni: ribaltato in avanti (asse x) e coricato sul fianco (asse z) */
+  rotX?: 0 | 90 | 180 | 270;
+  rotZ?: 0 | 90 | 180 | 270;
   colore?: string;
   note?: string;
   creato: number;

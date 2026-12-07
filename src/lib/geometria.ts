@@ -198,6 +198,20 @@ export const TIPI_ARREDO: Record<TipoArredo, { nome: string; l: number; p: numbe
 export const nomeArredo = (a: Arredo) => a.nome || TIPI_ARREDO[a.tipo].nome;
 
 /** Ingombro sulla pianta di qualunque cosa con larghezza/profondità e rotazione. */
+/** Ingombro reale di un elemento dopo le inclinazioni (es. bici appesa in verticale): l, p in pianta prima della rotazione, h in altezza. */
+export function dimArredo(a: { larghezza: number; profondita: number; altezza: number; rotX?: number; rotZ?: number }) {
+  const dispari = (r?: number) => r === 90 || r === 270;
+  // prima il fianco (asse z: scambia larghezza e altezza), poi il ribaltamento (asse x: scambia altezza e profondità)
+  let l = a.larghezza, h = a.altezza, p = a.profondita;
+  if (dispari(a.rotZ)) [l, h] = [h, l];
+  if (dispari(a.rotX)) [h, p] = [p, h];
+  return { l, p, h };
+}
+export function improntaArredo(a: { larghezza: number; profondita: number; altezza: number; rotazione: number; rotX?: number; rotZ?: number }) {
+  const d = dimArredo(a);
+  return improntaDi(d.l, d.p, a.rotazione);
+}
+
 export function improntaDi(l: number, p: number, r = 0) {
   return r === 90 || r === 270 ? { w: p, h: l } : { w: l, h: p };
 }

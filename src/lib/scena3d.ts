@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
-  aColonne, chiaveVano, dimMagazzino, dimMobile, geometriaMobile, TIPI_APERTURA, TIPI_ARREDO,
+  aColonne, chiaveVano, dimMagazzino, dimMobile, dimArredo, geometriaMobile, TIPI_APERTURA, TIPI_ARREDO,
 } from './geometria';
 import type { Apertura, Arredo, Magazzino, Mobile, Scatola, Vano } from './types';
 
@@ -394,6 +394,7 @@ export function costruisciScena(dati: DatiScena) {
   const pav = ({ cemento: '#b8b4ad', piastrelle: '#d8d2c6', legno: '#b48a5c', resina: '#9fb0b8', 'terra battuta': '#9c8466' } as Record<string, string>)[g.pavimento ?? 'cemento'];
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, P), mat(g.colorePavimento ?? pav, { r: 0.9 }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, P / 2); floor.receiveShadow = true;
+  floor.userData.pavimento = true;
   radice.add(floor);
   const grid = new THREE.GridHelper(Math.max(W, P) * 2, Math.round(Math.max(W, P) * 2), 0x000000, 0x000000);
   (grid.material as THREE.Material).opacity = 0.06; (grid.material as THREE.Material).transparent = true;
@@ -415,16 +416,32 @@ export function costruisciScena(dati: DatiScena) {
     const lab = etichetta(mo.codice, mo.id === dati.evidMobile ? '#1d1f23' : '#ffffff', mo.id === dati.evidMobile ? ACCENTO : '#1d1f23cc', 0.28);
     lab.position.set(grp.position.x, grp.position.y + h + 0.25, grp.position.z);
     lab.userData.mobileId = mo.id;
+    lab.userData.etichetta = mo.id;
     radice.add(lab);
     posizioni.set(mo.id, new THREE.Vector3(grp.position.x, grp.position.y + h / 2, grp.position.z));
   }
   for (const a of dati.arredi) {
-    const grp = costruisciArredo(a, a.id === dati.evidArredo);
+    const corpo = costruisciArredo(a, a.id === dati.evidArredo);
+    const grp = new THREE.Group();
+    if (a.rotX || a.rotZ) {
+      // inclinato (es. bici appesa): si ruota il corpo e lo si rimette appoggiato e centrato
+      const giro = new THREE.Group();
+      giro.rotation.set(((a.rotX ?? 0) * Math.PI) / 180, 0, ((a.rotZ ?? 0) * Math.PI) / 180);
+      giro.add(corpo);
+      giro.updateMatrixWorld(true);
+      const bb = new THREE.Box3().setFromObject(giro);
+      const c = bb.getCenter(new THREE.Vector3());
+      giro.position.set(-c.x, -bb.min.y, -c.z);
+      grp.add(giro);
+    } else grp.add(corpo);
+    delete corpo.userData.nodoArredo;
+    grp.traverse((o) => (o.userData.arredoId = a.id));
+    grp.userData.nodoArredo = a.id;
     grp.position.set(m(a.x), m(a.z ?? 0), m(a.y));
     grp.rotation.y = -(a.rotazione * Math.PI) / 180;
     radice.add(grp);
     nodi.set(a.id, grp);
-    posizioni.set(a.id, new THREE.Vector3(grp.position.x, grp.position.y + m(a.altezza) / 2, grp.position.z));
+    posizioni.set(a.id, new THREE.Vector3(grp.position.x, grp.position.y + m(dimArredo(a).h) / 2, grp.position.z));
   }
   // scatole e segnaposto per id
   radice.traverse((o) => { if (o.userData.scatolaId && (o as THREE.Mesh).isMesh) nodi.set(o.userData.scatolaId, o); if (o.userData.oggettoId && !nodi.has(o.userData.oggettoId)) nodi.set(o.userData.oggettoId, o); });

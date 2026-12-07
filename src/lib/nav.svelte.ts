@@ -18,13 +18,17 @@ export type Foglio =
   | { k: 'oggetto'; id?: ID; vanoId?: ID; scatolaId?: ID; posizione?: { x: number; profondita: number }; daMondo?: boolean }
   | { k: 'sposta'; cosa: 'oggetto' | 'scatola'; id: ID }
   | { k: 'prestito'; id: ID }
-  | { k: 'arredo'; id?: ID; magazzinoId?: ID; daMondo?: boolean };
+  | { k: 'arredo'; id?: ID; magazzinoId?: ID; daMondo?: boolean }
+  /** il contenuto di una scatola, aperto sopra il 3D */
+  | { k: 'contenuto'; id: ID; inMondo?: boolean };
 
 type Scheda = 'cerca' | 'esplora' | 'altro';
 
 export const nav = $state({
   pila: [{ k: 'cerca' }] as Vista[],
   foglio: null as Foglio | null,
+  /** fogli rimasti sotto quello aperto (es. il contenuto della scatola sotto la modifica di un oggetto) */
+  sotto: [] as Foglio[],
   avviso: '' as string,
   q: '' as string, // testo della ricerca (resta quando si torna indietro)
   /** elemento da selezionare nel mondo 3D (dopo averlo creato da lì) */
@@ -52,12 +56,12 @@ export function installaIndietro() {
   try { history.replaceState({ d: 0 }, ''); } catch { /* */ }
   addEventListener('popstate', () => {
     if (schedaInAttesa) {
-      nav.pila = [{ k: schedaInAttesa }]; nav.foglio = null; schedaInAttesa = null; scrollTo(0, 0);
+      nav.pila = [{ k: schedaInAttesa }]; nav.foglio = null; nav.sotto = []; schedaInAttesa = null; scrollTo(0, 0);
       return;
     }
     const obiettivo = dCorrente();
     while (profondita() > obiettivo) {
-      if (nav.foglio) nav.foglio = null; else nav.pila.pop();
+      if (nav.foglio) { nav.foglio = null; nav.sotto = []; } else nav.pila.pop();
     }
     eseguiDopo();
   });
@@ -65,7 +69,7 @@ export function installaIndietro() {
 
 function torna(passi: number) {
   if (dCorrente() >= passi) history.go(-passi);
-  else { for (let i = 0; i < passi; i++) { if (nav.foglio) nav.foglio = null; else if (nav.pila.length > 1) nav.pila.pop(); } eseguiDopo(); }
+  else { for (let i = 0; i < passi; i++) { if (nav.foglio) { nav.foglio = null; nav.sotto = []; } else if (nav.pila.length > 1) nav.pila.pop(); } eseguiDopo(); }
 }
 
 export function vai(v: Vista) { nav.pila.push(v); spingi(); scrollTo(0, 0); }
@@ -75,16 +79,26 @@ export function apri(f: Foglio) {
   nav.foglio = f;
   if (!giaAperto) spingi();
 }
-export function chiudi() { if (nav.foglio) torna(1); }
+/** Apre un foglio sopra quello attuale: chiudendolo si torna a quello di sotto. */
+export function apriSopra(f: Foglio) {
+  if (nav.foglio) { nav.sotto.push(nav.foglio); nav.foglio = f; } else apri(f);
+}
+export function chiudi() {
+  if (nav.sotto.length) { nav.foglio = nav.sotto.pop()!; return; }
+  if (nav.foglio) torna(1);
+}
 /** Chiude il foglio e poi apre una nuova schermata (es. il mobile appena creato). */
 export function chiudiEVai(v: Vista) { dopo = () => vai(v); if (nav.foglio) torna(1); else eseguiDopo(); }
 /** Dopo un'eliminazione: chiude il foglio e torna indietro dalla schermata dell'elemento eliminato. */
-export function chiudiETorna() { torna(nav.foglio ? 2 : 1); }
+export function chiudiETorna() {
+  if (nav.sotto.length) { nav.foglio = nav.sotto.pop()!; return; }
+  torna(nav.foglio ? 2 : 1);
+}
 
 export function scheda(k: Scheda) {
   const d = dCorrente();
   if (d > 0) { schedaInAttesa = k; history.go(-d); }
-  else { nav.pila = [{ k }]; nav.foglio = null; scrollTo(0, 0); }
+  else { nav.pila = [{ k }]; nav.foglio = null; nav.sotto = []; scrollTo(0, 0); }
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;

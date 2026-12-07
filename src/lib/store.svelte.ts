@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import {
-  DIM_MAGAZZINO, TIPI_APERTURA, aColonne, chiaveVano, dimMagazzino, dimMobile, geometriaMobile, improntaDi, strutturaDaVecchio, vaniPrevisti,
+  DIM_MAGAZZINO, TIPI_APERTURA, aColonne, chiaveVano, dimMagazzino, dimMobile, geometriaMobile, improntaDi, improntaArredo, strutturaDaVecchio, vaniPrevisti,
 } from './geometria';
 import type {
   Arredo, Backup, Evento, Foto, ID, Magazzino, Mobile, Oggetto, Scatola, TipoMobile, Vano,
@@ -169,6 +169,19 @@ export function percorsoOggetto(o: Oggetto): string[] {
     if (s) return [...percorsoScatola(s), `Scatola ${s.numero}`];
   }
   return percorsoVano(o.vanoId);
+}
+
+/** Magazzino in cui si trova un elemento (scatola, oggetto, mobile, vano o elemento d'arredo); undefined se non ha un posto. */
+export function magazzinoDi(id?: ID): ID | undefined {
+  if (!id) return undefined;
+  const m0 = mob(id); if (m0) return m0.magazzinoId;
+  const a = S.arredi.find((x) => x.id === id); if (a) return a.magazzinoId;
+  const v0 = vano(id); if (v0) return mob(v0.mobileId)?.magazzinoId;
+  const o = ogg(id);
+  let s = o ? scat(o.scatolaId) : scat(id);
+  for (let g = 0; s?.dentroScatolaId && g < 20; g++) s = scat(s.dentroScatolaId);
+  const vId = s ? s.vanoId : o?.vanoId;
+  return mob(vano(vId)?.mobileId)?.magazzinoId;
 }
 
 function upsert<T extends { id: ID }>(arr: T[], obj: T) {
@@ -430,7 +443,7 @@ export function posizioneLibera(magazzinoId: ID, m: Mobile | { id: string; w: nu
   const f = 'w' in m ? m : impronta(m);
   const altri = [
     ...S.mobili.filter((o) => o.magazzinoId === magazzinoId && o.id !== m.id && o.x != null && o.y != null).map((o) => ({ x: o.x!, y: o.y!, ...impronta(o) })),
-    ...S.arredi.filter((a) => a.magazzinoId === magazzinoId && a.id !== m.id).map((a) => ({ x: a.x, y: a.y, ...improntaDi(a.larghezza, a.profondita, a.rotazione) })),
+    ...S.arredi.filter((a) => a.magazzinoId === magazzinoId && a.id !== m.id).map((a) => ({ x: a.x, y: a.y, ...improntaArredo(a) })),
   ];
   const margine = 40;
   const libera = (x: number, y: number) => altri.every((o) =>

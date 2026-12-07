@@ -128,6 +128,7 @@
     controls.maxPolarAngle = Math.PI * 0.49;
     controls.minDistance = 0.8;
     controls.enableDamping = false;
+    controls.rotateSpeed = S.rotazioneInvertita ? -0.45 : 0.45; // più lenta: meno sensibile
     controls.addEventListener('change', disegna);
 
     const ridimensiona = () => {

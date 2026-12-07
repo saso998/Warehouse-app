@@ -3,9 +3,8 @@
   import Foto from '../components/Foto.svelte';
   import Percorso from '../components/Percorso.svelte';
   import RigaOggetto from '../components/RigaOggetto.svelte';
-  import DoveGrafico from '../components/DoveGrafico.svelte';
   import Pianta from '../components/Pianta.svelte';
-  import { S, ogg, scat, mob } from '../lib/store.svelte';
+  import { S, magazzinoDi } from '../lib/store.svelte';
   import { caricaEsempi } from '../lib/esempi';
   import { cerca, type Risultato } from '../lib/ricerca';
   import { nav, vai, scheda, apri } from '../lib/nav.svelte';
@@ -35,8 +34,12 @@
     r.start();
   }
 
+  // un risultato porta dritto al 3D, già inquadrato; se non ha un posto si apre la sua scheda
   function apriRisultato(r: Risultato) {
-    vai({ k: r.tipo === 'oggetto' ? 'oggetto' : r.tipo === 'scatola' ? 'scatola' : r.tipo === 'mobile' ? 'mobile' : 'magazzino', id: r.id });
+    if (r.tipo === 'magazzino') { vai({ k: 'magazzino', id: r.id }); return; }
+    const magId = magazzinoDi(r.id);
+    if (magId) vai({ k: 'magazzino', id: magId, focus: r.id });
+    else vai({ k: r.tipo === 'oggetto' ? 'oggetto' : r.tipo === 'scatola' ? 'scatola' : 'mobile', id: r.id });
   }
   const icone = { oggetto: 'oggetto', scatola: 'scatola', mobile: 'scaffale', magazzino: 'magazzino' } as const;
 </script>
@@ -57,7 +60,7 @@
 
   {#if nav.q.trim()}
     {#if primo}
-      <!-- il risultato migliore, con i disegni per arrivarci -->
+      <!-- il risultato migliore: un tocco e lo vedi nel 3D -->
       <div class="card">
         <button class="riga" onclick={() => apriRisultato(primo)}>
           {#if primo.fotoId}<Foto id={primo.fotoId} />{:else}<span class="ico-tondo accento"><Icona n={icone[primo.tipo]} /></span>{/if}
@@ -65,19 +68,8 @@
             <div class="t1" style="font-size:19px">{primo.titolo}</div>
             {#if primo.nota}<div class="t2" style="color:#9a5a00">{primo.nota}</div>{/if}
           </span>
-          <span class="chev"><Icona n="avanti" s={20} /></span>
+          <span class="vedi"><Icona n="cubo" s={20} /> Vedi</span>
         </button>
-        {#if primo.tipo === 'oggetto'}
-          {@const o = ogg(primo.id)}
-          {#if o}<DoveGrafico vanoId={o.vanoId} scatolaId={o.scatolaId} compatto />{/if}
-        {:else if primo.tipo === 'scatola'}
-          {@const s = scat(primo.id)}
-          {#if s}<DoveGrafico vanoId={s.vanoId} scatolaId={s.id} compatto />{/if}
-        {:else if primo.tipo === 'mobile'}
-          {@const m = mob(primo.id)}
-          {#if m}<Pianta magazzinoId={m.magazzinoId} evidMobile={m.id} onmobile={(id) => vai({ k: 'mobile', id })} altezzaMax="34vh" />{/if}
-        {/if}
-        <div style="height:10px"></div>
       </div>
     {/if}
 
@@ -140,3 +132,7 @@
     {/each}
   {/if}
 </div>
+
+<style>
+  .vedi { flex: none; display: inline-flex; align-items: center; gap: 4px; background: var(--accent); border-radius: 12px; padding: 8px 12px; font-weight: 800; font-size: 15px; }
+</style>

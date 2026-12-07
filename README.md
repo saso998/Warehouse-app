@@ -4,8 +4,16 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Questa è la
 
 ## Cosa fa già
 
-### Novità (7 dicembre): il 3D al centro
-- La pagina di ogni magazzino è il **mondo 3D** (`components/Mondo.svelte`): un dito gira la scena (verso invertibile in Altro), due dita zoomano e spostano.
+### Novità: visuale in prima persona e contenuto delle scatole
+- **Prima persona, sempre dentro la stanza**: un dito ti fa guardare intorno (più lento di prima), un tocco sul pavimento ti porta lì come in Street View, il pizzico va avanti/indietro e il trascinamento a due dita ti sposta. Con la rotella o le frecce/WASD sul PC. La telecamera non esce mai dai muri.
+- **Inquadrature pronte**: tocca la lettera di un mobile → scaffali, armadi, cassettiere e mensole si vedono di fronte e interi; tavoli e zone da un angolo, dall'alto. "Vedi tutto" passa da un angolo alto all'altro.
+- **Aprire una scatola** mostra solo il contenuto: numero grande, scritta, foto, elenco chiaro con quantità e prestiti, e un campo per aggiungere al volo ("3 lampadine", "viti x 20"). Niente "si trova in": si vede nel 3D. Modificare un oggetto dal contenuto torna al contenuto.
+- **La ricerca porta dritta al 3D**, già inquadrato; se cerchi un oggetto dentro una scatola, nella barra è evidenziato.
+- **Elementi inclinati**: oltre a girare, si possono ribaltare e mettere sul fianco (es. bici appesa in verticale); la pianta usa l'ingombro reale.
+- Corretto: "Vedi in 3D" da una scatola mostrava un punto fuori dal magazzino.
+
+### 7 dicembre: il 3D al centro
+- La pagina di ogni magazzino è il **mondo 3D** (`components/Mondo.svelte`), ora in prima persona (verso della rotazione invertibile in Altro).
 - **Tocca** per selezionare una scatola, un oggetto, un ripiano, un cassetto (si apre), un mobile o un elemento: in basso compare una barra con le azioni.
 - **Trascina ciò che è selezionato**: le scatole si spostano sui ripiani (anche di altri mobili) o sopra un'altra scatola per impilarle, con un'anteprima arancione (verde = impila, rossa = troppo alta); mobili ed elementi si spostano sul pavimento. In alternativa "Sposta qui…" e poi un tocco sul punto di arrivo.
 - **Aggiungere dal 3D**: tocca un ripiano → "Scatola qui"; oppure "+" → Scatola/Oggetto e tocca dove metterla. Mobili ed elementi nuovi vengono selezionati appena creati.

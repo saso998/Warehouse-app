@@ -16,6 +16,7 @@
   import FormOggetto from './fogli/FormOggetto.svelte';
   import Sposta from './fogli/Sposta.svelte';
   import Prestito from './fogli/Prestito.svelte';
+  import Contenuto from './components/Contenuto.svelte';
   import FormArredo from './fogli/FormArredo.svelte';
   import { S, carica } from './lib/store.svelte';
   import { esempiAlPrimoAvvio } from './lib/esempi';
@@ -79,6 +80,7 @@
       {:else if f.k === 'sposta'}<Sposta cosa={f.cosa} id={f.id} />
       {:else if f.k === 'prestito'}<Prestito id={f.id} />
       {:else if f.k === 'arredo'}<FormArredo id={f.id} magazzinoId={f.magazzinoId} daMondo={f.daMondo} />
+      {:else if f.k === 'contenuto'}<Contenuto id={f.id} foglio inMondo={f.inMondo} />
       {/if}
       {/key}
     </div>

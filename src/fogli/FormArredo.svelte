@@ -4,7 +4,7 @@
   import Pianta from '../components/Pianta.svelte';
   import Vista3D from '../components/Vista3DPigra.svelte';
   import { arredo, uid, salvaArredo, eliminaArredo, posizioneLibera } from '../lib/store.svelte';
-  import { TIPI_ARREDO, improntaDi } from '../lib/geometria';
+  import { TIPI_ARREDO, improntaArredo } from '../lib/geometria';
   import { chiudi, avvisa, chiedi, nav } from '../lib/nav.svelte';
   import type { Arredo, TipoArredo } from '../lib/types';
   let { id, magazzinoId, daMondo = false }: { id?: string; magazzinoId?: string; daMondo?: boolean } = $props();
@@ -18,6 +18,9 @@
   let altezza = $state(es?.altezza ?? TIPI_ARREDO.pilastro.h);
   let z = $state(es?.z ?? 0);
   let rotazione = $state<0 | 90 | 180 | 270>(es?.rotazione ?? 0);
+  let rotX = $state<0 | 90 | 180 | 270>(es?.rotX ?? 0);
+  let rotZ = $state<0 | 90 | 180 | 270>(es?.rotZ ?? 0);
+  const piu90 = (r: number) => ((r + 90) % 360) as 0 | 90 | 180 | 270;
   let colore = $state(es?.colore ?? TIPI_ARREDO.pilastro.colore);
   let note = $state(es?.note ?? '');
   let x = $state<number | undefined>(es?.x);
@@ -36,9 +39,9 @@
   const anteprima = $derived.by((): Arredo => {
     const a: Arredo = {
       id: idA, magazzinoId: magId, tipo, nome: nome.trim() || undefined, larghezza: Number(larghezza) || 10, profondita: Number(profondita) || 10,
-      altezza: Number(altezza) || 10, z: Number(z) || 0, rotazione, colore, note: note.trim() || undefined, x: x ?? 0, y: y ?? 0, creato: es?.creato ?? Date.now(),
+      altezza: Number(altezza) || 10, z: Number(z) || 0, rotazione, rotX: rotX || undefined, rotZ: rotZ || undefined, colore, note: note.trim() || undefined, x: x ?? 0, y: y ?? 0, creato: es?.creato ?? Date.now(),
     };
-    if (x == null || y == null) Object.assign(a, posizioneLibera(magId, { id: idA, ...improntaDi(a.larghezza, a.profondita, rotazione) }));
+    if (x == null || y == null) Object.assign(a, posizioneLibera(magId, { id: idA, ...improntaArredo({ ...a, rotazione }) }));
     return a;
   });
 
@@ -77,7 +80,12 @@
     <div class="scelte">
       <button type="button" class:on={vista === 'pianta'} onclick={() => (vista = 'pianta')}>Pianta</button>
       <button type="button" class:on={vista === '3d'} onclick={() => (vista = '3d')}>Controlla in 3D</button>
-      <button type="button" onclick={() => (rotazione = ((rotazione + 90) % 360) as 0 | 90 | 180 | 270)}>↻ Ruota di 90°</button>
+    </div>
+    <div class="scelte" style="margin-top:6px">
+      <button type="button" onclick={() => (rotazione = piu90(rotazione))}>↻ Gira</button>
+      <button type="button" class:on={rotX !== 0} onclick={() => (rotX = piu90(rotX))}>⤵ Ribalta</button>
+      <button type="button" class:on={rotZ !== 0} onclick={() => (rotZ = piu90(rotZ))}>⟲ Sul fianco</button>
+      {#if rotX || rotZ}<button type="button" onclick={() => { rotX = 0; rotZ = 0; }}>Dritto</button>{/if}
     </div>
     <div class="card" style="padding:6px">
       {#if vista === '3d'}<Vista3D magazzinoId={magId} anteprimaArredo={anteprima} altezza="38vh" />

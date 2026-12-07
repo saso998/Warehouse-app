@@ -1,21 +1,23 @@
 <script lang="ts">
   // Il "mondo" 3D del magazzino: qui si guarda, si cerca, si seleziona e si sposta tutto.
-  //  - un dito: gira la scena · due dita: zoom e spostamento
+  //  Visuale in prima persona, sempre dentro la stanza:
+  //  - un dito: ti guardi intorno · tocco sul pavimento: ci cammini (come Street View)
+  //  - due dita: avvicini/allontani (pizzico) e ti sposti (trascini)
+  //  - tocco sulla lettera di un mobile: inquadratura comoda del mobile
   //  - tocco: seleziona (scatola, oggetto, ripiano, cassetto, mobile, elemento)
   //  - trascina ciò che è selezionato: lo sposti (le scatole sui ripiani o sopra altre scatole,
   //    i mobili e gli elementi sul pavimento)
   import { onMount } from 'svelte';
   import * as THREE from 'three';
-  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-  import Icona from './Icona.svelte';
+    import Icona from './Icona.svelte';
   import {
     S, mag, mob, scat, ogg, vano, arredo, mobiliDi, arrediDi, layoutVano, layoutOggetti, nomeMobile, nomeScatola,
-    percorsoScatola, percorsoOggetto, percorsoVano, oggettiIn, scatoleIn, posizionaScatola, posizionaOggetto,
-    salvaMobile, salvaArredo, impronta, dimMagazzino,
+    oggettiIn, scatoleIn, scatoleDentro, posizionaScatola, posizionaOggetto,
+    salvaMobile, salvaArredo, impronta, dimMagazzino, magazzinoDi,
   } from '../lib/store.svelte';
   import { costruisciScena } from '../lib/scena3d';
   import { cerca } from '../lib/ricerca';
-  import { TIPI_ARREDO, improntaDi } from '../lib/geometria';
+  import { TIPI_ARREDO, improntaArredo, dimArredo, dimMobile } from '../lib/geometria';
   import { nav, apri, vai, avvisa } from '../lib/nav.svelte';
 
   let { magazzinoId, focus, altezza = '70dvh' }: { magazzinoId: string; focus?: string; altezza?: string } = $props();
@@ -33,13 +35,18 @@
   let box: HTMLDivElement;
   let renderer: THREE.WebGLRenderer | undefined;
   let camera: THREE.PerspectiveCamera;
-  let controls: OrbitControls;
+  // stato della telecamera: posizione dell'occhio e direzione dello sguardo
+  const cam = { pos: new THREE.Vector3(2, 1.6, 2), yaw: 0, pitch: 0 };
+  const OCCHIO = 1.6;
+  const SENS = 0.0028; // radianti per pixel
+  let fuoco = new THREE.Vector3(); // il punto che si sta guardando (per rendere trasparenti gli ostacoli)
   const scene = new THREE.Scene();
   let corrente: ReturnType<typeof costruisciScena> | null = null;
   let contorno: THREE.Object3D | null = null;
   let primaVolta = true;
   let sporco = true;
-  let animazione: { da: [THREE.Vector3, THREE.Vector3]; a: [THREE.Vector3, THREE.Vector3]; t0: number; dur: number } | null = null;
+  type Posa = { pos: THREE.Vector3; yaw: number; pitch: number };
+  let animazione: { da: Posa; a: Posa; t0: number; dur: number } | null = null;
 
   const m = (cm: number) => cm / 100;
 
@@ -57,6 +64,7 @@
       evidVano: sel?.tipo === 'vano' ? sel.id : undefined, // un cassetto selezionato si apre
     });
     scene.add(corrente.radice);
+    corrente.radice.updateMatrixWorld(true); // le misure (Box3) devono vedere le posizioni vere
     if (primaVolta) { primaVolta = false; inquadraTutto(false); }
     fantasmi = [];
     evidenzia();
@@ -126,21 +134,26 @@
 
   // mobili ed elementi tra la telecamera e ciò che si guarda diventano trasparenti (es. l'auto davanti allo scaffale)
   let fantasmi: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
-  function aggiornaOstacoli() {
+  function togliFantasmi() {
+    if (!fantasmi.length) return;
     for (const [mesh, orig] of fantasmi) {
       const now = mesh.material;
       (Array.isArray(now) ? now : [now]).forEach((x) => x.dispose());
       mesh.material = orig;
     }
     fantasmi = [];
+    sporco = true;
+  }
+  function aggiornaOstacoli() {
+    togliFantasmi();
     if (!corrente || drag) return;
     const da = camera.position.clone();
     const nodiDavanti = new Set<THREE.Object3D>();
     const selId = sel?.id;
-    const dist = da.distanceTo(controls.target);
+    const dist = da.distanceTo(fuoco);
     // alcuni raggi verso il punto guardato e attorno a lui
     for (const off of [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.25]]) {
-      const verso = controls.target.clone().add(new THREE.Vector3(off[0], off[1], 0));
+      const verso = fuoco.clone().add(new THREE.Vector3(off[0], off[1], 0));
       const r = new THREE.Raycaster(da, verso.sub(da).normalize(), 0.05, Math.max(0.1, dist - 0.6));
       r.camera = camera;
       for (const h of r.intersectObject(corrente.radice, true)) {
@@ -167,46 +180,166 @@
   // ---------------------------------------------------------------------------
   // telecamera
   // ---------------------------------------------------------------------------
-  function vola(target: THREE.Vector3, pos: THREE.Vector3, dur = 550) {
-    animazione = { da: [controls.target.clone(), camera.position.clone()], a: [target, pos], t0: performance.now(), dur };
+  function applica() {
+    camera.position.copy(cam.pos);
+    camera.rotation.set(cam.pitch, cam.yaw, 0, 'YXZ');
+    sporco = true;
   }
+  /** Tiene l'occhio dentro la stanza (mai fuori dai muri o sopra il soffitto). */
+  function dentro(p: THREE.Vector3) {
+    if (!corrente) return p;
+    const mg = 0.25;
+    p.x = Math.min(corrente.W - mg, Math.max(mg, p.x));
+    p.z = Math.min(corrente.P - mg, Math.max(mg, p.z));
+    p.y = Math.min(corrente.H - 0.08, Math.max(0.3, p.y));
+    return p;
+  }
+  function angoliVerso(da: THREE.Vector3, verso: THREE.Vector3) {
+    const d = verso.clone().sub(da);
+    return { yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)) };
+  }
+  function avanti() { return new THREE.Vector3(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)); }
+  function destra() { return new THREE.Vector3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw)); }
+  /** Porta l'occhio in `pos` guardando `verso`, con un movimento morbido. */
+  function vola(pos: THREE.Vector3, verso: THREE.Vector3, dur = 650) {
+    const p = dentro(pos.clone());
+    const a = angoliVerso(p, verso);
+    fuoco.copy(verso);
+    let dy = a.yaw - cam.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); // gira dal lato più corto
+    animazione = { da: { pos: cam.pos.clone(), yaw: cam.yaw, pitch: cam.pitch }, a: { pos: p, yaw: cam.yaw + dy, pitch: a.pitch }, t0: performance.now(), dur };
+    togliFantasmi();
+  }
+  /** Cammina fino a un punto del pavimento (come Street View). */
+  function cammina(punto: THREE.Vector3) {
+    const p = dentro(new THREE.Vector3(punto.x, OCCHIO, punto.z));
+    const dist = p.distanceTo(cam.pos);
+    if (dist < 0.15) return;
+    // se si guardava molto in basso (vista dall'alto) si torna a guardare davanti
+    const pitch = cam.pitch < -0.7 ? -0.15 : cam.pitch;
+    animazione = { da: { pos: cam.pos.clone(), yaw: cam.yaw, pitch: cam.pitch }, a: { pos: p, yaw: cam.yaw, pitch }, t0: performance.now(), dur: Math.min(1100, 320 + dist * 140) };
+    togliFantasmi();
+  }
+  function guarda(dx: number, dy: number) {
+    const k = S.rotazioneInvertita ? SENS : -SENS; // "invertita" = si trascina la scena, come Street View
+    cam.yaw += dx * k;
+    cam.pitch = Math.max(-1.45, Math.min(1.3, cam.pitch + dy * k));
+    animazione = null; applica();
+  }
+  function spostati(av: number, dx: number) {
+    cam.pos.addScaledVector(avanti(), av).addScaledVector(destra(), dx);
+    dentro(cam.pos);
+    animazione = null; applica();
+  }
+  /** Vista d'insieme: da un angolo alto della stanza (ogni tocco passa all'angolo successivo). */
+  let angolo = 0;
   function inquadraTutto(anima = true) {
     if (!corrente) return;
     const { W, P, H } = corrente;
-    const t = new THREE.Vector3(W / 2, 0.6, P / 2);
-    const dist = Math.max(W, P) * 1.0 + H;
-    const p = new THREE.Vector3(W / 2 + dist * 0.3, dist * 0.85, P / 2 + dist * 0.75);
-    if (anima) vola(t, p); else { controls.target.copy(t); camera.position.copy(p); controls.update(); }
-    controls.maxDistance = Math.max(W, P) * 3;
+    const angoli = [[0, P], [W, P], [W, 0], [0, 0]];
+    if (!anima) {
+      // la prima volta: l'angolo più libero (senza mobili o elementi a ridosso)
+      // punteggio: ingombri vicini all'angolo e, soprattutto, cose tra l'occhio e il centro della stanza
+      const affollato = (a: number[]) => {
+        const p = new THREE.Vector3(a[0], Math.min(H - 0.15, 2.6), a[1]);
+        const verso = new THREE.Vector3(W / 2, 0.2, P / 2);
+        const r = new THREE.Ray(p, verso.clone().sub(p).normalize());
+        let n = 0;
+        for (const nd of corrente!.nodi.values()) if (nd.userData.nodoMobile || nd.userData.nodoArredo) {
+          const bb = new THREE.Box3().setFromObject(nd);
+          if (bb.isEmpty()) continue;
+          const d = bb.distanceToPoint(new THREE.Vector3(a[0], 1.2, a[1]));
+          if (d < 3.5) n += 3.5 - d;
+          const hit = r.intersectBox(bb, new THREE.Vector3());
+          if (hit && hit.distanceTo(p) < p.distanceTo(verso) * 0.7) n += 6 * bb.getSize(new THREE.Vector3()).y;
+        }
+        return n;
+      };
+      angolo = angoli.map((a, i) => [affollato(a), i]).sort((x, y) => x[0] - y[0])[0][1];
+    }
+    const ang = angoli[angolo % 4];
+    angolo++;
+    const pos = new THREE.Vector3(ang[0], Math.min(H - 0.15, 2.6), ang[1]);
+    const verso = new THREE.Vector3(W / 2 + (W / 2 - ang[0]) * 0.15, 0.2, P / 2 + (P / 2 - ang[1]) * 0.15);
+    if (anima) vola(pos, verso);
+    else { dentro(pos); cam.pos.copy(pos); Object.assign(cam, angoliVerso(cam.pos, verso)); fuoco.copy(verso); applica(); }
   }
-  function dallAlto() {
-    if (!corrente) return;
-    const { W, P } = corrente;
-    vola(new THREE.Vector3(W / 2, 0, P / 2), new THREE.Vector3(W / 2, Math.max(W, P) * 1.25, P / 2 + 0.01));
+
+  /** Mette l'occhio in un punto sensato per vedere `centro`: prova più direzioni e sceglie quella con più spazio. */
+  function punto(centro: THREE.Vector3, direzioni: THREE.Vector3[], dist: number, alzo: number) {
+    let migliore: THREE.Vector3 | null = null, best = -1;
+    for (const d of direzioni) {
+      const p = dentro(centro.clone().addScaledVector(d.clone().setY(0).normalize(), dist).add(new THREE.Vector3(0, alzo, 0)));
+      const reale = Math.hypot(p.x - centro.x, p.z - centro.z);
+      // si preferisce la prima direzione (il davanti) se c'è abbastanza spazio
+      const punteggio = reale >= dist * 0.85 ? 1000 - direzioni.indexOf(d) : reale;
+      if (punteggio > best) { best = punteggio; migliore = p; }
+    }
+    return migliore!;
   }
-  /** Avvicina la telecamera a un oggetto, guardandolo dal davanti del suo mobile. */
+  const TIPI_FRONTALI = new Set(['scaffale', 'cassettiera', 'armadio', 'mensola', 'pannello']);
+  /** Inquadratura pronta per un mobile: di fronte per scaffali e armadi, d'angolo e dall'alto per tavoli e zone. */
+  function presetMobile(id: string) {
+    const mm = mob(id), nodo = corrente?.nodi.get(id);
+    if (!mm || !nodo || !corrente) return;
+    const d = dimMobile(mm);
+    const L = m(d.l), Hm = m(d.h), Pm = m(d.p);
+    const q = nodo.getWorldQuaternion(new THREE.Quaternion());
+    const fronte = new THREE.Vector3(0, 0, 1).applyQuaternion(q), lato = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+    const base = nodo.getWorldPosition(new THREE.Vector3());
+    const fov = THREE.MathUtils.degToRad(camera.fov);
+    const fovO = 2 * Math.atan(Math.tan(fov / 2) * camera.aspect);
+    if (TIPI_FRONTALI.has(mm.tipo)) {
+      const centro = base.clone().add(new THREE.Vector3(0, Hm / 2, 0)).addScaledVector(fronte, Pm / 2);
+      const dist = Math.max((Hm / 2) / Math.tan(fov / 2), (L / 2) / Math.tan(fovO / 2)) * 1.12 + 0.1;
+      const y = Math.min(corrente.H - 0.1, Math.max(0.6, centro.y)) - centro.y;
+      const p = punto(centro, [fronte], dist, y);
+      vola(p, centro);
+    } else {
+      const centro = base.clone().add(new THREE.Vector3(0, Hm, 0));
+      const dist = Math.max(L, Pm) * 1.25 + 1.0;
+      const diag = [fronte.clone().add(lato), fronte.clone().sub(lato), lato.clone().sub(fronte), lato.clone().negate().sub(fronte)];
+      vola(punto(centro, diag, dist, dist * 0.85), centro);
+    }
+  }
+  function presetArredo(id: string) {
+    const a = arredo(id), nodo = corrente?.nodi.get(id);
+    if (!a || !nodo) return;
+    const b = new THREE.Box3().setFromObject(nodo);
+    const c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
+    const q = nodo.getWorldQuaternion(new THREE.Quaternion());
+    const f = new THREE.Vector3(0, 0, 1).applyQuaternion(q), l = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+    const dist = Math.max(sz.x, sz.z, sz.y) * 1.1 + 0.8;
+    vola(punto(c, [f.clone().add(l), f.clone().sub(l), l.clone().sub(f), l.clone().negate().sub(f)], dist, Math.max(0.4, dist * 0.45)), c);
+  }
+  /** Avvicina la telecamera a un elemento: i mobili con il loro preset, scatole e oggetti dal davanti del loro mobile. */
   function inquadra(id: string) {
+    if (mob(id)) return presetMobile(id);
+    if (arredo(id)) return presetArredo(id);
     const nodo = corrente?.nodi.get(id);
-    if (!nodo) return;
+    if (!nodo || !corrente) return;
     const b = new THREE.Box3().setFromObject(nodo);
     const c = b.getCenter(new THREE.Vector3());
-    const size = b.getSize(new THREE.Vector3()).length();
-    // direzione "davanti": per scatole e oggetti quella del mobile che le contiene
     let mobileNodo: THREE.Object3D | null = nodo;
-    while (mobileNodo && !mobileNodo.userData.nodoMobile && !mobileNodo.userData.nodoArredo) mobileNodo = mobileNodo.parent;
-    const dir = new THREE.Vector3(0, 0, 1);
-    if (mobileNodo) dir.applyQuaternion(mobileNodo.getWorldQuaternion(new THREE.Quaternion()));
-    const dist = Math.max(2.3, size * 2.6);
-    // il punto guardato sta un po' più in basso, così l'oggetto resta sopra la barra in fondo
-    const t = c.clone().add(new THREE.Vector3(0, -dist * 0.16, 0));
-    const pos = c.clone().addScaledVector(dir, dist).add(new THREE.Vector3(0, dist * 0.35, 0));
-    vola(t, pos);
+    while (mobileNodo && !mobileNodo.userData.nodoMobile) mobileNodo = mobileNodo.parent;
+    const q = mobileNodo ? mobileNodo.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
+    const f = new THREE.Vector3(0, 0, 1).applyQuaternion(q), l = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+    const tipo = mobileNodo ? mob(mobileNodo.userData.nodoMobile)?.tipo : undefined;
+    const dist = Math.max(1.7, b.getSize(new THREE.Vector3()).length() * 3.4);
+    if (tipo && !TIPI_FRONTALI.has(tipo)) {
+      vola(punto(c, [f.clone().add(l), f.clone().sub(l), l.clone().sub(f), l.clone().negate().sub(f)], dist, dist * 0.8), c);
+    } else {
+      // all'altezza della scatola (ma non più su degli occhi di una persona alta)
+      const y = Math.min(Math.max(c.y + 0.25, 0.9), Math.max(OCCHIO + 0.3, c.y)) - c.y;
+      // si guarda un po' sotto la scatola, così resta sopra la barra in basso
+      vola(punto(c, [f, f.clone().add(l.clone().multiplyScalar(0.5)), f.clone().sub(l.clone().multiplyScalar(0.5))], dist, y), c.clone().add(new THREE.Vector3(0, -dist * 0.18, 0)));
+    }
   }
 
   // ---------------------------------------------------------------------------
   // tocchi, selezione e trascinamento
   // ---------------------------------------------------------------------------
   const ray = new THREE.Raycaster();
+  ray.params.Line = { threshold: 0.02 }; // le linee (contorno delle zone, griglia) non devono "rubare" i tocchi
   const ndc = (e: PointerEvent) => {
     const r = renderer!.domElement.getBoundingClientRect();
     return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -222,10 +355,17 @@
     });
   }
   /** Primo elemento significativo sotto il dito. */
-  function scegli(e: PointerEvent): (Sel & { punto3d?: THREE.Vector3; obj?: THREE.Object3D }) | null {
+  type Colpo = (Sel & { obj?: THREE.Object3D; etichetta?: boolean }) | { tipo: 'pavimento'; punto3d: THREE.Vector3; id: '' };
+  function scegli(e: PointerEvent): Colpo | null {
     if (!corrente) return null;
-    for (const h of colpi(e)) {
+    const lista = colpi(e);
+    // le lettere stanno sempre davanti a tutto
+    const lab = lista.find((h) => h.object.userData.etichetta);
+    if (lab) return { tipo: 'mobile', id: lab.object.userData.etichetta, obj: lab.object, etichetta: true };
+    for (const h of lista) {
       const u = h.object.userData;
+      if ((h.object as THREE.Line).isLine) continue;
+      if (u.pavimento) return { tipo: 'pavimento', punto3d: h.point.clone(), id: '' };
       if (u.scatolaId) return { tipo: 'scatola', id: u.scatolaId, obj: h.object };
       if (u.oggettoId) return { tipo: 'oggetto', id: u.oggettoId, obj: h.object };
       if (u.superficie) {
@@ -260,7 +400,7 @@
   function iniziaTrascina(e: PointerEvent): boolean {
     if (!sel || !corrente || sel.tipo === 'vano') return false;
     const hit = scegli(e);
-    if (!hit || hit.id !== sel.id) return false;
+    if (!hit || hit.tipo === 'pavimento' || hit.id !== sel.id || (hit as { etichetta?: boolean }).etichetta) return false;
     if (sel.tipo === 'scatola' || sel.tipo === 'oggetto') {
       const nodo = corrente.nodi.get(sel.id) as THREE.Mesh | undefined;
       if (!nodo) return false;
@@ -282,7 +422,7 @@
       ray.setFromCamera(ndc(e), camera);
       const p = ray.ray.intersectPlane(pavimento, new THREE.Vector3());
       if (!p) return false;
-      const f = sel.tipo === 'mobile' ? impronta(mob(sel.id)!) : (() => { const a = arredo(sel!.id)!; return improntaDi(a.larghezza, a.profondita, a.rotazione); })();
+      const f = sel.tipo === 'mobile' ? impronta(mob(sel.id)!) : improntaArredo(arredo(sel.id)!);
       drag = { tipo: sel.tipo, id: sel.id, nodo, offset: nodo.position.clone().sub(p).setY(0), w: f.w, h: f.h, x: nodo.position.x * 100, y: nodo.position.z * 100 };
     }
     trascinando = true;
@@ -361,6 +501,7 @@
 
   function tocca(e: PointerEvent) {
     const hit = scegli(e);
+    trovato = null;
     menuPiu = false;
     if (modo === 'nuovaScatola' || modo === 'nuovoOggetto') {
       if (hit?.tipo !== 'vano' || !hit.punto) { avvisa('Tocca un ripiano, un piano o una zona'); return; }
@@ -384,7 +525,14 @@
       return;
     }
     const prima = sel;
-    sel = hit ? (hit.tipo === 'vano' ? { tipo: 'vano', id: hit.id, punto: hit.punto } : { tipo: hit.tipo, id: hit.id }) : null;
+    if (hit?.tipo === 'pavimento') {
+      // tocco sul pavimento: ci si cammina (e si toglie la selezione)
+      cammina(hit.punto3d);
+      sel = null;
+    } else {
+      sel = hit ? (hit.tipo === 'vano' ? { tipo: 'vano', id: hit.id, punto: hit.punto } : { tipo: hit.tipo, id: hit.id }) : null;
+      if (hit && 'etichetta' in hit && hit.etichetta) presetMobile(hit.id);
+    }
     // aprire/chiudere un cassetto richiede di ricostruire la scena
     const cassetto = (s: Sel | null) => s?.tipo === 'vano' && vano(s.id)?.tipo === 'cassetto';
     if (cassetto(prima) || cassetto(sel)) ricostruisci(); else evidenzia();
@@ -411,16 +559,8 @@
     sole.shadow.bias = -0.0005;
     scene.add(sole, sole.target);
 
-    camera = new THREE.PerspectiveCamera(45, 1, 0.05, 200);
-    controls = new OrbitControls(camera, renderer.domElement);
-    controls.maxPolarAngle = Math.PI * 0.49;
-    controls.minDistance = 0.5;
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.12;
-    controls.rotateSpeed = S.rotazioneInvertita ? -0.8 : 0.8;
-    controls.addEventListener('change', () => (sporco = true));
-    let timerOst: ReturnType<typeof setTimeout> | undefined;
-    controls.addEventListener('end', () => { clearTimeout(timerOst); timerOst = setTimeout(aggiornaOstacoli, 350); });
+    camera = new THREE.PerspectiveCamera(62, 1, 0.03, 200);
+    applica();
 
     const ridimensiona = () => {
       const w = box.clientWidth, h = box.clientHeight;
@@ -434,61 +574,91 @@
     ro.observe(box);
     ridimensiona();
 
-    // eventi: in cattura sul contenitore, così si decide prima dei controlli se trascinare un oggetto o girare la scena
+    // eventi: in cattura sul contenitore, così si decide se trascinare un oggetto o guardarsi intorno
     const tela = renderer.domElement;
-    const dita = new Set<number>();
+    const dita = new Map<number, { x: number; y: number }>();
     let inizio = { x: 0, y: 0, t: 0 };
+    let mosso = false, multi = false;
+    let due: { dist: number; mx: number; my: number } | null = null;
+    const misuraDue = () => {
+      const [a, b] = [...dita.values()];
+      return { dist: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+    };
     const down = (e: PointerEvent) => {
       if (e.target !== tela) return;
-      dita.add(e.pointerId);
-      if (dita.size > 1) { if (drag) fineTrascina(true); controls.enabled = true; return; }
+      dita.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { tela.setPointerCapture(e.pointerId); } catch { /* ok */ }
+      if (dita.size === 2) { if (drag) fineTrascina(true); multi = true; due = misuraDue(); return; }
+      if (dita.size > 2) return;
       inizio = { x: e.clientX, y: e.clientY, t: performance.now() };
-      if (iniziaTrascina(e)) { controls.enabled = false; tela.setPointerCapture(e.pointerId); }
+      mosso = false; multi = false;
+      iniziaTrascina(e);
     };
-    const move = (e: PointerEvent) => { if (drag) muoviTrascina(e); };
+    const move = (e: PointerEvent) => {
+      const prima = dita.get(e.pointerId);
+      if (!prima) return;
+      const ora = { x: e.clientX, y: e.clientY };
+      dita.set(e.pointerId, ora);
+      if (Math.hypot(e.clientX - inizio.x, e.clientY - inizio.y) > 7) mosso = true;
+      if (drag) { muoviTrascina(e); return; }
+      if (dita.size === 1 && !multi) {
+        if (mosso) { guarda(ora.x - prima.x, ora.y - prima.y); togliFantasmi(); }
+      } else if (dita.size === 2 && due) {
+        const n = misuraDue();
+        // pizzico = avanti/indietro, trascinare con due dita = spostarsi (si "tira" il pavimento)
+        spostati((n.dist - due.dist) * 0.012 + (n.my - due.my) * 0.01, -(n.mx - due.mx) * 0.01);
+        togliFantasmi();
+        due = n;
+      }
+    };
     const up = (e: PointerEvent) => {
-      if (e.target !== tela && !drag) return;
+      if (!dita.has(e.pointerId)) return;
       dita.delete(e.pointerId);
-      const fermo = Math.hypot(e.clientX - inizio.x, e.clientY - inizio.y) < 7;
+      if (dita.size === 2) due = misuraDue(); else due = null;
       if (drag) {
-        if (fermo) { fineTrascina(true); tocca(e); }
+        if (!mosso) { fineTrascina(true); tocca(e); }
         else fineTrascina();
-        controls.enabled = true;
         return;
       }
-      controls.enabled = true;
-      if (fermo && performance.now() - inizio.t < 700) tocca(e);
+      if (!multi && !mosso && dita.size === 0 && performance.now() - inizio.t < 700) tocca(e);
     };
-    const cancel = (e: PointerEvent) => { dita.delete(e.pointerId); if (drag) fineTrascina(true); controls.enabled = true; };
+    const cancel = (e: PointerEvent) => { dita.delete(e.pointerId); due = null; if (drag) fineTrascina(true); };
+    const rotella = (e: WheelEvent) => { e.preventDefault(); spostati(-e.deltaY * 0.004, 0); togliFantasmi(); };
+    const tasti = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) || !box.isConnected || !box.offsetParent) return;
+      const passo = 0.3, giro = 0.12;
+      const k = e.key.toLowerCase();
+      if (k === 'arrowup' || k === 'w') spostati(passo, 0);
+      else if (k === 'arrowdown' || k === 's') spostati(-passo, 0);
+      else if (k === 'a') spostati(0, -passo);
+      else if (k === 'd') spostati(0, passo);
+      else if (k === 'arrowleft') { cam.yaw += giro; applica(); }
+      else if (k === 'arrowright') { cam.yaw -= giro; applica(); }
+      else return;
+      e.preventDefault(); togliFantasmi();
+    };
     box.addEventListener('pointerdown', down, { capture: true });
     box.addEventListener('pointermove', move, { capture: true });
     box.addEventListener('pointerup', up, { capture: true });
     box.addEventListener('pointercancel', cancel, { capture: true });
+    tela.addEventListener('wheel', rotella, { passive: false });
+    window.addEventListener('keydown', tasti);
 
     let raf = 0;
     const ciclo = (t: number) => {
       raf = requestAnimationFrame(ciclo);
       if (animazione) {
         const k = Math.min(1, (t - animazione.t0) / animazione.dur);
-        const e = 1 - Math.pow(1 - k, 3);
-        controls.target.lerpVectors(animazione.da[0], animazione.a[0], e);
-        camera.position.lerpVectors(animazione.da[1], animazione.a[1], e);
+        const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+        cam.pos.lerpVectors(animazione.da.pos, animazione.a.pos, e);
+        cam.yaw = animazione.da.yaw + (animazione.a.yaw - animazione.da.yaw) * e;
+        cam.pitch = animazione.da.pitch + (animazione.a.pitch - animazione.da.pitch) * e;
+        applica();
         if (k >= 1) { animazione = null; aggiornaOstacoli(); }
-        sporco = true;
       }
-      if (controls.update()) sporco = true;
       if (!sporco || !corrente) return;
       sporco = false;
-      // muri tra la telecamera e il centro: trasparenti
-      const dir = new THREE.Vector3().subVectors(controls.target, camera.position).setY(0).normalize();
-      for (const w of corrente.muri) {
-        const davanti = w.normale.dot(dir) > 0.15;
-        for (const mt of w.materiali) {
-          const mm = mt as THREE.MeshStandardMaterial;
-          const op = (mm.userData.op as number) ?? 1;
-          mm.opacity = davanti ? op * 0.12 : op; mm.depthWrite = !davanti && op >= 1;
-        }
-      }
       renderer!.render(scene, camera);
     };
     raf = requestAnimationFrame(ciclo);
@@ -508,6 +678,9 @@
         return surf ? versoSchermo(surf.localToWorld(new THREE.Vector3(xcm / 100, 0.01, -zcm / 100))) : null;
       },
       vola: (id: string) => seleziona(id),
+      etichetta: (id: string) => { const n = corrente?.nodi.get(id); if (!n) return null; let lab: THREE.Object3D | undefined; corrente!.radice.traverse((o) => { if (o.userData.etichetta === id) lab = o; }); return lab ? versoSchermo(lab.getWorldPosition(new THREE.Vector3())) : null; },
+      cam: () => ({ x: cam.pos.x, y: cam.pos.y, z: cam.pos.z, yaw: cam.yaw, pitch: cam.pitch, W: corrente?.W, P: corrente?.P, H: corrente?.H }),
+      pavimento: (x: number, z: number) => versoSchermo(new THREE.Vector3(x, 0, z)),
     };
     return () => {
       cancelAnimationFrame(raf);
@@ -516,7 +689,8 @@
       box.removeEventListener('pointermove', move, { capture: true });
       box.removeEventListener('pointerup', up, { capture: true });
       box.removeEventListener('pointercancel', cancel, { capture: true });
-      controls.dispose();
+      tela.removeEventListener('wheel', rotella);
+      window.removeEventListener('keydown', tasti);
       if (corrente) libera(corrente.radice);
       renderer?.dispose();
       renderer?.forceContextLoss();
@@ -524,7 +698,9 @@
   });
 
   /** Seleziona e inquadra un elemento per id (scatola, oggetto, mobile, elemento). */
+  let trovato = $state<string | null>(null); // oggetto cercato dentro una scatola: evidenziato nella barra
   function seleziona(id: string) {
+    trovato = ogg(id)?.scatolaId ? id : null;
     if (scat(id)) sel = { tipo: 'scatola', id };
     else if (ogg(id)) sel = { tipo: 'oggetto', id };
     else if (mob(id)) sel = { tipo: 'mobile', id };
@@ -545,7 +721,6 @@
     S.rev;
     if (renderer && !drag) ricostruisci();
   });
-  $effect(() => { if (controls) controls.rotateSpeed = S.rotazioneInvertita ? -0.8 : 0.8; });
   // elemento appena creato da qui: selezionalo
   $effect(() => {
     const x = nav.selezione3d;
@@ -570,44 +745,43 @@
     if (c.tipo === 'scatola') {
       const s = scat(c.id); if (!s) return null;
       const og = oggettiIn({ scatolaId: s.id });
-      return { titolo: nomeScatola(s), sotto: percorsoScatola(s).join(' › '), elenco: og.map((o) => o.nome), suggerimento: 'Trascinala con il dito per spostarla, anche sopra un\'altra scatola.' };
+      return { titolo: nomeScatola(s), sotto: (() => { const n = og.length + scatoleDentro(s.id).length; return n ? `${n} ${n === 1 ? 'cosa' : 'cose'} dentro · tocca Apri per vederle` : 'Vuota'; })(), elenco: [...[...og].sort((x, y) => +(y.id === trovato) - +(x.id === trovato)).map((o) => (o.id === trovato ? '★ ' : '') + o.nome + (o.quantita ? ` ×${o.quantita}` : '')), ...scatoleDentro(s.id).map((d) => `Scatola ${d.numero}`)], suggerimento: 'Trascinala con il dito per spostarla, anche sopra un\'altra scatola.' };
     }
     if (c.tipo === 'oggetto') {
       const o = ogg(c.id); if (!o) return null;
-      return { titolo: o.nome, sotto: percorsoOggetto(o).join(' › '), elenco: [], suggerimento: 'Trascinalo con il dito per spostarlo.' };
+      return { titolo: o.nome, sotto: o.scatolaId ? `Nella scatola ${scat(o.scatolaId)?.numero ?? '?'}` : (o.quantita ? `Quantità ${o.quantita}` : ''), elenco: [], suggerimento: 'Trascinalo con il dito per spostarlo.' };
     }
     if (c.tipo === 'vano') {
       const v = vano(c.id); if (!v) return null;
       const sc = scatoleIn(v.id), og = oggettiIn({ vanoId: v.id });
-      return { titolo: v.nome, sotto: percorsoVano(v.id).slice(0, 2).join(' › '), elenco: [...sc.map((s) => `Scatola ${s.numero}${s.scritta ? ' ' + s.scritta : ''}`), ...og.map((o) => o.nome)], suggerimento: v.tipo === 'cassetto' ? 'Cassetto aperto.' : 'Puoi aggiungere qui una scatola o un oggetto.' };
+      return { titolo: v.nome, sotto: (() => { const mm = mob(v.mobileId); return mm ? nomeMobile(mm) : ''; })(), elenco: [...sc.map((s) => `Scatola ${s.numero}${s.scritta ? ' ' + s.scritta : ''}`), ...og.map((o) => o.nome)], suggerimento: v.tipo === 'cassetto' ? 'Cassetto aperto.' : 'Puoi aggiungere qui una scatola o un oggetto.' };
     }
     if (c.tipo === 'mobile') {
       const mm = mob(c.id); if (!mm) return null;
       return { titolo: nomeMobile(mm) + (mm.nome ? ` · ${mm.nome}` : ''), sotto: mag(mm.magazzinoId)?.nome ?? '', elenco: [], suggerimento: 'Trascinalo sul pavimento per spostarlo.' };
     }
     const a = arredo(c.id); if (!a) return null;
-    return { titolo: a.nome || TIPI_ARREDO[a.tipo].nome, sotto: `${a.larghezza}×${a.profondita}×${a.altezza} cm`, elenco: [], suggerimento: 'Trascinalo sul pavimento per spostarlo.' };
+    return { titolo: a.nome || TIPI_ARREDO[a.tipo].nome, sotto: (() => { const d = dimArredo(a); return `${d.l}×${d.p}×${d.h} cm`; })(), elenco: [], suggerimento: 'Trascinalo sul pavimento per spostarlo.' };
   });
 
-  async function ruota() {
+  const piu90 = (r?: number) => (((r ?? 0) + 90) % 360) as 0 | 90 | 180 | 270;
+  async function ruota(asse: 'y' | 'x' | 'z' = 'y') {
     if (!sel) return;
-    if (sel.tipo === 'mobile') { const mm = mob(sel.id); if (mm) await salvaMobile({ ...mm, rotazione: (((mm.rotazione ?? 0) + 90) % 360) as 0 | 90 | 180 | 270 }); }
-    if (sel.tipo === 'arredo') { const a = arredo(sel.id); if (a) await salvaArredo({ ...a, rotazione: ((a.rotazione + 90) % 360) as 0 | 90 | 180 | 270 }); }
+    if (sel.tipo === 'mobile') { const mm = mob(sel.id); if (mm) await salvaMobile({ ...mm, rotazione: piu90(mm.rotazione) }); }
+    if (sel.tipo === 'arredo') {
+      const a = arredo(sel.id); if (!a) return;
+      if (asse === 'y') await salvaArredo({ ...a, rotazione: piu90(a.rotazione) });
+      else if (asse === 'x') await salvaArredo({ ...a, rotX: piu90(a.rotX) || undefined });
+      else await salvaArredo({ ...a, rotZ: piu90(a.rotZ) || undefined });
+    }
   }
 
   // ricerca dentro il mondo
   const risultati = $derived((S.rev, q.trim() ? cerca(q).filter((r) => r.tipo !== 'magazzino').slice(0, 6) : []));
   function vaiA(id: string, tipo: string) {
     q = '';
-    // trova il magazzino dell'elemento
-    let magId: string | undefined;
-    if (tipo === 'mobile') magId = mob(id)?.magazzinoId;
-    else {
-      const s = tipo === 'scatola' ? scat(id) : scat(ogg(id)?.scatolaId);
-      let x = s; while (x?.dentroScatolaId) x = scat(x.dentroScatolaId);
-      const vId = x ? x.vanoId : ogg(id)?.vanoId;
-      magId = mob(vano(vId)?.mobileId)?.magazzinoId;
-    }
+    void tipo;
+    const magId = magazzinoDi(id);
     if (magId && magId !== magazzinoId) { vai({ k: 'magazzino', id: magId, focus: id }); return; }
     seleziona(id);
   }
@@ -632,7 +806,7 @@
     {#if risultati.length}
       <div class="risultati">
         {#each risultati as r (r.chiave)}
-          <button onclick={() => vaiA(r.id, r.tipo)}><b>{r.titolo}</b><span>{r.percorso.join(' › ')}</span></button>
+          <button onclick={() => vaiA(r.id, r.tipo)}><b>{r.titolo}</b><span>{r.tipo === 'scatola' ? 'Scatola' : r.tipo === 'oggetto' ? 'Oggetto' : r.tipo === 'mobile' ? 'Mobile' : ''}{r.nota ? ' · ' + r.nota : ''}</span></button>
         {/each}
       </div>
     {/if}
@@ -640,8 +814,7 @@
 
   <!-- comandi a destra -->
   <div class="lato">
-    <button onclick={() => inquadraTutto()} aria-label="Vedi tutto" title="Vedi tutto"><Icona n="magazzino" s={22} /></button>
-    <button onclick={dallAlto} aria-label="Vista dall'alto" title="Dall'alto"><Icona n="su" s={22} /></button>
+    <button onclick={() => inquadraTutto()} aria-label="Vedi tutto" title="Vedi tutto (ogni tocco cambia angolo)"><Icona n="magazzino" s={22} /></button>
     {#if sel}<button onclick={() => sel && sel.tipo !== 'vano' && inquadra(sel.id)} aria-label="Avvicinati" title="Avvicinati"><Icona n="cerca" s={22} /></button>{/if}
   </div>
 
@@ -678,20 +851,18 @@
         <button class="chiudi" onclick={() => { const era = sel; sel = null; if (era?.tipo === 'vano' && vano(era.id)?.tipo === 'cassetto') ricostruisci(); else evidenzia(); }} aria-label="Chiudi"><Icona n="x" s={20} /></button>
       </div>
       {#if info.elenco.length}
-        <div class="elenco">{#each info.elenco.slice(0, 6) as x}<span>{x}</span>{/each}{#if info.elenco.length > 6}<span>+{info.elenco.length - 6}</span>{/if}</div>
+        <div class="elenco">{#each info.elenco.slice(0, 6) as x}<span class:on={x.startsWith('★ ')}>{x.replace('★ ', '')}</span>{/each}{#if info.elenco.length > 6}<span>+{info.elenco.length - 6}</span>{/if}</div>
       {/if}
       <div class="azioni3d">
         {#if sel.tipo === 'scatola'}
           {@const id = sel.id}
-          <button onclick={() => vai({ k: 'scatola', id })}>Apri</button>
-          <button onclick={() => apri({ k: 'oggetto', scatolaId: id })}><Icona n="piu" s={18} /> Oggetto</button>
+          <button onclick={() => apri({ k: 'contenuto', id, inMondo: true })}>Apri</button>
           <button onclick={() => (modo = 'spostaQui')}>Sposta qui…</button>
           <button onclick={() => apri({ k: 'scatola', id })}>Modifica</button>
         {:else if sel.tipo === 'oggetto'}
           {@const id = sel.id}
-          <button onclick={() => vai({ k: 'oggetto', id })}>Apri</button>
+          <button onclick={() => apri({ k: 'oggetto', id })}>Apri</button>
           <button onclick={() => (modo = 'spostaQui')}>Sposta qui…</button>
-          <button onclick={() => apri({ k: 'oggetto', id })}>Modifica</button>
         {:else if sel.tipo === 'vano'}
           {@const s = sel}
           {@const pos = s.punto ? { x: Math.max(0, Math.round(s.punto.x - 20)), profondita: Math.max(0, Math.round(s.punto.z - 20)) } : undefined}
@@ -702,13 +873,15 @@
           {@const id = sel.id}
           <button onclick={() => vai({ k: 'mobile', id })}>Apri</button>
           {#if !S.modalitaSemplice}
-            <button onclick={ruota}>↻ Ruota</button>
+            <button onclick={() => ruota()}>↻ Ruota</button>
             <button onclick={() => apri({ k: 'mobile', id })}>Misure</button>
           {/if}
         {:else}
           {@const id = sel.id}
           {#if !S.modalitaSemplice}
-            <button onclick={ruota}>↻ Ruota</button>
+            <button onclick={() => ruota('y')}>↻ Gira</button>
+            <button onclick={() => ruota('x')}>⤵ Ribalta</button>
+            <button onclick={() => ruota('z')}>⟲ Sul fianco</button>
             <button onclick={() => apri({ k: 'arredo', id })}>Modifica</button>
           {/if}
         {/if}
@@ -718,7 +891,7 @@
       {:else if sel.tipo === 'vano'}<div class="sugg">{info.suggerimento}</div>{/if}
     </div>
   {:else if !sel && !suggerimentoModo && !trascinando}
-    <div class="aiuto">Un dito: gira · Due dita: zoom · Tocca per scegliere, poi trascina per spostare</div>
+    <div class="aiuto">Trascina per guardarti intorno · Tocca il pavimento per andarci · Tocca una lettera per vedere il mobile</div>
   {/if}
 </div>
 
@@ -750,6 +923,7 @@
   .chiudi { border: 0; background: #0000000d; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; }
   .elenco { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
   .elenco span { background: #f1efe9; border-radius: 8px; padding: 3px 8px; font-size: 13px; }
+  .elenco span.on { background: var(--accent); font-weight: 800; }
   .azioni3d { display: flex; gap: 6px; margin-top: 10px; overflow-x: auto; scrollbar-width: none; }
   .azioni3d button { flex: none; border: 0; background: #ece9e2; border-radius: 12px; padding: 10px 12px; font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; gap: 4px; }
   .azioni3d button:first-child, .azioni3d button.primo { background: var(--accent); }

@@ -3,7 +3,7 @@
   // I mobili sono toccabili; in modalità "modifica" mobili ed elementi si trascinano.
   // Il bordo scuro di ogni mobile è il suo davanti.
   import { S, mag, impronta, mobiliDi, arrediDi } from '../lib/store.svelte';
-  import { dimMagazzino, dimMobile, improntaDi, segmentoApertura, TIPI_APERTURA, TIPI_ARREDO } from '../lib/geometria';
+  import { dimArredo, dimMagazzino, dimMobile, improntaDi, segmentoApertura, TIPI_APERTURA, TIPI_ARREDO } from '../lib/geometria';
   import type { Apertura, Arredo, Lato, Magazzino, Mobile, TipoMobile } from '../lib/types';
 
   let {
@@ -182,7 +182,8 @@
 
   <!-- elementi d'arredo -->
   {#each arredi as a (a.id)}
-    {@const f = improntaDi(a.larghezza, a.profondita, a.rotazione)}
+    {@const da = dimArredo(a)}
+    {@const f = improntaDi(da.l, da.p, a.rotazione)}
     {@const p = pos(a.id, a.x, a.y)}
     {@const t = TIPI_ARREDO[a.tipo]}
     {@const ev = a.id === evidArredo || a.id === anteprimaArredo?.id}
@@ -191,12 +192,12 @@
       onpointerdown={(e) => giu(e, c)} onpointermove={(e) => muovi(e, c)} onpointerup={(e) => su(e, c)} onpointercancel={() => (trascina = null)} onkeydown={() => {}}>
       <g transform="translate({p.x} {p.y}) rotate({a.rotazione})">
         {#if t.forma === 'cilindro' && a.tipo !== 'tubo'}
-          <ellipse rx={a.larghezza / 2} ry={a.profondita / 2} fill={a.colore ?? t.colore} stroke={ev ? '#e8951c' : '#00000040'} stroke-width={ev ? 6 : 2} />
+          <ellipse rx={da.l / 2} ry={da.p / 2} fill={a.colore ?? t.colore} stroke={ev ? '#e8951c' : '#00000040'} stroke-width={ev ? 6 : 2} />
         {:else}
-          <rect x={-a.larghezza / 2} y={-a.profondita / 2} width={a.larghezza} height={a.profondita} rx={a.tipo === 'auto' ? 40 : 3}
+          <rect x={-da.l / 2} y={-da.p / 2} width={da.l} height={da.p} rx={a.tipo === 'auto' ? 40 : 3}
             fill={a.colore ?? t.colore} fill-opacity={(a.z ?? 0) > 0 ? 0.55 : 1} stroke={ev ? '#e8951c' : '#00000045'} stroke-width={ev ? 6 : 2} stroke-dasharray={(a.z ?? 0) > 0 ? '8 6' : ''} />
           {#if a.tipo === 'gradini'}
-            {#each Array.from({ length: Math.max(2, Math.floor(a.profondita / 28)) }, (_, i) => i) as i}<line x1={-a.larghezza / 2} x2={a.larghezza / 2} y1={-a.profondita / 2 + (i + 1) * 28} y2={-a.profondita / 2 + (i + 1) * 28} stroke="#00000040" stroke-width="2" />{/each}
+            {#each Array.from({ length: Math.max(2, Math.floor(da.p / 28)) }, (_, i) => i) as i}<line x1={-da.l / 2} x2={da.l / 2} y1={-da.p / 2 + (i + 1) * 28} y2={-da.p / 2 + (i + 1) * 28} stroke="#00000040" stroke-width="2" />{/each}
           {/if}
         {/if}
       </g>

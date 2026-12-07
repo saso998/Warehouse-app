@@ -2,11 +2,12 @@
   import Barra from '../components/Barra.svelte';
   import Icona from '../components/Icona.svelte';
   import Foto from '../components/Foto.svelte';
-  import DoveGrafico from '../components/DoveGrafico.svelte';
-  import { ogg, salvaOggetto } from '../lib/store.svelte';
-  import { apri, avvisa } from '../lib/nav.svelte';
+  import { S, ogg, scat, salvaOggetto, magazzinoDi } from '../lib/store.svelte';
+  import { apri, vai, avvisa } from '../lib/nav.svelte';
   let { id }: { id: string } = $props();
-  const o = $derived(ogg(id));
+  const o = $derived((S.rev, ogg(id)));
+  const sc = $derived(scat(o?.scatolaId));
+  const magId = $derived((S.rev, magazzinoDi(id)));
 
   async function restituito() {
     if (!o) return;
@@ -31,14 +32,19 @@
       </div>
     {/if}
 
-    <div class="card">
-      {#if o.fotoId}<Foto id={o.fotoId} grande alt={o.nome} />{/if}
-      <h2>Si trova in</h2>
-      <DoveGrafico vanoId={o.vanoId} scatolaId={o.scatolaId} />
-    </div>
+    {#if o.fotoId}<div class="card"><Foto id={o.fotoId} grande alt={o.nome} /></div>{/if}
+
+    {#if sc}
+      <button class="card riga" onclick={() => vai({ k: 'scatola', id: sc.id })}>
+        <span class="ico-tondo accento" style="font-weight:900">{sc.numero}</span>
+        <span class="testo"><div class="t2">È nella scatola</div><div class="t1">{sc.scritta || `Scatola ${sc.numero}`}</div></span>
+        <span class="chev"><Icona n="avanti" s={20} /></span>
+      </button>
+    {/if}
 
     <div class="azioni">
-      <button class="btn primario" onclick={() => apri({ k: 'sposta', cosa: 'oggetto', id })}><Icona n="sposta" /> Sposta</button>
+      {#if magId}<button class="btn primario" onclick={() => vai({ k: 'magazzino', id: magId, focus: id })}><Icona n="cubo" /> Vedi nel 3D</button>{/if}
+      <button class="btn" onclick={() => apri({ k: 'sposta', cosa: 'oggetto', id })}><Icona n="sposta" /> Sposta</button>
       {#if !o.prestito}
         <button class="btn" onclick={() => apri({ k: 'prestito', id })}><Icona n="prestito" /> Presta</button>
       {/if}

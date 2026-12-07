@@ -1,10 +1,8 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
   import FotoInput from '../components/FotoInput.svelte';
-  import Percorso from '../components/Percorso.svelte';
-  import Fronte from '../components/Fronte.svelte';
-  import { ogg, scat, mob, vano, uid, salvaOggetto, eliminaOggetto, percorsoOggetto, percorsoScatola, percorsoVano, eliminaFoto } from '../lib/store.svelte';
-  import { chiudi, chiudiETorna, avvisa, chiedi } from '../lib/nav.svelte';
+  import { ogg, scat, uid, salvaOggetto, eliminaOggetto, eliminaFoto } from '../lib/store.svelte';
+  import { chiudi, chiudiETorna, avvisa, chiedi, apriSopra } from '../lib/nav.svelte';
   let { id, vanoId, scatolaId, posizione, daMondo = false }: { id?: string; vanoId?: string; scatolaId?: string; posizione?: { x: number; profondita: number }; daMondo?: boolean } = $props();
   const es = ogg(id);
 
@@ -19,13 +17,7 @@
   let salvato = false;
   let campoNome: HTMLInputElement;
 
-  const s = scat(scatolaId);
-  // per il disegno: scatola più esterna e vano in cui si trova
   const sc0 = scat(es ? es.scatolaId : scatolaId);
-  const esterna = (() => { let x = sc0, g = 0; while (x?.dentroScatolaId && g++ < 20) x = scat(x.dentroScatolaId); return x; })();
-  const vanoDest = esterna ? esterna.vanoId : es ? es.vanoId : vanoId;
-  const mobileDest = mob(vano(vanoDest)?.mobileId);
-  const dove = es ? percorsoOggetto(es) : s ? [...percorsoScatola(s), `Scatola ${s.numero}`] : percorsoVano(vanoId);
 
   async function registra() {
     await salvaOggetto({
@@ -52,6 +44,10 @@
       await tick(); campoNome?.focus();
     } catch (err) { errore = (err as Error).message; }
   }
+  async function restituito() {
+    if (!es) return;
+    await salvaOggetto({ ...es, prestito: undefined }); salvato = true; chiudi(); avvisa('Segnato come restituito');
+  }
   async function elimina() {
     if (!es || !(await chiedi(`Eliminare "${es.nome}"?`, 'Elimina'))) return;
     try { await eliminaOggetto(es.id); salvato = true; chiudiETorna(); avvisa('Oggetto eliminato'); }
@@ -63,11 +59,10 @@
 <form onsubmit={salva}>
   <h2 class="titolo">{es ? 'Modifica oggetto' : 'Nuovo oggetto'}</h2>
   {#if errore}<div class="errore">{errore}</div>{/if}
-  <div style="margin:-4px 0 10px"><Percorso parti={dove} /></div>
-  {#if mobileDest}
-    <div class="card" style="padding:10px;margin-bottom:14px">
-      <Fronte mobile={mobileDest} evidVano={vanoDest} evidScatola={esterna?.id} altezzaMax="26vh" />
-    </div>
+  {#if sc0}<p style="margin:-6px 0 12px;color:var(--ink2);font-size:15px">Nella scatola <b>{sc0.numero}</b>{sc0.scritta ? ` · ${sc0.scritta}` : ''}</p>{/if}
+  {#if es?.prestito}
+    <div class="banner" style="margin-bottom:12px"><div class="testo">Prestato a <b>{es.prestito.a}</b></div>
+      <button type="button" class="btn piccolo scuro" onclick={restituito}>Restituito</button></div>
   {/if}
   {#if aggiunti}<p style="margin:-6px 0 12px;color:var(--ok);font-weight:600">{aggiunti} {aggiunti === 1 ? 'oggetto aggiunto' : 'oggetti aggiunti'} qui</p>{/if}
 
@@ -82,5 +77,11 @@
     {#if !es}<button type="button" class="btn scuro" disabled={!nome.trim()} onclick={salvaEAltro}>Salva e aggiungi altro</button>{/if}
   </div>
   <button type="button" class="btn largo" style="margin-top:10px" onclick={chiudi}>{aggiunti ? 'Fatto' : 'Annulla'}</button>
-  {#if es}<button type="button" class="btn pericolo largo" style="margin-top:8px" onclick={elimina}>Elimina oggetto</button>{/if}
+  {#if es}
+    <div class="azioni" style="margin-top:8px">
+      <button type="button" class="btn" onclick={() => apriSopra({ k: 'sposta', cosa: 'oggetto', id: es.id })}>Sposta</button>
+      {#if !es.prestito}<button type="button" class="btn" onclick={() => apriSopra({ k: 'prestito', id: es.id })}>Presta</button>{/if}
+    </div>
+    <button type="button" class="btn pericolo largo" style="margin-top:8px" onclick={elimina}>Elimina oggetto</button>
+  {/if}
 </form>
