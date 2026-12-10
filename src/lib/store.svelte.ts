@@ -483,18 +483,23 @@ export function layoutVano(vanoId: ID, larghezzaUtile: number, extra?: Scatola, 
     const d = dim(s);
     out.set(s.id, { s, ...d, x: s.posizione!.x!, z: Math.max(0, Math.min(profonditaUtile - d.d, s.posizione!.profondita ?? 0)), y: 0, fuori: false, dietro: false });
   }
-  // le scatole senza posizione vanno nel primo spazio libero della prima fila
-  const occupati = [...out.values()].filter((b) => b.z < 10).map((b) => [b.x, b.x + b.w] as [number, number]);
-  const primoLibero = (w: number) => {
-    const iv = [...occupati].sort((a, b) => a[0] - b[0]);
-    let x = 2;
-    for (const [a, b] of iv) { if (x + w + 3 <= a) break; x = Math.max(x, b + 3); }
-    return x;
+  // le scatole senza posizione vanno nel primo spazio libero: prima fila, poi più dietro; mai sovrapposte
+  const rett = [...out.values()].map((b) => ({ x: b.x, z: b.z, w: b.w, d: b.d }));
+  const libero = (x: number, z: number, w: number, d: number) => rett.every((r) => x + w <= r.x + 0.5 || r.x + r.w <= x + 0.5 || z + d <= r.z + 0.5 || r.z + r.d <= z + 0.5);
+  const primoLibero = (w: number, d: number): [number, number] | null => {
+    for (let z = 0; z <= Math.max(0, profonditaUtile - d); z += 5)
+      for (let x = 2; x + w <= larghezzaUtile + 0.5; x += 1) if (libero(x, z, w, d)) return [x, z];
+    return null;
   };
+  const occupati: [number, number][] = [];
+  let oltre = Math.max(2, ...rett.map((r) => r.x + r.w + 3));
   for (const s of senza) {
     const d = dim(s);
-    const x = primoLibero(d.w);
-    out.set(s.id, { s, ...d, x, z: 0, y: 0, fuori: false, dietro: false });
+    const p = primoLibero(d.w, d.d);
+    const [x, z] = p ?? [oltre, 0];
+    if (!p) oltre += d.w + 3;
+    out.set(s.id, { s, ...d, x, z, y: 0, fuori: false, dietro: false });
+    rett.push({ x, z, w: d.w, d: d.d });
     occupati.push([x, x + d.w]);
   }
   let cursore = Math.max(2, ...occupati.map(([, b]) => b + 3));

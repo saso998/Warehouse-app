@@ -4,6 +4,12 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Questa è la
 
 ## Cosa fa già
 
+### Novità: niente sovrapposizioni, "Sposta scatole"
+- **Mai due scatole nello stesso posto**: trascinando, la sagoma si ferma nel posto libero più vicino al dito (stesso ripiano, entro ~80 cm, preferendo non sporgere). Se non c'è posto diventa rossa e lasciandola compare "Qui non c'è spazio libero". Vale anche per le pile, che non possono toccare le scatole vicine. Anche le scatole senza posizione si dispongono senza sovrapporsi (prima fila, poi più dietro).
+- **Pulsante "Sposta scatole"** (a destra nel 3D): finché è attivo, ogni scatola od oggetto si trascina direttamente col dito, una dopo l'altra; partendo dal vuoto la scena gira come sempre. "Fatto" lo chiude.
+- **Due dita mentre si sposta**: con "Muovi" o "Sposta scatole" attivi, il pizzico e il trascinamento a due dita zoomano e spostano la vista (prima giravano soltanto).
+- Con "Muovi", toccare una scatola (anche sul davanti) prova a impilarci sopra.
+
 ### Novità: impilare con le misure vere, trascinamento fluido
 - **Rotazione**: verso orizzontale e verticale separati (Altro → impostazioni). Di default il verticale non è più invertito.
 - **Niente scatole schiacciate**: ogni scatola si disegna con le sue misure. Si può impilare solo se la pila ci sta in altezza fino al ripiano sopra e se la scatola sopra non è più grande di quella sotto (al massimo 5 cm di sporgenza per lato, anche girata). Lo stesso vale per i ripiani: una scatola (con quelle sopra) più alta dello spazio non si può mettere. La sagoma diventa rossa e lasciandola compare il motivo (es. "sopra restano 12 cm, ne servono 30").
