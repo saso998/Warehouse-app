@@ -11,10 +11,11 @@
   import { onMount } from 'svelte';
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+  import { versiRotazione } from '../lib/orbita';
     import Icona from './Icona.svelte';
   import {
     S, mag, mob, scat, ogg, vano, arredo, mobiliDi, arrediDi, layoutVano, layoutOggetti, nomeMobile, nomeScatola,
-    oggettiIn, scatoleIn, scatoleDentro, posizionaScatola, posizionaOggetto,
+    oggettiIn, scatoleIn, scatoleDentro, DIM_SCATOLA, posizionaScatola, posizionaOggetto,
     salvaMobile, salvaArredo, impronta, dimMagazzino, magazzinoDi,
   } from '../lib/store.svelte';
   import { costruisciScena } from '../lib/scena3d';
@@ -352,7 +353,8 @@
 
   // --- trascinamento ---
   type Drag =
-    | { tipo: 'scatola' | 'oggetto'; id: string; w: number; h: number; d: number; ghost: THREE.Mesh; esclusi: Set<string>; celati: THREE.Object3D[]; meta: null | { vanoId: string; x: number; z: number } | { vanoId: string; sopraId: string } }
+    | { tipo: 'scatola' | 'oggetto'; id: string; w: number; h: number; d: number; ghost: THREE.Mesh; esclusi: Set<string>; celati: THREE.Object3D[]; meta: null | { vanoId: string; x: number; z: number } | { vanoId: string; sopraId: string };
+        superfici: Superficie[]; tetti: THREE.Mesh[]; corrente: Superficie | null; meta2: THREE.Vector3; quat: THREE.Quaternion; problema: string | null; ultimo: PointerEvent | null }
     | { tipo: 'mobile' | 'arredo'; id: string; nodo: THREE.Object3D; da: THREE.Vector3; offset: THREE.Vector3; w: number; h: number; x: number; y: number };
   let drag: Drag | null = null;
   const pavimento = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -366,6 +368,38 @@
       for (const s of S.scatole) if (s.posizione?.sopraId && out.has(s.posizione.sopraId) && !out.has(s.id)) { out.add(s.id); cambiato = true; }
     }
     return out;
+  }
+
+  // --- regole per mettere le scatole: niente scatole "schiacciate" ---
+  type Superficie = { mesh: THREE.Mesh; rif: THREE.Object3D; vanoId: string; wcm: number; dcm: number; altcm: number };
+  function superfici(): Superficie[] {
+    const out: Superficie[] = [];
+    corrente?.radice.traverse((o) => { const u = o.userData; if (u.superficie) out.push({ mesh: o as THREE.Mesh, rif: u.rif, vanoId: u.vanoId, wcm: u.wcm, dcm: u.dcm, altcm: u.altcm }); });
+    return out;
+  }
+  const dimS = (id: string) => { const s = scat(id); return { w: s?.larghezza || DIM_SCATOLA.l, h: s?.altezza || DIM_SCATOLA.h, d: s?.profondita || DIM_SCATOLA.p }; };
+  /** Altezza della scatola con quelle impilate sopra (si spostano insieme). */
+  function altezzaPila(id: string) { let h = 0; for (const x of sopraDi(id)) h += dimS(x).h; return h; }
+  /** Spazio libero in altezza su un ripiano (cm). */
+  const spazioVano = (vanoId: string, lista = superfici()) => lista.find((x) => x.vanoId === vanoId)?.altcm ?? Infinity;
+  /** null se la scatola `id` (con la sua pila) può stare sopra `sottoId`, altrimenti il motivo. */
+  function perchéNonImpilabile(id: string, sottoId: string, lista = superfici()): string | null {
+    if (sopraDi(id).has(sottoId)) return 'Non si può mettere sopra sé stessa';
+    const a = dimS(id), b = dimS(sottoId);
+    const sta = (w: number, d: number) => w <= b.w + 10 && d <= b.d + 10; // al massimo 5 cm di sporgenza per lato
+    if (!sta(a.w, a.d) && !sta(a.d, a.w)) return `È più grande della scatola ${scat(sottoId)?.numero ?? ''} (${a.w}×${a.d} su ${b.w}×${b.d} cm)`;
+    const mesh = corrente?.nodi.get(sottoId);
+    const vanoId = scat(sottoId)?.vanoId;
+    if (!mesh || !vanoId) return null;
+    const cima = (mesh.userData.cima as number) * 100;
+    const resta = spazioVano(vanoId, lista) - cima;
+    const serve = altezzaPila(id);
+    if (serve > resta + 0.5) return `Non ci sta in altezza: sopra restano ${Math.max(0, Math.round(resta))} cm, ne servono ${serve}`;
+    return null;
+  }
+  function perchéNonSulRipiano(id: string, vanoId: string, lista = superfici()): string | null {
+    const serve = altezzaPila(id), c = spazioVano(vanoId, lista);
+    return serve > c + 0.5 ? `Troppo alta per questo ripiano: ${serve} cm, lo spazio è ${Math.round(c)} cm` : null;
   }
 
   function iniziaTrascina(e: PointerEvent): boolean {
@@ -387,7 +421,11 @@
       const celati: THREE.Object3D[] = [];
       corrente.radice.traverse((o) => { if (esclusi.has(o.userData.scatolaId) || o.userData.oggettoId === sel!.id) { o.visible = false; celati.push(o); } });
       if (contorno) contorno.visible = false;
-      drag = { tipo: sel.tipo, id: sel.id, w, h, d, ghost, esclusi, meta: null, celati };
+      // bersagli calcolati una volta sola: piani dei ripiani e scatole su cui impilare
+      const tetti: THREE.Mesh[] = [];
+      if (sel.tipo === 'scatola') corrente.radice.traverse((o) => { if (o.userData.scatolaId && !esclusi.has(o.userData.scatolaId) && (o as THREE.Mesh).isMesh) tetti.push(o as THREE.Mesh); });
+      drag = { tipo: sel.tipo, id: sel.id, w, h, d, ghost, esclusi, meta: null, celati, superfici: superfici(), tetti, corrente: null,
+        meta2: ghost.position.clone(), quat: ghost.quaternion.clone(), problema: null, ultimo: null };
       void bb;
     } else {
       const nodo = corrente.nodi.get(sel.id);
@@ -405,37 +443,9 @@
   function muoviTrascina(e: PointerEvent) {
     if (!drag || !corrente) return;
     if (drag.tipo === 'scatola' || drag.tipo === 'oggetto') {
-      const dd = drag;
-      // bersagli: piani dei ripiani e facce di sopra delle scatole (per impilare)
-      const bersagli: THREE.Object3D[] = [];
-      corrente.radice.traverse((o) => {
-        if (o.userData.superficie) bersagli.push(o);
-        else if (dd.tipo === 'scatola' && o.userData.scatolaId && !dd.esclusi.has(o.userData.scatolaId) && (o as THREE.Mesh).isMesh) bersagli.push(o);
-      });
-      const h = colpi(e, bersagli)[0];
-      if (!h) return;
-      const mat = dd.ghost.material as THREE.MeshStandardMaterial;
-      if (h.object.userData.scatolaId) {
-        const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
-        if (n.y < 0.5) return; // si impila solo appoggiando sopra
-        const sotto = h.object as THREE.Mesh;
-        const hs = (sotto.geometry as THREE.BoxGeometry).parameters.height;
-        dd.ghost.position.copy(sotto.getWorldPosition(new THREE.Vector3())).add(new THREE.Vector3(0, hs / 2 + m(dd.h) / 2 + 0.005, 0));
-        dd.ghost.quaternion.copy(sotto.getWorldQuaternion(new THREE.Quaternion()));
-        dd.meta = { vanoId: sotto.userData.vanoId, sopraId: sotto.userData.scatolaId };
-        mat.color.set('#2f8a4c'); mat.emissive.set('#2f8a4c');
-      } else {
-        const u = h.object.userData;
-        const surf = u.rif as THREE.Object3D;
-        const loc = surf.worldToLocal(h.point.clone());
-        const x = Math.round(loc.x * 100 - dd.w / 2);
-        const z = Math.round(Math.max(0, Math.min(u.dcm - dd.d, -loc.z * 100 - dd.d / 2)));
-        dd.ghost.position.copy(surf.localToWorld(new THREE.Vector3(m(x + dd.w / 2), m(Math.min(dd.h, u.altcm) / 2) + 0.003, -m(z + dd.d / 2))));
-        dd.ghost.quaternion.copy(surf.getWorldQuaternion(new THREE.Quaternion()));
-        dd.meta = { vanoId: u.vanoId, x, z };
-        const troppoAlta = dd.h > u.altcm + 0.5;
-        mat.color.set(troppoAlta ? '#c23a2b' : '#e8951c'); mat.emissive.set(troppoAlta ? '#c23a2b' : '#e8951c');
-      }
+      // si elabora un solo movimento per fotogramma (nel ciclo di disegno): niente scatti
+      drag.ultimo = e;
+      return;
     } else {
       ray.setFromCamera(ndc(e), camera);
       const p = ray.ray.intersectPlane(pavimento, new THREE.Vector3());
@@ -451,6 +461,78 @@
     }
     sporco = true;
   }
+  /** Dove va la scatola sotto il dito. Ogni ripiano è trattato come un "volume" (larghezza × spazio in altezza ×
+   *  profondità): vince il primo volume attraversato dal raggio, cioè quello che si vede. La profondità è dove il
+   *  raggio tocca il piano, limitata tra davanti e fondo. Se il dito passa su un montante o tra due scaffali si
+   *  resta sul ripiano attuale invece di saltare. */
+  function calcolaTrascina(e: PointerEvent, dd: Drag | null = drag) {
+    if (!dd || !(dd.tipo === 'scatola' || dd.tipo === 'oggetto')) return;
+    ray.setFromCamera(ndc(e), camera);
+    const q = new THREE.Quaternion(), loc = new THREE.Ray(), vol = new THREE.Box3(), entra = new THREE.Vector3();
+    const prova = (s: Superficie) => {
+      s.rif.getWorldQuaternion(q);
+      loc.origin.copy(s.rif.worldToLocal(ray.ray.origin.clone()));
+      loc.direction.copy(ray.ray.direction).applyQuaternion(q.invert());
+      const alt = Math.min(s.altcm, 150) / 100;
+      vol.min.set(0, 0, -s.dcm / 100); vol.max.set(s.wcm / 100, alt, 0.02);
+      if (!loc.intersectBox(vol, entra)) return null;
+      const t = entra.distanceTo(loc.origin);
+      let x = entra.x * 100, z = -entra.z * 100;
+      if (loc.direction.y < -1e-4) {
+        const tf = -loc.origin.y / loc.direction.y;
+        const pf = loc.origin.clone().addScaledVector(loc.direction, tf);
+        if (pf.x >= 0 && pf.x <= s.wcm / 100) x = pf.x * 100;
+        z = -pf.z * 100;
+      }
+      return { s, t, x, z };
+    };
+    let scelto: { s: Superficie; t: number; x: number; z: number } | null = null;
+    for (const s of dd.superfici) { const r = prova(s); if (r && (!scelto || r.t < scelto.t)) scelto = r; }
+    if (!scelto && dd.corrente) {
+      // nel vuoto: si resta sul ripiano di prima, seguendo il dito di lato
+      const s = dd.corrente;
+      s.rif.getWorldQuaternion(q);
+      loc.origin.copy(s.rif.worldToLocal(ray.ray.origin.clone()));
+      loc.direction.copy(ray.ray.direction).applyQuaternion(q.invert());
+      // punto del raggio più vicino al bordo davanti del ripiano
+      const t = Math.abs(loc.direction.z) > 1e-4 ? -loc.origin.z / loc.direction.z : 0;
+      const pf = loc.origin.clone().addScaledVector(loc.direction, Math.max(0, t));
+      scelto = { s, t: 0, x: pf.x * 100, z: 0 };
+    }
+    // impilare: il dito sulla faccia di sopra di una scatola
+    if (dd.tipo === 'scatola') {
+      const h = ray.intersectObjects(dd.tetti, false)[0];
+      const n = h?.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null;
+      if (h && n && n.y > 0.5 && (!scelto || h.object.userData.vanoId === scelto.s.vanoId || h.distance < scelto.t)) {
+        const sotto = h.object as THREE.Mesh;
+        const hs = (sotto.geometry as THREE.BoxGeometry).parameters.height;
+        dd.meta2.copy(sotto.getWorldPosition(new THREE.Vector3())).add(new THREE.Vector3(0, hs / 2 + m(dd.h) / 2 + 0.005, 0));
+        dd.quat.copy(sotto.getWorldQuaternion(new THREE.Quaternion()));
+        dd.meta = { vanoId: sotto.userData.vanoId, sopraId: sotto.userData.scatolaId };
+        dd.problema = perchéNonImpilabile(dd.id, sotto.userData.scatolaId, dd.superfici);
+        colora(dd, dd.problema ? '#c23a2b' : '#2f8a4c');
+        sporco = true;
+        return;
+      }
+    }
+    if (!scelto) return;
+    const s = scelto.s;
+    dd.corrente = s;
+    // il centro della scatola resta sul ripiano; la profondità sta tra il davanti e il fondo
+    const x = Math.round(Math.max(-dd.w / 2, Math.min(s.wcm - dd.w / 2, scelto.x - dd.w / 2)));
+    const z = Math.round(Math.max(0, Math.min(Math.max(0, s.dcm - dd.d), scelto.z - dd.d / 2)));
+    dd.meta2.copy(s.rif.localToWorld(new THREE.Vector3(m(x + dd.w / 2), m(dd.h) / 2 + 0.003, -m(z + Math.min(dd.d, s.dcm) / 2))));
+    dd.quat.copy(s.rif.getWorldQuaternion(new THREE.Quaternion()));
+    dd.meta = { vanoId: s.vanoId, x, z };
+    dd.problema = dd.tipo === 'scatola' ? perchéNonSulRipiano(dd.id, s.vanoId, dd.superfici) : null;
+    colora(dd, dd.problema ? '#c23a2b' : '#e8951c');
+    sporco = true;
+  }
+  function colora(dd: { ghost: THREE.Mesh }, c: string) {
+    const mat = dd.ghost.material as THREE.MeshStandardMaterial;
+    mat.color.set(c); mat.emissive.set(c);
+  }
+
   /** Sposta un mobile o un elemento con il centro in un punto del pavimento. */
   async function mettiSulPavimento(id: string, tipo: 'mobile' | 'arredo', p: THREE.Vector3) {
     const dim = dimMagazzino(mag(magazzinoId));
@@ -470,6 +552,8 @@
     try {
       if (dd.tipo === 'scatola' || dd.tipo === 'oggetto') {
         scene.remove(dd.ghost); dd.ghost.geometry.dispose(); (dd.ghost.material as THREE.Material).dispose();
+        if (!annulla && dd.ultimo) calcolaTrascina(dd.ultimo, dd); // l'ultimo movimento non ancora elaborato
+        if (!annulla && dd.meta && dd.problema) { avvisa(dd.problema); annulla = true; }
         if (!annulla && dd.meta) {
           if (dd.tipo === 'scatola') await posizionaScatola(dd.id, dd.meta.vanoId, 'sopraId' in dd.meta ? { sopraId: dd.meta.sopraId } : { x: dd.meta.x, profondita: dd.meta.z });
           else if (!('sopraId' in dd.meta)) await posizionaOggetto(dd.id, dd.meta.vanoId, dd.meta.x, dd.meta.z);
@@ -502,8 +586,12 @@
         if (hit?.tipo === 'vano' && hit.punto) {
           const w = tipo === 'scatola' ? (scat(id)?.larghezza ?? 40) : 12, d = tipo === 'scatola' ? (scat(id)?.profondita ?? 40) : 12;
           const x = Math.round(hit.punto.x - w / 2), z = Math.max(0, Math.round(hit.punto.z - d / 2));
+          const no = tipo === 'scatola' ? perchéNonSulRipiano(id, hit.id) : null;
+          if (no) { avvisa(no); return; }
           (tipo === 'scatola' ? posizionaScatola(id, hit.id, { x, profondita: z }) : posizionaOggetto(id, hit.id, x, z)).then(() => avvisa('Spostata')).catch((err) => avvisa(err.message));
-        } else if (hit?.tipo === 'scatola' && tipo === 'scatola' && !sopraDi(id).has(hit.id)) {
+        } else if (hit?.tipo === 'scatola' && tipo === 'scatola') {
+          const no = perchéNonImpilabile(id, hit.id);
+          if (no) { avvisa(no); return; }
           const sotto = scat(hit.id);
           if (sotto?.vanoId) posizionaScatola(id, sotto.vanoId, { sopraId: hit.id }).then(() => avvisa('Impilata')).catch((err) => avvisa(err.message));
         } else avvisa('Tocca un ripiano o una scatola, oppure trascina');
@@ -552,7 +640,7 @@
     controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.12;
-    controls.rotateSpeed = S.rotazioneInvertita ? -0.45 : 0.45; // più lenta di prima
+    versiRotazione(controls); // lenta, versi orizzontale e verticale separati
     controls.zoomSpeed = 0.8;
     controls.panSpeed = 0.8;
     controls.screenSpacePanning = false; // spostandosi con due dita l'altezza resta la stessa
@@ -621,6 +709,14 @@
         sporco = true;
       }
       if (controls.update()) sporco = true;
+      if (drag && (drag.tipo === 'scatola' || drag.tipo === 'oggetto')) {
+        if (drag.ultimo) { const ev = drag.ultimo; drag.ultimo = null; calcolaTrascina(ev); }
+        // la sagoma segue il dito in modo morbido
+        const g = drag.ghost;
+        if (g.position.distanceToSquared(drag.meta2) > 1e-7 || g.quaternion.angleTo(drag.quat) > 1e-4) {
+          g.position.lerp(drag.meta2, 0.45); g.quaternion.slerp(drag.quat, 0.45); sporco = true;
+        }
+      }
       if (!sporco || !corrente) return;
       sporco = false;
       // il punto guardato resta nel magazzino, a un'altezza sensata; la telecamera mai sotto il pavimento
@@ -660,6 +756,9 @@
         return surf ? versoSchermo(surf.localToWorld(new THREE.Vector3(xcm / 100, 0.01, -zcm / 100))) : null;
       },
       vola: (id: string) => seleziona(id),
+      impilabile: (id: string, sotto: string) => perchéNonImpilabile(id, sotto),
+      impilabileSopra: (id: string) => { const x = scat(id); if (!x?.vanoId || !corrente?.nodi.get(id)) return null; const su = x.posizione?.sopraId; if (su) { const p = perchéNonImpilabile(su, su); void p; const mesh = corrente.nodi.get(id)!; return (mesh.userData.cima as number) * 100 > spazioVano(x.vanoId) + 0.5 ? 'pila troppo alta' : null; } return perchéNonSulRipiano(id, x.vanoId); },
+      fantasma: () => (drag && 'ghost' in drag ? { x: drag.ghost.position.x, y: drag.ghost.position.y, z: drag.ghost.position.z, meta: drag.meta, problema: drag.problema } : null),
       pos: (id: string) => { const n = corrente?.nodi.get(id); if (!n) return null; const c = new THREE.Box3().setFromObject(n).getCenter(new THREE.Vector3()); return { x: c.x, y: c.y, z: c.z }; },
       etichetta: (id: string) => { const n = corrente?.nodi.get(id); if (!n) return null; let lab: THREE.Object3D | undefined; corrente!.radice.traverse((o) => { if (o.userData.etichetta === id) lab = o; }); return lab ? versoSchermo(lab.getWorldPosition(new THREE.Vector3())) : null; },
       cam: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z, tx: controls.target.x, ty: controls.target.y, tz: controls.target.z, W: corrente?.W, P: corrente?.P, H: corrente?.H, nascosti: nascosti.size }),
@@ -709,7 +808,6 @@
     if (x && renderer) { nav.selezione3d = null; setTimeout(() => seleziona(x.id), 60); }
   });
   $effect(() => { if (!sel) muovendo = false; });
-  $effect(() => { if (controls) controls.rotateSpeed = S.rotazioneInvertita ? -0.45 : 0.45; });
   // se la selezione sparisce (eliminata), deselezionala
   $effect(() => {
     S.rev;

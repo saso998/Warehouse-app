@@ -81,8 +81,12 @@
       <input type="checkbox" style="width:26px;height:26px" checked={S.modalitaSemplice} onchange={(e) => setImpostazione('modalitaSemplice', (e.target as HTMLInputElement).checked)} />
     </label>
     <label class="riga" style="cursor:pointer">
-      <span class="testo"><div class="t1">Rotazione 3D al contrario</div><div class="t2" style="white-space:normal">Cambia il verso in cui gira la scena quando trascini il dito</div></span>
+      <span class="testo"><div class="t1">Rotazione 3D al contrario (destra/sinistra)</div><div class="t2" style="white-space:normal">Verso in cui gira la scena trascinando il dito di lato</div></span>
       <input type="checkbox" style="width:26px;height:26px" checked={S.rotazioneInvertita} onchange={(e) => setImpostazione('rotazioneInvertita', (e.target as HTMLInputElement).checked)} />
+    </label>
+      <label class="riga" style="cursor:pointer">
+      <span class="testo"><div class="t1">Rotazione 3D al contrario (su/giù)</div><div class="t2" style="white-space:normal">Verso in cui si inclina la scena trascinando il dito in su o in giù</div></span>
+      <input type="checkbox" style="width:26px;height:26px" checked={S.verticaleInvertita} onchange={(e) => setImpostazione('verticaleInvertita', (e.target as HTMLInputElement).checked)} />
     </label>
   </div>
 

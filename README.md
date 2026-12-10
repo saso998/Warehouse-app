@@ -4,6 +4,11 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Questa è la
 
 ## Cosa fa già
 
+### Novità: impilare con le misure vere, trascinamento fluido
+- **Rotazione**: verso orizzontale e verticale separati (Altro → impostazioni). Di default il verticale non è più invertito.
+- **Niente scatole schiacciate**: ogni scatola si disegna con le sue misure. Si può impilare solo se la pila ci sta in altezza fino al ripiano sopra e se la scatola sopra non è più grande di quella sotto (al massimo 5 cm di sporgenza per lato, anche girata). Lo stesso vale per i ripiani: una scatola (con quelle sopra) più alta dello spazio non si può mettere. La sagoma diventa rossa e lasciandola compare il motivo (es. "sopra restano 12 cm, ne servono 30").
+- **Trascinamento fluido**: ogni ripiano è un "volume" e vince il primo che il dito attraversa; sopra montanti o tra due scaffali si resta sul ripiano attuale; i bersagli si calcolano una volta e il movimento si elabora una volta per fotogramma, con la sagoma che segue in modo morbido.
+
 ### Novità: telecamera stabile e "Muovi"
 - **Telecamera**: si torna alla vista da fuori, ma più tranquilla. Un dito gira attorno al punto guardato senza cambiare altezza (rotazione lenta); due dita zoomano e spostano sul pavimento, sempre alla stessa altezza; il punto guardato non esce mai dal magazzino e la telecamera non va sotto il pavimento. Tocco sul pavimento: ci si sposta lì e si torna a un'altezza comoda. "Vedi tutto" gira attorno al magazzino da quattro lati.
 - **Niente più cose davanti**: a ogni movimento, mobili ed elementi tra la telecamera e il punto guardato diventano trasparenti (anche i muri dal lato della telecamera).

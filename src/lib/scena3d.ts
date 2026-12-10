@@ -206,8 +206,8 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
     grp.add(surf);
     let destra = 0;
     for (const b of dati.layout(vanoId, larghezzaCm, profMax * 100)) {
-      const w = m(b.w), h = Math.min(m(b.h), altMax - m(b.y) - 0.005), d = Math.min(m(b.d), profMax);
-      if (h <= 0.01) continue;
+      // misure vere: una scatola non si "schiaccia" mai per entrare nello spazio
+      const w = m(b.w), h = m(b.h), d = Math.min(m(b.d), profMax);
       const col = coloreScatola(b.s);
       const lati = mat(col, { r: 0.85, op: b.s.materiale === 'plastica trasparente' ? 0.7 : 1 });
       const fronte = new THREE.MeshStandardMaterial({ map: texturaNumero(b.s.numero, col, b.s.scritta), roughness: 0.85 });
@@ -220,6 +220,7 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
       mesh.userData.scatolaId = b.s.id;
       mesh.userData.vanoId = vanoId;
       mesh.userData.cima = m(b.y) + h; // altezza della faccia di sopra rispetto al piano
+      mesh.userData.wcm = b.w; mesh.userData.dcm = b.d;
       grp.add(mesh);
       if (b.z < 10) destra = Math.max(destra, b.x + b.w);
     }
