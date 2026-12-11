@@ -3,7 +3,7 @@
   // Niente "dove si trova": quello si vede nel 3D.
   import Icona from './Icona.svelte';
   import Foto from './Foto.svelte';
-  import { S, scat, scatoleDentro, oggettiIn, salvaOggetto, uid, magazzinoDi } from '../lib/store.svelte';
+  import { S, scat, scatoleDentro, oggettiIn, salvaOggetto, uid, magazzinoDi, DIM_SCATOLA } from '../lib/store.svelte';
   import { apriSopra, chiudi, chiudiEVai, vai, avvisa } from '../lib/nav.svelte';
 
   let { id, foglio = false, inMondo = false }: { id: string; foglio?: boolean; inMondo?: boolean } = $props();
@@ -45,7 +45,6 @@
       {#if foglio}<button class="tondo" onclick={chiudi} aria-label="Chiudi"><Icona n="x" s={20} /></button>{/if}
     </div>
 
-    {#if s.fotoId}<div class="foto"><Foto id={s.fotoId} grande alt="Foto della scatola {s.numero}" /></div>{/if}
 
     <form class="aggiungi" onsubmit={aggiungi}>
       <input bind:value={nuovo} placeholder="Aggiungi cosa c'è dentro…" aria-label="Nuovo oggetto" enterkeyhint="done" />
@@ -79,7 +78,18 @@
       <p class="vuota">Non c'è ancora niente. Scrivi qui sopra cosa contiene, una cosa alla volta.</p>
     {/if}
 
-    {#if s.note}<p class="note">{s.note}</p>{/if}
+    <!-- i dettagli ci sono, ma non in primo piano -->
+    <details class="extra dettagli">
+      <summary>Dettagli · foto, misure, note</summary>
+      {#if s.fotoId}<div class="foto"><Foto id={s.fotoId} grande alt="Foto della scatola {s.numero}" /></div>{/if}
+      <dl class="info">
+        <dt>Misure</dt><dd>{s.larghezza || DIM_SCATOLA.l} × {s.profondita || DIM_SCATOLA.p} × {s.altezza || DIM_SCATOLA.h} cm</dd>
+        <dt>Tipo</dt><dd>{s.forma ?? 'scatola'}{s.materiale ? ` · ${s.materiale}` : ''}</dd>
+        {#if s.categoria}<dt>Categoria</dt><dd>{s.categoria}</dd>{/if}
+      </dl>
+      {#if s.note}<p class="note">{s.note}</p>{/if}
+      <button class="btn largo" onclick={() => apriSopra({ k: 'scatola', id })}><Icona n="modifica" s={18} /> Modifica i dettagli</button>
+    </details>
 
     <div class="piede">
       <button class="btn" onclick={() => apriSopra({ k: 'scatola', dentroScatolaId: id })}><Icona n="scatola" s={20} /> Scatola dentro</button>
@@ -92,29 +102,33 @@
 {/if}
 
 <style>
+  .dettagli { margin: 0; background: var(--card); border-radius: 20px; box-shadow: var(--shadow); padding: 4px 16px 14px; }
+  .dettagli summary { color: var(--ink2); font-weight: 600; font-size: 15px; padding: 10px 0; }
+  .dettagli .info { padding: 4px 0 12px; }
+  .dettagli .foto { margin-bottom: 8px; }
   .cont { display: flex; flex-direction: column; gap: 14px; }
   .testa { display: flex; align-items: center; gap: 12px; }
-  .numero { flex: none; min-width: 64px; height: 64px; padding: 0 10px; border-radius: 14px; background: var(--accent); color: var(--ink);
+  .numero { flex: none; min-width: 64px; height: 64px; padding: 0 10px; border-radius: 16px; background: var(--accent); color: var(--accent-ink);
     display: grid; place-items: center; font-size: 30px; font-weight: 900; box-shadow: inset 0 -4px 0 #0000001a; }
   .titoli { flex: 1; min-width: 0; }
   .t1 { font-size: 22px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
   .t2 { font-size: 15px; color: var(--ink2); margin-top: 2px; }
-  .tondo { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 0; background: #0000000d; display: grid; place-items: center; color: var(--ink); }
+  .tondo { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--fill); color: var(--ink); display: grid; place-items: center; color: var(--ink); }
   .foto :global(img) { width: 100%; max-height: 32vh; object-fit: cover; border-radius: 14px; display: block; }
   .aggiungi { display: flex; gap: 8px; }
-  .aggiungi input { flex: 1; min-width: 0; font-size: 18px; padding: 14px 14px; border-radius: 14px; border: 2px solid var(--line); background: #fff; }
+  .aggiungi input { flex: 1; min-width: 0; font-size: 18px; padding: 14px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
   .aggiungi input:focus { outline: 0; border-color: var(--accent); }
-  .aggiungi button { flex: none; width: 56px; border-radius: 14px; border: 0; background: var(--accent); display: grid; place-items: center; color: var(--ink); }
-  .aggiungi button:disabled { background: #ece9e2; color: #9a9ea8; }
-  .lista { list-style: none; margin: 0; padding: 0; background: #fff; border-radius: 16px; border: 1px solid var(--line); overflow: hidden; }
+  .aggiungi button { flex: none; width: 56px; border-radius: 14px; border: 0; background: var(--accent); display: grid; place-items: center; color: var(--accent-ink); }
+  .aggiungi button:disabled { background: var(--fill); color: var(--ink3); }
+  .lista { list-style: none; margin: 0; padding: 0; background: var(--card); border-radius: 20px; box-shadow: var(--shadow); overflow: hidden; }
   .lista li + li { border-top: 1px solid var(--line); }
   .lista button { width: 100%; display: flex; align-items: center; gap: 12px; border: 0; background: none; text-align: left; padding: 14px 16px; min-height: 58px; color: var(--ink); }
   .nome { flex: 1; min-width: 0; font-size: 19px; font-weight: 650; overflow-wrap: anywhere; }
   .pallino { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
   .mini { flex: none; width: 44px; height: 44px; border-radius: 10px; overflow: hidden; }
   .mini :global(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .qta { flex: none; font-size: 16px; font-weight: 800; color: var(--ink2); background: #f1efe9; border-radius: 10px; padding: 4px 10px; }
-  .prest { flex: none; font-size: 13px; font-weight: 700; color: #9a5a00; background: var(--accent-soft); border-radius: 10px; padding: 4px 8px; }
+  .qta { flex: none; font-size: 16px; font-weight: 800; color: var(--ink2); background: var(--fill); border-radius: 10px; padding: 4px 10px; }
+  .prest { flex: none; font-size: 13px; font-weight: 700; color: var(--accent-text); background: var(--accent-soft); border-radius: 10px; padding: 4px 8px; }
   .sc { flex: none; min-width: 34px; height: 30px; border-radius: 8px; background: var(--accent-soft); border: 2px solid var(--accent); display: grid; place-items: center; font-weight: 900; font-size: 15px; }
   .vuota { margin: 6px 0; color: var(--ink2); font-size: 16px; text-align: center; }
   .note { margin: 0; font-size: 15px; color: var(--ink2); background: #f8f6f2; border-radius: 12px; padding: 10px 12px; white-space: pre-line; }

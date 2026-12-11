@@ -191,6 +191,6 @@
 </div>
 
 <style>
-  .v3d { position: relative; width: 100%; border-radius: 12px; overflow: hidden; background: #e9e6df; }
+  .v3d { position: relative; width: 100%; border-radius: 12px; overflow: hidden; background: var(--fill); }
   .err { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink2); padding: 20px; text-align: center; }
 </style>

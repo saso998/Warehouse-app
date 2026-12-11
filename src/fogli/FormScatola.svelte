@@ -1,10 +1,9 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import FotoInput from '../components/FotoInput.svelte';
-  import Percorso from '../components/Percorso.svelte';
-  import Fronte from '../components/Fronte.svelte';
+  import Icona from '../components/Icona.svelte';
   import {
-    S, scat, mob, vano, uid, salvaScatolaEFigli, eliminaScatola, primoNumeroLibero, percorsoVano, percorsoScatola, eliminaFoto,
+    S, scat, mob, vano, uid, salvaScatolaEFigli, eliminaScatola, primoNumeroLibero, eliminaFoto, salvaOggetto, nomeMobile,
   } from '../lib/store.svelte';
   import { chiudi, chiudiETorna, chiudiEVai, avvisa, chiedi, nav } from '../lib/nav.svelte';
   import type { FormaScatola, MaterialeScatola, Scatola } from '../lib/types';
@@ -30,16 +29,12 @@
   const idScatola = es?.id ?? uid();
   const vanoDest = es ? es.vanoId : genitore ? genitore.vanoId : vanoId;
   const mobileDest = mob(vano(vanoDest)?.mobileId);
-  // scatola più esterna (se la nuova va dentro un'altra scatola)
-  const esterna = (() => { let x = genitore, g = 0; while (x?.dentroScatolaId && g++ < 20) x = scat(x.dentroScatolaId); return x; })();
-  const anteprima = $derived<Scatola | undefined>(
-    genitore || es?.dentroScatolaId ? undefined : {
-      id: idScatola, numero: Number(numero) || 0, scritta: scritta || undefined, vanoId: vanoDest, forma, materiale, colore,
-      larghezza: larghezza || undefined, profondita: profondita || undefined, altezza: altezza || undefined,
-      posizione: es?.posizione ?? posizione, aggiornato: 0,
-    },
-  );
-  const dove = es ? percorsoScatola(es) : genitore ? [...percorsoScatola(genitore), `Scatola ${genitore.numero}`] : percorsoVano(vanoId);
+  // dove va, in una riga (il resto si vede nel 3D)
+  const dove = genitore ? `Dentro la scatola ${genitore.numero}` : daMondo ? `Dove hai toccato${mobileDest ? ' · ' + nomeMobile(mobileDest) : ''}` : mobileDest ? nomeMobile(mobileDest) : '';
+  // cosa contiene (solo per una scatola nuova): diventano oggetti quando si crea
+  let cose = $state<string[]>([]);
+  let cosa = $state('');
+  function aggiungiCosa() { const t = cosa.trim(); if (t) cose = [...cose, t]; cosa = ''; }
   const FORME: FormaScatola[] = ['scatola', 'cassetta', 'cilindro', 'sacco', 'valigetta'];
   const MATERIALI: MaterialeScatola[] = ['cartone', 'plastica', 'plastica trasparente', 'legno', 'metallo'];
   const categorie = $derived([...new Set(S.scatole.map((s) => s.categoria).filter(Boolean))] as string[]);
@@ -56,6 +51,13 @@
         categoria: categoria.trim() || undefined, note: note.trim() || undefined, fotoId,
         posizione: es?.posizione ?? posizione, aggiornato: Date.now(),
       });
+      // le cose scritte diventano oggetti della scatola ("3 lampadine", "viti x 20" → quantità)
+      for (const testo of [...cose, ...(cosa.trim() ? [cosa.trim()] : [])]) {
+        let n: number | undefined, nome = testo;
+        const a = nome.match(/^(\d+)\s+(.+)$/), b = nome.match(/^(.+?)\s*[x×]\s*(\d+)$/i);
+        if (a) { n = +a[1]; nome = a[2]; } else if (b) { nome = b[1]; n = +b[2]; }
+        await salvaOggetto({ id: uid(), nome, quantita: n, scatolaId: nuovoId, aggiornato: Date.now() });
+      }
       salvato = true;
       if (fotoIniziale && fotoIniziale !== fotoId) await eliminaFoto(fotoIniziale);
       if (es || daMondo) { chiudi(); if (daMondo) nav.selezione3d = { id: nuovoId }; } else chiudiEVai({ k: 'scatola', id: nuovoId });
@@ -71,35 +73,44 @@
 </script>
 
 <form onsubmit={salva}>
-  <h2 class="titolo">{es ? `Modifica scatola ${es.numero}` : 'Nuova scatola'}</h2>
+  <div class="testa">
+    <div class="num">{numero || '?'}</div>
+    <div class="tt"><h2 class="titolo" style="margin:0">{es ? 'Modifica scatola' : 'Nuova scatola'}</h2>{#if dove}<div class="dove">{dove}</div>{/if}</div>
+  </div>
   {#if errore}<div class="errore">{errore}</div>{/if}
-  <div style="margin:-4px 0 10px"><Percorso parti={dove} /></div>
-  {#if mobileDest}
-    <div class="card" style="padding:10px;margin-bottom:14px">
-      <Fronte mobile={mobileDest} evidVano={vanoDest} {anteprima} evidScatola={esterna?.id ?? es?.id} altezzaMax="30vh" />
+
+  <label class="campo"><span>Scritta sopra la scatola</span><input bind:value={scritta} placeholder="es. Natale, Cavi" /></label>
+
+  {#if !es}
+    <div class="campo">
+      <span>Cosa contiene</span>
+      {#if cose.length}
+        <div class="scelte">
+          {#each cose as c, i}<button type="button" class="on" onclick={() => (cose = cose.filter((_, k) => k !== i))} aria-label="Togli {c}">{c} <Icona n="x" s={14} /></button>{/each}
+        </div>
+      {/if}
+      <div class="nuova-cosa">
+        <input bind:value={cosa} placeholder="Aggiungi: es. 3 lampadine" aria-label="Cosa contiene" enterkeyhint="enter"
+          onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); aggiungiCosa(); } }} />
+        <button type="button" onclick={aggiungiCosa} disabled={!cosa.trim()} aria-label="Aggiungi"><Icona n="piu" s={20} /></button>
+      </div>
     </div>
   {/if}
 
-  <div class="riga-campi">
-    <label class="campo" style="flex:0 0 110px"><span>Numero</span><input type="number" inputmode="numeric" min="1" bind:value={numero} /></label>
-    <label class="campo"><span>Scritta sopra</span><input bind:value={scritta} placeholder="es. Natale, Cavi" /></label>
-  </div>
-
-  <FotoInput bind:fotoId />
-
-  <div class="campo"><span>Forma</span>
-    <div class="scelte">{#each FORME as f}<button type="button" class:on={forma === f} onclick={() => (forma = f)}>{f}</button>{/each}</div>
-  </div>
-  <div class="campo"><span>Materiale</span>
-    <div class="scelte">{#each MATERIALI as m}<button type="button" class:on={materiale === m} onclick={() => (materiale = m)}>{m}</button>{/each}</div>
-  </div>
-
   <details class="extra">
-    <summary>Misure, colore, categoria, note</summary>
+    <summary>Foto, misure, forma e altro</summary>
+    <label class="campo" style="max-width:140px"><span>Numero</span><input type="number" inputmode="numeric" min="1" bind:value={numero} /></label>
+    <FotoInput bind:fotoId />
     <div class="riga-campi">
       <label class="campo"><span>Largh. cm</span><input type="number" inputmode="numeric" bind:value={larghezza} /></label>
       <label class="campo"><span>Prof. cm</span><input type="number" inputmode="numeric" bind:value={profondita} /></label>
       <label class="campo"><span>Alt. cm</span><input type="number" inputmode="numeric" bind:value={altezza} /></label>
+    </div>
+    <div class="campo"><span>Forma</span>
+      <div class="scelte">{#each FORME as f}<button type="button" class:on={forma === f} onclick={() => (forma = f)}>{f}</button>{/each}</div>
+    </div>
+    <div class="campo"><span>Materiale</span>
+      <div class="scelte">{#each MATERIALI as m}<button type="button" class:on={materiale === m} onclick={() => (materiale = m)}>{m}</button>{/each}</div>
     </div>
     <div class="riga-campi">
       <label class="campo"><span>Categoria</span><input bind:value={categoria} list="categorie" placeholder="es. Elettrico" /></label>
@@ -110,8 +121,19 @@
   </details>
 
   <div class="azioni">
-    <button type="submit" class="btn primario">Salva</button>
-    <button type="button" class="btn" onclick={chiudi}>Annulla</button>
+    <button type="button" class="btn" onclick={chiudi} style="flex:0 1 auto">Annulla</button>
+    <button type="submit" class="btn primario">{es ? 'Salva' : 'Crea scatola'}</button>
   </div>
   {#if es}<button type="button" class="btn pericolo largo" style="margin-top:8px" onclick={elimina}>Elimina scatola</button>{/if}
 </form>
+
+<style>
+  .testa { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .num { flex: none; min-width: 52px; height: 52px; padding: 0 8px; border-radius: 15px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-size: 24px; font-weight: 800; }
+  .tt { min-width: 0; }
+  .dove { font-size: 14px; color: var(--ink2); }
+  .nuova-cosa { display: flex; gap: 8px; }
+  .nuova-cosa input { flex: 1; min-width: 0; }
+  .nuova-cosa button { flex: none; width: 50px; border: 0; border-radius: 14px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; }
+  .nuova-cosa button:disabled { background: var(--fill); color: var(--ink3); }
+</style>

@@ -4,6 +4,18 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Questa è la
 
 ## Cosa fa già
 
+### Novità: nuova grafica, taglia e incolla
+- **Grafica stile Apple** con tema **chiaro, scuro o automatico** (Altro → Aspetto): font di sistema, schede morbide, barra delle sezioni che galleggia, comandi del 3D in "vetro". I colori sono variabili CSS in `app.css` (`:root` chiaro, `[data-tema=scuro]` e `prefers-color-scheme` per il buio).
+- **Pagina iniziale** = ricerca: titolo grande, casella, i magazzini con una piccola pianta e i conteggi (niente cronologia).
+- **Magazzino**: sotto il 3D la struttura a livelli — Stanza › Mobili › Altre cose — con "+ Mobile" e "+ Elemento".
+- **Nuova scatola**: scritta e "cosa contiene" (ogni voce diventa un oggetto, con la quantità se scritta: "3 lampadine"); numero, foto, misure, forma e note in "Foto, misure, forma e altro". Niente percorsi o disegni del ripiano.
+- **Contenuto scatola**: foto, misure e note in "Dettagli", chiusi.
+- **Impilare**: la scatola sopra un'altra scorre (spostamento dx/dz salvato rispetto al centro di quella sotto, max 5 cm di sporgenza); la scelta "sopra" si fa col piano superiore della scatola, con margine più largo se ci si è già sopra.
+- **Mai fuori vista**: la sagoma non va su ripiani che contengono la telecamera o in punti fuori dallo schermo.
+- **Trasparenze su tutto**: ogni pezzo (montanti, ripiani, scatole, oggetti, elementi) tra la telecamera e ciò che si guarda.
+- **Caduta più visibile**: la scatola sopra resta un attimo sospesa, cade, rimbalza e si schiaccia un po'.
+- **✂ Taglia e incolla**: scegli una scatola o un oggetto → Taglia; ti muovi liberamente (anche in un altro magazzino), tocchi il posto, vedi l'anteprima e premi "Metti qui". Stesse regole del trascinamento.
+
 ### Novità: spostare senza sbagli
 - **Sposta scatole**: si sceglie la scatola con un tocco e poi la si trascina; partendo da una scatola non scelta (o dal vuoto) la scena gira e basta, così ruotando la vista non si sposta niente per sbaglio.
 - **Si sposta una scatola sola**: quelle appoggiate sopra restano e cadono, con una breve animazione, nel posto lasciato libero (centrate).

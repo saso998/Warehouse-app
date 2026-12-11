@@ -830,7 +830,7 @@
     box.prepend(renderer.domElement);
     Object.assign(renderer.domElement.style, { display: 'block', touchAction: 'none' });
 
-    scene.background = new THREE.Color('#e9e6df');
+    scene.background = new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--fill').trim() || '#e9e6df');
     scene.add(new THREE.HemisphereLight(0xffffff, 0x9a8f80, 1.4));
     const sole = new THREE.DirectionalLight(0xfff3e0, 1.6);
     sole.position.set(-6, 14, 8); sole.castShadow = true;
@@ -1223,46 +1223,49 @@
 </div>
 
 <style>
-  .mondo { position: relative; width: 100%; overflow: hidden; background: #e9e6df; border-radius: 16px; user-select: none; -webkit-user-select: none; }
+  /* comandi in "vetro" sopra il 3D (stile Apple), chiari o scuri secondo il tema */
+  .mondo { position: relative; width: 100%; overflow: hidden; background: var(--fill); border-radius: 24px; user-select: none; -webkit-user-select: none; }
   .err { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink2); padding: 20px; text-align: center; }
-  .cerca3d { position: absolute; top: 10px; left: 10px; right: 64px; z-index: 3; }
-  .campo3d { display: flex; align-items: center; gap: 6px; background: #fffffff0; border-radius: 14px; padding: 4px 8px 4px 12px; box-shadow: 0 4px 14px #0000001f; color: var(--ink2); }
+  .cerca3d { position: absolute; top: 12px; left: 12px; right: 70px; z-index: 3; }
+  .campo3d, .lato button, .menu button, .barra3d, .risultati, .aiuto, .modo { background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid var(--glass-line); }
+  .campo3d { display: flex; align-items: center; gap: 6px; border-radius: 16px; padding: 4px 8px 4px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.12); color: var(--ink2); }
   .campo3d input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 17px; padding: 8px 0; color: var(--ink); }
   .campo3d input::-webkit-search-cancel-button { display: none; }
   .campo3d .x { border: 0; background: none; width: 36px; height: 36px; display: grid; place-items: center; color: var(--ink2); }
-  .risultati { margin-top: 6px; background: #fff; border-radius: 14px; box-shadow: 0 8px 24px #00000026; overflow: hidden; }
-  .risultati button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 10px 14px; border-top: 1px solid var(--line); }
+  .risultati { margin-top: 6px; border-radius: 16px; box-shadow: var(--shadow-alta); overflow: hidden; }
+  .risultati button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 11px 14px; border-top: 1px solid var(--line); color: var(--ink); }
   .risultati button:first-child { border-top: 0; }
-  .risultati b { display: block; font-size: 16px; }
+  .risultati b { display: block; font-size: 16px; font-weight: 600; }
   .risultati span { font-size: 13px; color: var(--ink2); }
-  .lato { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 8px; z-index: 3; }
-  .lato button.attivo { background: var(--accent); }
-  .lato button { width: 44px; height: 44px; border-radius: 12px; border: 0; background: #fffffff0; box-shadow: 0 4px 14px #0000001f; display: grid; place-items: center; color: var(--ink); }
+  .lato { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 8px; z-index: 3; }
+  .lato button { width: 46px; height: 46px; border-radius: 16px; display: grid; place-items: center; color: var(--ink); box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+  .lato button.attivo { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
   .piu { position: absolute; right: 12px; bottom: 12px; z-index: 4; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-  .fab { width: 58px; height: 58px; border-radius: 50%; border: 0; background: var(--accent); color: var(--ink); box-shadow: 0 8px 20px #00000033; display: grid; place-items: center; }
-  .fab.aperto { background: var(--ink); color: #fff; }
+  .fab { width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 24px rgba(0,0,0,.22); display: grid; place-items: center; }
+  .fab.aperto { background: var(--ink); color: var(--bg); }
   .menu { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
-  .menu button { border: 0; background: #fff; border-radius: 14px; padding: 10px 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 14px #00000026; }
-  .barra3d { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 5; background: #fffffff5; border-radius: 18px; padding: 12px 14px; box-shadow: 0 -4px 24px #0000002e; }
+  .menu button { border-radius: 16px; padding: 10px 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.14); color: var(--ink); }
+  .barra3d { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 5; border-radius: 26px; padding: 14px 16px; box-shadow: var(--shadow-alta); color: var(--ink); }
   .testa { display: flex; align-items: flex-start; gap: 8px; }
   .tt { flex: 1; min-width: 0; }
-  .t1 { font-weight: 800; font-size: 18px; }
+  .t1 { font-weight: 700; font-size: 19px; letter-spacing: -0.01em; }
   .t2 { font-size: 13px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .chiudi { border: 0; background: #0000000d; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; }
-  .elenco { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
-  .elenco span { background: #f1efe9; border-radius: 8px; padding: 3px 8px; font-size: 13px; }
-  .elenco span.on { background: var(--accent); font-weight: 800; }
-  .azioni3d { display: flex; gap: 6px; margin-top: 10px; overflow-x: auto; scrollbar-width: none; }
-  .azioni3d button { flex: none; border: 0; background: #ece9e2; border-radius: 12px; padding: 10px 12px; font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; gap: 4px; }
-  .azioni3d button:first-child, .azioni3d button.primo { background: var(--accent); }
+  .chiudi { border: 0; background: var(--press); color: var(--ink); width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+  .elenco { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
+  .elenco span { background: var(--fill); border-radius: 999px; padding: 4px 10px; font-size: 13px; font-weight: 600; }
+  .elenco span.on { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .azioni3d { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; }
+  .azioni3d button { flex: none; border: 0; background: var(--fill); color: var(--ink); border-radius: 14px; padding: 11px 14px; font-weight: 600; font-size: 15px; display: inline-flex; align-items: center; gap: 5px; }
+  .azioni3d button:first-child, .azioni3d button.primo { background: var(--accent); color: var(--accent-ink); }
   .sugg { font-size: 13px; color: var(--ink2); margin-top: 8px; }
-  .aiuto { position: absolute; left: 12px; right: 80px; bottom: 14px; z-index: 2; font-size: 12.5px; color: var(--ink2); background: #ffffffc8; border-radius: 10px; padding: 6px 10px; pointer-events: none; }
-  .modo { position: absolute; left: 10px; right: 10px; top: 62px; z-index: 4; background: var(--ink); color: #fff; border-radius: 12px; padding: 10px 12px; font-weight: 600; display: flex; align-items: center; gap: 8px; justify-content: space-between; }
-  .mt { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; }
-  .mt b { font-size: 16px; }
+  .aiuto { position: absolute; left: 12px; right: 80px; bottom: 14px; z-index: 2; font-size: 12.5px; color: var(--ink2); border-radius: 12px; padding: 7px 11px; pointer-events: none; }
+  .modo { position: absolute; left: 12px; right: 12px; top: 66px; z-index: 4; color: var(--ink); border-radius: 18px; padding: 12px 14px; font-weight: 600; display: flex; align-items: center; gap: 10px; justify-content: space-between; box-shadow: var(--shadow-alta); }
+  .mt { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; color: var(--ink2); font-weight: 500; }
+  .mt b { font-size: 16px; color: var(--ink); font-weight: 700; }
   .modo.incolla .pulsanti { display: flex; flex-direction: column; gap: 6px; }
-  .modo.incolla button.ok { background: #1f7a3e; }
-  .modo.muovi { background: var(--accent); color: var(--ink); top: auto; bottom: 12px; right: 84px; }
-  .modo.muovi button { background: var(--ink); }
-  .modo button { border: 0; background: #ffffff26; color: #fff; border-radius: 10px; padding: 6px 10px; font-weight: 700; }
+  .modo.muovi { top: auto; bottom: 12px; right: 84px; border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+  .modo button { flex: none; border: 0; background: var(--fill); color: var(--ink); border-radius: 12px; padding: 9px 12px; font-weight: 600; }
+  .modo.muovi button:last-child { background: var(--accent); color: var(--accent-ink); }
+  .modo.incolla button.ok { background: var(--accent); color: var(--accent-ink); }
+  .modo.incolla .pulsanti button:last-child:not(.ok) { background: var(--fill); color: var(--ink); }
 </style>

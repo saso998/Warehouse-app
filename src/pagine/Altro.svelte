@@ -78,15 +78,23 @@
     <h2>Uso</h2>
     <label class="riga" style="cursor:pointer">
       <span class="testo"><div class="t1">Modalità semplice</div><div class="t2" style="white-space:normal">Nasconde la creazione e modifica di magazzini e mobili</div></span>
-      <input type="checkbox" style="width:26px;height:26px" checked={S.modalitaSemplice} onchange={(e) => setImpostazione('modalitaSemplice', (e.target as HTMLInputElement).checked)} />
+      <input type="checkbox" class="interruttore" checked={S.modalitaSemplice} onchange={(e) => setImpostazione('modalitaSemplice', (e.target as HTMLInputElement).checked)} />
     </label>
+    <div class="riga">
+      <span class="testo"><div class="t1">Aspetto</div><div class="t2">Automatico segue il telefono</div></span>
+    </div>
+    <div class="segmenti" role="radiogroup" aria-label="Aspetto">
+      {#each [['auto', 'Automatico'], ['chiaro', 'Chiaro'], ['scuro', 'Scuro']] as [v, l]}
+        <button role="radio" aria-checked={S.tema === v} class:on={S.tema === v} onclick={() => setImpostazione('tema', v)}>{l}</button>
+      {/each}
+    </div>
     <label class="riga" style="cursor:pointer">
       <span class="testo"><div class="t1">Rotazione 3D al contrario (destra/sinistra)</div><div class="t2" style="white-space:normal">Verso in cui gira la scena trascinando il dito di lato</div></span>
-      <input type="checkbox" style="width:26px;height:26px" checked={S.rotazioneInvertita} onchange={(e) => setImpostazione('rotazioneInvertita', (e.target as HTMLInputElement).checked)} />
+      <input type="checkbox" class="interruttore" checked={S.rotazioneInvertita} onchange={(e) => setImpostazione('rotazioneInvertita', (e.target as HTMLInputElement).checked)} />
     </label>
       <label class="riga" style="cursor:pointer">
       <span class="testo"><div class="t1">Rotazione 3D al contrario (su/giù)</div><div class="t2" style="white-space:normal">Verso in cui si inclina la scena trascinando il dito in su o in giù</div></span>
-      <input type="checkbox" style="width:26px;height:26px" checked={S.verticaleInvertita} onchange={(e) => setImpostazione('verticaleInvertita', (e.target as HTMLInputElement).checked)} />
+      <input type="checkbox" class="interruttore" checked={S.verticaleInvertita} onchange={(e) => setImpostazione('verticaleInvertita', (e.target as HTMLInputElement).checked)} />
     </label>
   </div>
 

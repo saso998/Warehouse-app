@@ -44,7 +44,10 @@
   const icone = { oggetto: 'oggetto', scatola: 'scatola', mobile: 'scaffale', magazzino: 'magazzino' } as const;
 </script>
 
-<header class="barra"><div class="titoli"><h1>Dove si trova?</h1></div></header>
+<header class="grande">
+  <div class="sopratitolo">{S.magazzini.length === 1 ? '1 magazzino' : `${S.magazzini.length} magazzini`} · {S.scatole.length} scatole</div>
+  <h1>Cosa stai cercando?</h1>
+</header>
 
 <div class="contenuto">
   <div class="cerca">
@@ -66,7 +69,7 @@
           {#if primo.fotoId}<Foto id={primo.fotoId} />{:else}<span class="ico-tondo accento"><Icona n={icone[primo.tipo]} /></span>{/if}
           <span class="testo">
             <div class="t1" style="font-size:19px">{primo.titolo}</div>
-            {#if primo.nota}<div class="t2" style="color:#9a5a00">{primo.nota}</div>{/if}
+            {#if primo.nota}<div class="t2" style="color:var(--accent-text)">{primo.nota}</div>{/if}
           </span>
           <span class="vedi"><Icona n="cubo" s={20} /> Vedi</span>
         </button>
@@ -81,7 +84,7 @@
             {#if r.fotoId}<Foto id={r.fotoId} />{:else}<span class="ico-tondo" class:accento={r.tipo === 'scatola'}><Icona n={icone[r.tipo]} /></span>{/if}
             <span class="testo">
               <div class="t1">{r.titolo}</div>
-              {#if r.nota}<div class="t2" style="color:#9a5a00">{r.nota}</div>{/if}
+              {#if r.nota}<div class="t2" style="color:var(--accent-text)">{r.nota}</div>{/if}
               {#if r.percorso.length}<Percorso parti={r.percorso} />{/if}
             </span>
           </button>
@@ -119,20 +122,32 @@
       </div>
     {/if}
 
-    <!-- esplorare guardando: tocca un mobile per vederlo di fronte -->
+    <div class="sezione">Magazzini</div>
     {#each S.magazzini as g (g.id)}
-      <div class="card">
-        <button class="riga" onclick={() => vai({ k: 'magazzino', id: g.id })}>
-          <span class="testo"><div class="t1">{g.nome}</div><div class="t2">Tocca un mobile per vederlo di fronte</div></span>
+      {@const nm = S.mobili.filter((x) => x.magazzinoId === g.id).length}
+      {@const ns = S.scatole.filter((x) => magazzinoDi(x.id) === g.id).length}
+      <button class="card mag" onclick={() => vai({ k: 'magazzino', id: g.id })}>
+        <span class="mini-pianta" aria-hidden="true"><Pianta magazzinoId={g.id} altezzaMax="110px" /></span>
+        <span class="riga-mag">
+          <span class="testo"><span class="t1">{g.nome}</span><span class="t2">{nm} {nm === 1 ? 'mobile' : 'mobili'} · {ns} {ns === 1 ? 'scatola' : 'scatole'}</span></span>
           <span class="chev"><Icona n="avanti" s={20} /></span>
-        </button>
-        <Pianta magazzinoId={g.id} onmobile={(id) => vai({ k: 'mobile', id })} altezzaMax="34vh" />
-        <div style="height:10px"></div>
-      </div>
+        </span>
+      </button>
     {/each}
   {/if}
 </div>
 
 <style>
-  .vedi { flex: none; display: inline-flex; align-items: center; gap: 4px; background: var(--accent); border-radius: 12px; padding: 8px 12px; font-weight: 800; font-size: 15px; }
+  .grande { padding: calc(28px + env(safe-area-inset-top)) 16px 10px; }
+  .grande h1 { font-size: 32px; font-weight: 750; letter-spacing: -0.025em; line-height: 1.1; }
+  .sopratitolo { font-size: 13px; font-weight: 600; color: var(--ink2); margin-bottom: 6px; }
+  .sezione { font-size: 13px; font-weight: 600; color: var(--ink2); margin: 8px 4px -4px; }
+  .mag { display: block; width: 100%; padding: 0; border: 0; text-align: left; color: var(--ink); }
+  .mini-pianta { display: block; pointer-events: none; padding: 10px 10px 0; }
+  .riga-mag { display: flex; align-items: center; gap: 10px; padding: 12px 16px 14px; }
+  .riga-mag .testo { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  .riga-mag .t1 { font-weight: 650; font-size: 17px; }
+  .riga-mag .t2 { font-size: 14px; color: var(--ink2); }
+  .riga-mag .chev { color: var(--ink3); }
+  .vedi { flex: none; display: inline-flex; align-items: center; gap: 4px; background: var(--accent); color: var(--accent-ink); border-radius: 12px; padding: 8px 12px; font-weight: 800; font-size: 15px; }
 </style>

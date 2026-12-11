@@ -369,9 +369,9 @@
 </form>
 
 <style>
-  .link { border: 0; background: none; color: #9a5a00; font-weight: 700; padding: 0; text-decoration: underline; }
+  .link { border: 0; background: none; color: var(--accent-text); font-weight: 700; padding: 0; text-decoration: underline; }
   .modelli { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px; }
-  .modello { border: 2px solid var(--line); background: #fff; border-radius: 14px; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
+  .modello { border: 2px solid var(--line); background: var(--card); color: var(--ink); border-radius: 14px; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
   .modello.on { border-color: var(--accent); background: var(--accent-soft); }
   .modello .mini { width: 100%; height: 96px; display: grid; place-items: center; pointer-events: none; }
   .contatori { display: flex; gap: 10px; flex-wrap: wrap; }

@@ -3,7 +3,7 @@
   import Icona from '../components/Icona.svelte';
   import Pianta from '../components/Pianta.svelte';
   import Mondo from '../components/MondoPigro.svelte';
-  import { TIPI_ARREDO } from '../lib/geometria';
+  import { TIPI_ARREDO, TIPI_APERTURA, dimMagazzino } from '../lib/geometria';
   import { S, mag, mob, mobiliDi, nomeMobile, salvaMobile, arredo, arrediDi, salvaArredo } from '../lib/store.svelte';
   import { vai, apri, avvisa } from '../lib/nav.svelte';
   import type { Mobile } from '../lib/types';
@@ -13,6 +13,17 @@
   let disponi = $state(false);
   let vista = $state<'pianta' | '3d'>('3d');
   const arredi = $derived((S.rev, arrediDi(id)));
+  const stanza = $derived.by(() => {
+    if (!g) return '';
+    const d = dimMagazzino(g);
+    const ap = g.aperture ?? [];
+    const porte = ap.filter((a) => TIPI_APERTURA[a.tipo]?.porta).length, fin = ap.length - porte;
+    const f = (cm: number) => (cm / 100).toLocaleString('it-IT', { maximumFractionDigits: 1 });
+    const parti = [`${f(d.l)} × ${f(d.p)} m`, `soffitto ${f(d.h)} m`];
+    if (porte) parti.push(`${porte} ${porte === 1 ? 'porta' : 'porte'}`);
+    if (fin) parti.push(`${fin} ${fin === 1 ? 'finestra' : 'finestre'}`);
+    return parti.join(' · ');
+  });
   async function spostaArredo(aid: string, x: number, y: number) {
     const a = arredo(aid); if (a) await salvaArredo({ ...a, x, y });
   }
@@ -53,7 +64,7 @@
       <Mondo magazzinoId={id} {focus} altezza="calc(100dvh - 190px - env(safe-area-inset-bottom))" />
       <div class="scelte" style="justify-content:center">
         <button onclick={() => (vista = 'pianta')}>Pianta 2D</button>
-        <button onclick={() => document.getElementById('elenco')?.scrollIntoView({ behavior: 'smooth' })}>Elenco</button>
+        <button onclick={() => document.getElementById('elenco')?.scrollIntoView({ behavior: 'smooth' })}>Struttura</button>
       </div>
     {:else}
       <div class="card">
@@ -67,11 +78,22 @@
         </div>
       </div>
     {/if}
-    <div class="card" id="elenco">
-      <h2>Mobili</h2>
+    <!-- la struttura, a livelli: stanza › mobili › altre cose -->
+    <div id="elenco"></div>
+    <button class="card riga stanza" onclick={() => !S.modalitaSemplice && apri({ k: 'magazzino', id })}>
+      <span class="ico-tondo accento"><Icona n="magazzino" /></span>
+      <span class="testo"><div class="t1">Stanza</div><div class="t2">{stanza}</div></span>
+      {#if !S.modalitaSemplice}<span class="chev"><Icona n="avanti" s={20} /></span>{/if}
+    </button>
+
+    <div class="sez">
+      <span>Mobili</span>
+      {#if !S.modalitaSemplice}<button onclick={() => apri({ k: 'mobile', magazzinoId: id })} aria-label="Aggiungi mobile"><Icona n="piu" s={18} /> Mobile</button>{/if}
+    </div>
+    <div class="card">
       {#each mobili as m (m.id)}
         <button class="riga" onclick={() => vai({ k: 'mobile', id: m.id })}>
-          <span class="ico-tondo"><Icona n={m.tipo} /></span>
+          <span class="ico-tondo accento"><Icona n={m.tipo} /></span>
           <span class="testo">
             <div class="t1">{nomeMobile(m)}{m.nome ? ` · ${m.nome}` : ''}</div>
             <div class="t2">{riassunto(m)}</div>
@@ -82,24 +104,29 @@
         <div class="vuoto">Ancora nessun mobile. Aggiungi scaffali, cassettiere, armadi…</div>
       {/each}
     </div>
-    {#if !S.modalitaSemplice}
-      <button class="btn primario largo" onclick={() => apri({ k: 'mobile', magazzinoId: id })}><Icona n="piu" /> Aggiungi mobile</button>
-    {/if}
+
+    <div class="sez">
+      <span>Altre cose</span>
+      {#if !S.modalitaSemplice}<button onclick={() => apri({ k: 'arredo', magazzinoId: id })} aria-label="Aggiungi elemento"><Icona n="piu" s={18} /> Elemento</button>{/if}
+    </div>
     <div class="card">
-      <h2>Elementi del posto</h2>
       {#each arredi as a (a.id)}
         <button class="riga" onclick={() => apriArredo(a.id)}>
           <span class="ico-tondo"><Icona n="arredo" /></span>
           <span class="testo"><div class="t1">{a.nome || TIPI_ARREDO[a.tipo].nome}</div><div class="t2">{a.larghezza}×{a.profondita}×{a.altezza} cm{a.z ? ` · da terra ${a.z}` : ''}</div></span>
+          {#if !S.modalitaSemplice}<span class="chev"><Icona n="avanti" s={20} /></span>{/if}
         </button>
       {:else}
         <div class="vuoto">Pilastri, caldaia, auto, botti… non contengono niente ma aiutano a riconoscere il posto.</div>
       {/each}
     </div>
-    {#if !S.modalitaSemplice}
-      <button class="btn largo" onclick={() => apri({ k: 'arredo', magazzinoId: id })}><Icona n="piu" /> Aggiungi elemento</button>
-    {/if}
   </div>
 {:else}
   <Barra titolo="Magazzino eliminato" />
 {/if}
+
+<style>
+  .stanza { box-shadow: var(--shadow); background: var(--card); border-radius: var(--radius); border: 0; }
+  .sez { display: flex; align-items: center; justify-content: space-between; margin: 6px 4px -6px; font-size: 13px; font-weight: 600; color: var(--ink2); }
+  .sez button { border: 0; background: none; color: var(--accent-text); font-weight: 650; font-size: 15px; display: inline-flex; align-items: center; gap: 4px; padding: 6px 2px; }
+</style>

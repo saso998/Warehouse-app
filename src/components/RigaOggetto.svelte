@@ -10,7 +10,7 @@
   {#if o.fotoId}<Foto id={o.fotoId} />{:else}<span class="ico-tondo"><Icona n="oggetto" /></span>{/if}
   <span class="testo">
     <div class="t1">{o.nome}{o.quantita ? ` (${o.quantita})` : ''}</div>
-    {#if o.prestito}<div class="t2" style="color:#9a5a00">Prestato a {o.prestito.a}</div>
+    {#if o.prestito}<div class="t2" style="color:var(--accent-text)">Prestato a {o.prestito.a}</div>
     {:else if sotto}<div class="t2">{sotto}</div>
     {:else if o.paroleChiave}<div class="t2">{o.paroleChiave}</div>{/if}
   </span>

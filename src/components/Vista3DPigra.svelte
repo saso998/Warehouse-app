@@ -7,7 +7,7 @@
 </script>
 
 {#await caricamento}
-  <div style="height:{props.altezza ?? '56vh'};display:grid;place-items:center;color:var(--ink2);background:#e9e6df;border-radius:12px">Carico il 3D…</div>
+  <div style="height:{props.altezza ?? '56vh'};display:grid;place-items:center;color:var(--ink2);background:var(--fill);border-radius:12px">Carico il 3D…</div>
 {:then M}
   <M.default {...props} />
 {:catch}

@@ -23,6 +23,13 @@
   import { nav, vistaCorrente, scheda, chiudi, installaIndietro } from './lib/nav.svelte';
 
   onMount(async () => { installaIndietro(); await carica(); await esempiAlPrimoAvvio(); });
+  // tema chiaro/scuro: "automatico" segue il telefono
+  $effect(() => {
+    const t = S.tema;
+    if (t === 'auto') delete document.documentElement.dataset.tema; else document.documentElement.dataset.tema = t;
+    const scuro = t === 'scuro' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', scuro ? '#0e1014' : '#f4f2ee');
+  });
 
   const v = $derived(vistaCorrente());
   const f = $derived(nav.foglio);

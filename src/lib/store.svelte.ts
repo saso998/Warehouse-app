@@ -55,6 +55,7 @@ export const S = $state({
   esempi: false, // gli esempi sono già stati caricati una volta
   rotazioneInvertita: true, // 3D: trascinando a destra la scena gira verso sinistra (come richiesto)
   verticaleInvertita: false, // 3D: verso della rotazione su/giù (separato da quello orizzontale)
+  tema: 'auto' as 'auto' | 'chiaro' | 'scuro', // aspetto: segue il telefono, oppure fisso
   persistente: false,
 });
 
@@ -72,6 +73,7 @@ export async function carica() {
     S.esempi = (imps.esempi as boolean) ?? false;
     S.rotazioneInvertita = (imps.rotazioneInvertita as boolean) ?? true;
     S.verticaleInvertita = (imps.verticaleInvertita as boolean) ?? false;
+    S.tema = (imps.tema as 'auto' | 'chiaro' | 'scuro') ?? 'auto';
     try {
       // Chiede al browser di non cancellare i dati per liberare spazio
       S.persistente = (await navigator.storage?.persist?.()) ?? false;
@@ -101,7 +103,7 @@ export async function carica() {
   }
 }
 
-export async function setImpostazione(k: 'ultimoBackup' | 'modalitaSemplice' | 'esempi' | 'rotazioneInvertita' | 'verticaleInvertita', v: number | boolean) {
+export async function setImpostazione(k: 'ultimoBackup' | 'modalitaSemplice' | 'esempi' | 'rotazioneInvertita' | 'verticaleInvertita' | 'tema', v: number | boolean | string) {
   await db.impostazioni.put({ k, v });
   (S as Record<string, unknown>)[k] = v;
 }
