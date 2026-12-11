@@ -546,6 +546,29 @@ export async function posizionaScatola(id: ID, vanoId: ID, pos: { x?: number; pr
   await segui(id);
   S.rev++;
 }
+/** Sposta una sola scatola: quelle appoggiate sopra restano dove sono e "cadono" nel posto che si libera
+ *  (prendono la posizione che aveva lei). `vecchia` è dove stava prima dello spostamento. */
+export async function spostaSoloScatola(id: ID, vanoId: ID, pos: { x?: number; profondita?: number; sopraId?: ID }, vecchia: { vanoId: ID; x: number; profondita: number } | { vanoId: ID; sopraId: ID } | null) {
+  const s = scat(id); if (!s) return [];
+  const sopra = S.scatole.filter((q) => q.posizione?.sopraId === id);
+  const cadute: ID[] = [];
+  if (sopra.length && vecchia) {
+    let prima: ID | null = null;
+    for (const q of sopra) {
+      // la prima prende il posto lasciato libero; le altre (rare) le si appoggiano sopra
+      // centrata sul posto lasciato libero
+      const cx = Math.round(vecchia && 'x' in vecchia ? vecchia.x + ((s.larghezza || DIM_SCATOLA.l) - (q.larghezza || DIM_SCATOLA.l)) / 2 : 0);
+      const cz = Math.max(0, Math.round(vecchia && 'x' in vecchia ? vecchia.profondita + ((s.profondita || DIM_SCATOLA.p) - (q.profondita || DIM_SCATOLA.p)) / 2 : 0));
+      const posizione = prima ? { sopraId: prima } : 'sopraId' in vecchia ? { sopraId: vecchia.sopraId } : { x: cx, profondita: cz };
+      const n = plain({ ...q, vanoId: vecchia.vanoId, posizione, aggiornato: Date.now() });
+      await db.scatole.put(n); upsert(S.scatole, n);
+      cadute.push(q.id);
+      prima ??= q.id;
+    }
+  }
+  await posizionaScatola(id, vanoId, pos);
+  return cadute;
+}
 function sopraCatena(id: ID): ID[] {
   const out: ID[] = []; let cur = scat(id), g = 0;
   while (cur?.posizione?.sopraId && g++ < 30) { out.push(cur.posizione.sopraId); cur = scat(cur.posizione.sopraId); }

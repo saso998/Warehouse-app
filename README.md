@@ -4,6 +4,12 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Questa è la
 
 ## Cosa fa già
 
+### Novità: spostare senza sbagli
+- **Sposta scatole**: si sceglie la scatola con un tocco e poi la si trascina; partendo da una scatola non scelta (o dal vuoto) la scena gira e basta, così ruotando la vista non si sposta niente per sbaglio.
+- **Si sposta una scatola sola**: quelle appoggiate sopra restano e cadono, con una breve animazione, nel posto lasciato libero (centrate).
+- **Impilare**: sopra una scatola si resta finché il dito la tocca (anche sulla parte alta del davanti), quindi si può far scorrere la sagoma sopra senza sfarfallii.
+- Corretto: dopo uno spostamento le trasparenze (mobili davanti a ciò che si guarda) a volte smettevano di aggiornarsi.
+
 ### Novità: niente sovrapposizioni, "Sposta scatole"
 - **Mai due scatole nello stesso posto**: trascinando, la sagoma si ferma nel posto libero più vicino al dito (stesso ripiano, entro ~80 cm, preferendo non sporgere). Se non c'è posto diventa rossa e lasciandola compare "Qui non c'è spazio libero". Vale anche per le pile, che non possono toccare le scatole vicine. Anche le scatole senza posizione si dispongono senza sovrapporsi (prima fila, poi più dietro).
 - **Pulsante "Sposta scatole"** (a destra nel 3D): finché è attivo, ogni scatola od oggetto si trascina direttamente col dito, una dopo l'altra; partendo dal vuoto la scena gira come sempre. "Fatto" lo chiude.

@@ -15,7 +15,7 @@
     import Icona from './Icona.svelte';
   import {
     S, mag, mob, scat, ogg, vano, arredo, mobiliDi, arrediDi, layoutVano, layoutOggetti, nomeMobile, nomeScatola,
-    oggettiIn, scatoleIn, scatoleDentro, DIM_SCATOLA, posizionaScatola, posizionaOggetto,
+    oggettiIn, scatoleIn, scatoleDentro, DIM_SCATOLA, posizionaScatola, spostaSoloScatola, posizionaOggetto,
     salvaMobile, salvaArredo, impronta, dimMagazzino, magazzinoDi,
   } from '../lib/store.svelte';
   import { costruisciScena } from '../lib/scena3d';
@@ -74,6 +74,8 @@
     for (const n of corrente.nodi.values()) if (n.userData.nodoMobile || n.userData.nodoArredo) scatole3.set(n, new THREE.Box3().setFromObject(n));
     if (primaVolta) { primaVolta = false; inquadraTutto(false); }
     evidenzia();
+    cadendo = [];
+    avviaCadute();
     sporco = true;
   }
 
@@ -357,7 +359,8 @@
   // --- trascinamento ---
   type Drag =
     | { tipo: 'scatola' | 'oggetto'; id: string; w: number; h: number; d: number; ghost: THREE.Mesh; esclusi: Set<string>; celati: THREE.Object3D[]; meta: null | { vanoId: string; x: number; z: number } | { vanoId: string; sopraId: string };
-        superfici: Superficie[]; tetti: THREE.Mesh[]; ostacoli: [THREE.Box3, string][]; corrente: Superficie | null; meta2: THREE.Vector3; quat: THREE.Quaternion; problema: string | null; ultimo: PointerEvent | null }
+        superfici: Superficie[]; tetti: THREE.Mesh[]; ostacoli: [THREE.Box3, string][]; corrente: Superficie | null;
+        vecchia: { vanoId: string; x: number; profondita: number } | { vanoId: string; sopraId: string } | null; sopra: Set<string>; meta2: THREE.Vector3; quat: THREE.Quaternion; problema: string | null; ultimo: PointerEvent | null }
     | { tipo: 'mobile' | 'arredo'; id: string; nodo: THREE.Object3D; da: THREE.Vector3; offset: THREE.Vector3; w: number; h: number; x: number; y: number };
   let drag: Drag | null = null;
   const pavimento = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -373,6 +376,34 @@
     return out;
   }
 
+  /** Dove sta ora una scatola (anche se è stata messa in automatico, senza posizione salvata). */
+  function posizioneAttuale(id: string) {
+    const x = scat(id);
+    if (!x?.vanoId) return null;
+    if (x.posizione?.sopraId) return { vanoId: x.vanoId, sopraId: x.posizione.sopraId };
+    const sup = superfici().find((q) => q.vanoId === x.vanoId);
+    const b = sup ? layoutVano(x.vanoId, sup.wcm, undefined, sup.dcm).find((q) => q.s.id === id) : undefined;
+    return { vanoId: x.vanoId, x: b?.x ?? x.posizione?.x ?? 0, profondita: b?.z ?? x.posizione?.profondita ?? 0 };
+  }
+  // scatole che cadono: posizione di prima (nel mondo) → animazione dopo la ricostruzione della scena
+  const cadute = new Map<string, THREE.Vector3>();
+  let cadendo: { nodo: THREE.Object3D; base: THREE.Vector3; delta: THREE.Vector3; t0: number }[] = [];
+  function avviaCadute() {
+    if (!corrente || !cadute.size) return;
+    const t0 = performance.now();
+    for (const [id, prima] of cadute) {
+      const n = corrente.nodi.get(id);
+      if (!n?.parent) continue;
+      const delta = n.parent.worldToLocal(prima.clone()).sub(n.position);
+      if (delta.length() < 0.005) continue;
+      const base = n.position.clone();
+      n.position.add(delta);
+      cadendo.push({ nodo: n, base, delta, t0 });
+    }
+    cadute.clear();
+    sporco = true;
+  }
+
   // --- regole per mettere le scatole: niente scatole "schiacciate" ---
   type Superficie = { mesh: THREE.Mesh; rif: THREE.Object3D; vanoId: string; wcm: number; dcm: number; altcm: number };
   function superfici(): Superficie[] {
@@ -381,13 +412,14 @@
     return out;
   }
   const dimS = (id: string) => { const s = scat(id); return { w: s?.larghezza || DIM_SCATOLA.l, h: s?.altezza || DIM_SCATOLA.h, d: s?.profondita || DIM_SCATOLA.p }; };
-  /** Altezza della scatola con quelle impilate sopra (si spostano insieme). */
-  function altezzaPila(id: string) { let h = 0; for (const x of sopraDi(id)) h += dimS(x).h; return h; }
+  /** Si sposta solo la scatola (quelle sopra restano): conta la sua altezza. */
+  function altezzaPila(id: string) { return dimS(id).h; }
   /** Spazio libero in altezza su un ripiano (cm). */
   const spazioVano = (vanoId: string, lista = superfici()) => lista.find((x) => x.vanoId === vanoId)?.altcm ?? Infinity;
   /** null se la scatola `id` (con la sua pila) può stare sopra `sottoId`, altrimenti il motivo. */
   function perchéNonImpilabile(id: string, sottoId: string, lista = superfici()): string | null {
-    if (sopraDi(id).has(sottoId)) return 'Non si può mettere sopra sé stessa';
+    if (sottoId === id) return 'Non si può mettere sopra sé stessa';
+    if (sopraDi(id).has(sottoId)) return 'È la scatola che le sta sopra: spostala prima';
     const a = dimS(id), b = dimS(sottoId);
     const sta = (w: number, d: number) => w <= b.w + 10 && d <= b.d + 10; // al massimo 5 cm di sporgenza per lato
     if (!sta(a.w, a.d) && !sta(a.d, a.w)) return `È più grande della scatola ${scat(sottoId)?.numero ?? ''} (${a.w}×${a.d} su ${b.w}×${b.d} cm)`;
@@ -410,9 +442,10 @@
     // oppure, con "Sposta scatole" attivo, partendo con il dito sopra una scatola o un oggetto
     if (!corrente) return false;
     if (sistema && !muovendo) {
+      // si trascina solo la scatola già scelta con un tocco: partendo da un'altra (o dal vuoto) la scena gira,
+      // così non si sposta niente per sbaglio mentre si ruota la vista
       const h = scegli(e);
-      if (!h || (h.tipo !== 'scatola' && h.tipo !== 'oggetto')) return false;
-      if (sel?.id !== h.id) { sel = { tipo: h.tipo, id: h.id }; evidenzia(); }
+      if (!h || (h.tipo !== 'scatola' && h.tipo !== 'oggetto') || h.id !== sel?.id) return false;
     } else if (!muovendo) return false;
     if (!sel || sel.tipo === 'vano') return false;
     if (sel.tipo === 'scatola' || sel.tipo === 'oggetto') {
@@ -427,7 +460,11 @@
       ghost.position.copy(nodo.getWorldPosition(new THREE.Vector3()));
       ghost.quaternion.copy(nodo.getWorldQuaternion(new THREE.Quaternion()));
       scene.add(ghost);
-      const esclusi = sel.tipo === 'scatola' ? sopraDi(sel.id) : new Set([sel.id]);
+      // si sposta solo questa scatola: quelle sopra restano e cadranno nel posto che si libera
+      const esclusi = new Set([sel.id]);
+      const sopra = sel.tipo === 'scatola' ? sopraDi(sel.id) : new Set<string>();
+      sopra.delete(sel.id);
+      const vecchia = sel.tipo === 'scatola' ? posizioneAttuale(sel.id) : null;
       const celati: THREE.Object3D[] = [];
       corrente.radice.traverse((o) => { if (esclusi.has(o.userData.scatolaId) || o.userData.oggettoId === sel!.id) { o.visible = false; celati.push(o); } });
       if (contorno) contorno.visible = false;
@@ -435,8 +472,12 @@
       const tetti: THREE.Mesh[] = [];
       corrente.radice.traverse((o) => { if (o.userData.scatolaId && !esclusi.has(o.userData.scatolaId) && (o as THREE.Mesh).isMesh) tetti.push(o as THREE.Mesh); });
       // ingombri delle altre scatole: la sagoma non può sovrapporsi a nessuna
-      const ostacoli = tetti.map((t) => [new THREE.Box3().setFromObject(t).expandByScalar(-0.004), t.userData.scatolaId as string] as [THREE.Box3, string]);
-      drag = { tipo: sel.tipo, id: sel.id, w, h, d, ghost, esclusi, meta: null, celati, superfici: superfici(), tetti: sel.tipo === 'scatola' ? tetti : [], ostacoli, corrente: null,
+      const ostacoli = tetti.map((t) => {
+        const b = new THREE.Box3().setFromObject(t).expandByScalar(-0.004);
+        if (sopra.has(t.userData.scatolaId)) b.translate(new THREE.Vector3(0, -m(h), 0)); // dove cadranno
+        return [b, t.userData.scatolaId as string] as [THREE.Box3, string];
+      });
+      drag = { tipo: sel.tipo, id: sel.id, w, h, d, ghost, esclusi, meta: null, celati, superfici: superfici(), tetti: sel.tipo === 'scatola' ? tetti : [], ostacoli, corrente: null, vecchia, sopra,
         meta2: ghost.position.clone(), quat: ghost.quaternion.clone(), problema: null, ultimo: null };
       void bb;
     } else {
@@ -515,8 +556,15 @@
     if (dd.tipo === 'scatola') {
       const h = ray.intersectObjects(dd.tetti, false)[0];
       const n = h?.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null;
-      // con un tocco (senza trascinare) basta toccare la scatola, anche sul davanti
-      if (h && n && (n.y > 0.5 || tocco) && (!scelto || h.object.userData.vanoId === scelto.s.vanoId || h.distance < scelto.t)) {
+      // si impila se il dito è sulla faccia di sopra o sulla parte alta della scatola; se si sta già sopra
+      // una scatola, ci si resta finché il dito la tocca (niente sfarfallio tra "sopra" e "accanto")
+      const giaSopra = !!(h && dd.meta && 'sopraId' in dd.meta && dd.meta.sopraId === h.object.userData.scatolaId);
+      let alta = false;
+      if (h) {
+        const hs0 = ((h.object as THREE.Mesh).geometry as THREE.BoxGeometry).parameters.height;
+        alta = h.object.worldToLocal(h.point.clone()).y > hs0 * 0.1;
+      }
+      if (h && n && (n.y > 0.5 || tocco || giaSopra || alta) && (!scelto || h.object.userData.vanoId === scelto.s.vanoId || h.distance < scelto.t)) {
         const sotto = h.object as THREE.Mesh;
         const hs = (sotto.geometry as THREE.BoxGeometry).parameters.height;
         dd.meta2.copy(sotto.getWorldPosition(new THREE.Vector3())).add(new THREE.Vector3(0, hs / 2 + m(dd.h) / 2 + 0.005, 0));
@@ -610,7 +658,11 @@
         if (!annulla && dd.ultimo) calcolaTrascina(dd.ultimo, dd); // l'ultimo movimento non ancora elaborato
         if (!annulla && dd.meta && dd.problema) { avvisa(dd.problema); annulla = true; }
         if (!annulla && dd.meta) {
-          if (dd.tipo === 'scatola') await posizionaScatola(dd.id, dd.meta.vanoId, 'sopraId' in dd.meta ? { sopraId: dd.meta.sopraId } : { x: dd.meta.x, profondita: dd.meta.z });
+          if (dd.tipo === 'scatola') {
+            // le scatole che stavano sopra cadono (con una breve animazione) nel posto lasciato libero
+            for (const id of dd.sopra) { const n = corrente?.nodi.get(id); if (n) cadute.set(id, n.getWorldPosition(new THREE.Vector3())); }
+            await spostaSoloScatola(dd.id, dd.meta.vanoId, 'sopraId' in dd.meta ? { sopraId: dd.meta.sopraId } : { x: dd.meta.x, profondita: dd.meta.z }, dd.vecchia);
+          }
           else if (!('sopraId' in dd.meta)) await posizionaOggetto(dd.id, dd.meta.vanoId, dd.meta.x, dd.meta.z);
           avvisa('sopraId' in (dd.meta ?? {}) ? 'Impilata' : 'Spostata');
         } else { for (const o of dd.celati) o.visible = true; if (contorno) contorno.visible = true; sporco = true; }
@@ -757,7 +809,7 @@
     box.addEventListener('pointercancel', cancel, { capture: true });
 
     let raf = 0;
-    let ultimiOst = 0;
+    let ultimiOst = 0, ostacoliDaFare = true;
     const ciclo = (t: number) => {
       raf = requestAnimationFrame(ciclo);
       if (animazione) {
@@ -769,6 +821,16 @@
         sporco = true;
       }
       if (controls.update()) sporco = true;
+      if (cadendo.length) {
+        // caduta rapida (come per gravità) con un piccolo rimbalzo finale
+        cadendo = cadendo.filter((c) => {
+          const k = Math.min(1, (t - c.t0) / 320);
+          const e = k < 0.8 ? (k / 0.8) ** 2 : 1 - Math.sin(((k - 0.8) / 0.2) * Math.PI) * 0.04;
+          c.nodo.position.copy(c.base).addScaledVector(c.delta, 1 - e);
+          return k < 1;
+        });
+        sporco = true;
+      }
       if (drag && (drag.tipo === 'scatola' || drag.tipo === 'oggetto')) {
         if (drag.ultimo) { const ev = drag.ultimo; drag.ultimo = null; calcolaTrascina(ev); }
         // la sagoma segue il dito in modo morbido
@@ -777,6 +839,7 @@
           g.position.lerp(drag.meta2, 0.45); g.quaternion.slerp(drag.quat, 0.45); sporco = true;
         }
       }
+      if (ostacoliDaFare && corrente && t - ultimiOst > 80) sporco = true;
       if (!sporco || !corrente) return;
       sporco = false;
       // il punto guardato resta nel magazzino, a un'altezza sensata; la telecamera mai sotto il pavimento
@@ -796,7 +859,8 @@
         }
       }
       // mobili davanti a ciò che si guarda: trasparenti (al massimo 12 volte al secondo)
-      if (t - ultimiOst > 80) { ultimiOst = t; aggiornaOstacoli(); }
+      // (se il fotogramma cade nella pausa, si rifà appena possibile: prima a volte non si rifaceva più)
+      if (t - ultimiOst > 80) { ultimiOst = t; ostacoliDaFare = false; aggiornaOstacoli(); } else ostacoliDaFare = true;
       renderer!.render(scene, camera);
     };
     raf = requestAnimationFrame(ciclo);
@@ -930,7 +994,7 @@
   }
 
   const suggerimentoModo = $derived(
-    sistema && !muovendo ? 'Trascina col dito qualsiasi scatola o oggetto. Con due dita ti sposti.'
+    sistema && !muovendo ? 'Tocca una scatola per sceglierla, poi trascinala. Con due dita ti sposti.'
     : modo === 'nuovaScatola' ? 'Tocca il ripiano dove mettere la nuova scatola'
       : modo === 'nuovoOggetto' ? 'Tocca il ripiano dove mettere il nuovo oggetto'
         : muovendo ? (sel?.tipo === 'mobile' || sel?.tipo === 'arredo' ? 'Trascina con il dito, o tocca il pavimento dove metterlo' : 'Trascina con il dito, o tocca il ripiano (o la scatola) dove metterla') : '',
