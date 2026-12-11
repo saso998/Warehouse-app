@@ -620,7 +620,7 @@
       let migliore: { sotto: THREE.Mesh; t: number; lx: number; lz: number; hs: number; w: number; d: number } | null = null;
       const pl = new THREE.Plane(), hit = new THREE.Vector3(), cen = new THREE.Vector3();
       for (const sotto of dd.tetti) {
-        const g = (sotto.geometry as THREE.BoxGeometry).parameters;
+        const g = misure(sotto);
         sotto.getWorldPosition(cen);
         pl.set(new THREE.Vector3(0, 1, 0), -(cen.y + g.height / 2));
         if (!ray.ray.intersectPlane(pl, hit)) continue;
@@ -635,7 +635,7 @@
       // con un tocco (senza trascinare) basta toccare la scatola, anche sul davanti
       if (!migliore && tocco) {
         const h = ray.intersectObjects(dd.tetti, false)[0];
-        if (h) { const sotto = h.object as THREE.Mesh; const g = (sotto.geometry as THREE.BoxGeometry).parameters; migliore = { sotto, t: h.distance, lx: 0, lz: 0, hs: g.height, w: g.width, d: g.depth }; }
+        if (h) { const sotto = h.object as THREE.Mesh; const g = misure(sotto); migliore = { sotto, t: h.distance, lx: 0, lz: 0, hs: g.height, w: g.width, d: g.depth }; }
       }
       if (migliore && (!scelto || migliore.sotto.userData.vanoId === scelto.s.vanoId || migliore.t < scelto.t)) {
         const { sotto, hs } = migliore;
@@ -686,6 +686,12 @@
   function urta(dd: { ostacoli: [THREE.Box3, string][] }, b: THREE.Box3, salvo?: string) {
     for (const [o, id] of dd.ostacoli) if (id !== salvo && o.intersectsBox(b)) return id;
     return null;
+  }
+  /** Misure vere (m) di una scatola nella scena: le geometrie arrotondate non le riportano. */
+  function misure(mesh: THREE.Mesh) {
+    const d = mesh.userData.dim as { w: number; h: number; d: number } | undefined;
+    if (d) return { width: d.w, height: d.h, depth: d.d };
+    return (mesh.geometry as THREE.BoxGeometry).parameters;
   }
   /** Il punto si vede sullo schermo (davanti alla telecamera, dentro l'inquadratura)? */
   function visibile(p: THREE.Vector3) {
@@ -961,6 +967,8 @@
 
     ricostruisci();
     if (focus) seleziona(focus);
+    // le scritte a stencil delle scatole: appena il font è pronto si ridisegna (una volta sola)
+    if (!document.fonts.check('40px "Allerta Stencil"')) document.fonts.load('40px "Allerta Stencil"').then(() => { if (corrente) { ricostruisci(); evidenzia(); } }).catch(() => {});
     // aiuto per i test automatici: dove appare sullo schermo un elemento o un punto di un ripiano
     const versoSchermo = (v: THREE.Vector3) => {
       const p = v.project(camera), r = tela.getBoundingClientRect();

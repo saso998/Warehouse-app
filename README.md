@@ -4,6 +4,12 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Questa è la
 
 ## Cosa fa già
 
+### Novità: scatole realistiche
+- Le scatole di cartone hanno fibre, bordi consumati, nastro da pacchi (sul coperchio e giù sul davanti), la fessura tra i lembi e angoli arrotondati; il colore del cartone varia un po' da una scatola all'altra.
+- Numero e scritta sono **a stencil** (vernice spray con mascherina, font Allerta Stencil incluso nell'app, quindi anche offline) sul davanti, e il numero più piccolo sui fianchi.
+- Plastica, legno e metallo restano del loro colore, con la stessa scritta (chiara sui colori scuri).
+- Prove di realismo e di stili delle scritte in `proto/` (pagine Three.js separate, non fanno parte dell'app).
+
 ### Novità: trasparenze mirate, spazio sopra i mobili
 - **Trasparenze solo dove servono**: diventa trasparente un mobile (o elemento) solo se attraversa davvero la linea tra la telecamera e il punto guardato (più quattro linee vicine), o se la telecamera ci è dentro. Quello che si vede di lato o dietro resta pieno.
 - **Sopra i mobili**: armadi, cassettiere e scaffali con cappello hanno un nuovo posto "Sopra" (vano `sopra`), con spazio fino al soffitto. L'ultimo ripiano degli scaffali aperti (metallici) e delle mensole arriva anche lui fino al soffitto; il piano dei tavoli pure. I vani mancanti si creano da soli all'avvio.

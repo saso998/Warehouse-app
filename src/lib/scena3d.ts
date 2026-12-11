@@ -67,19 +67,88 @@ function etichetta(testo: string, colore = '#1d1f23', sfondo = '#ffffffe8', alte
   return s;
 }
 
-function texturaNumero(numero: number, fondo: string, scritta?: string) {
-  const c = document.createElement('canvas'); c.width = 128; c.height = 96;
+// ---- scatole realistiche: cartone con fibre, bordi consumati, nastro, scritte a stencil ----------------
+const FONT_STENCIL = '"Allerta Stencil", "Arial Black", sans-serif';
+function casuale(seme: number) { let x = (seme * 9301 + 49297) % 233280 || 1; return () => ((x = (x * 16807) % 2147483647) / 2147483647); }
+function puntini(g: CanvasRenderingContext2D, w: number, h: number, n: number, colori: string[], r0: number, r1: number, a: number, rnd: () => number) {
+  for (let i = 0; i < n; i++) { g.globalAlpha = a * rnd(); g.fillStyle = colori[Math.floor(rnd() * colori.length)]; g.beginPath(); g.arc(rnd() * w, rnd() * h, r0 + rnd() * (r1 - r0), 0, Math.PI * 2); g.fill(); }
+  g.globalAlpha = 1;
+}
+/** Superficie di cartone (o del materiale della scatola), con eventuale nastro e scritta a stencil. */
+function facciaScatola(w: number, h: number, base: string, rnd: () => number, cartone: boolean, opz: { nastroGiu?: boolean; nastroOriz?: boolean; numero?: number; scritta?: string; piccolo?: boolean }) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d')!;
-  g.fillStyle = fondo; g.fillRect(0, 0, 128, 96);
-  g.fillStyle = '#00000022'; g.fillRect(56, 0, 16, 18);
-  const n = parseInt(fondo.slice(1, 7), 16);
-  const chiaro = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 140;
-  g.fillStyle = chiaro ? '#1d1f23' : '#ffffff';
-  g.font = 'bold 46px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(String(numero), 64, scritta ? 44 : 52);
-  if (scritta) { g.font = '18px system-ui, sans-serif'; g.fillText(scritta.slice(0, 12), 64, 80); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  if (cartone) {
+    puntini(g, w, h, Math.round(w * h / 22), ['#7a5128', '#b98a55', '#8c5f33', '#a8794a'], 0.4, 1.4, 0.35, rnd);
+    for (let i = 0; i < w / 2; i++) { g.strokeStyle = rnd() > 0.5 ? '#6b4524' : '#d2a874'; g.globalAlpha = 0.06 + rnd() * 0.08; g.lineWidth = 0.6; const y = rnd() * h; g.beginPath(); g.moveTo(rnd() * w, y); g.lineTo(rnd() * w, y + (rnd() - 0.5) * 3); g.stroke(); }
+    g.globalAlpha = 1;
+    puntini(g, w, h, 6, ['#5e3c1f'], w * 0.02, w * 0.07, 0.1, rnd);
+  } else puntini(g, w, h, Math.round(w * h / 40), ['#00000020', '#ffffff20'], 0.4, 1.2, 0.6, rnd);
+  // bordi consumati
+  const v = g.createLinearGradient(0, 0, 0, h); v.addColorStop(0, '#00000030'); v.addColorStop(0.07, '#0000'); v.addColorStop(0.93, '#0000'); v.addColorStop(1, '#00000038');
+  g.fillStyle = v; g.fillRect(0, 0, w, h);
+  const o = g.createLinearGradient(0, 0, w, 0); o.addColorStop(0, '#00000028'); o.addColorStop(0.05, '#0000'); o.addColorStop(0.95, '#0000'); o.addColorStop(1, '#00000028');
+  g.fillStyle = o; g.fillRect(0, 0, w, h);
+  if (cartone && opz.nastroGiu) {
+    g.fillStyle = '#d8b27a'; g.globalAlpha = 0.92; g.beginPath(); g.moveTo(w * 0.42, 0); g.lineTo(w * 0.58, 0); g.lineTo(w * 0.575, h * 0.19); g.lineTo(w * 0.59, h * 0.22); g.lineTo(w * 0.43, h * 0.215); g.closePath(); g.fill();
+    g.fillStyle = '#fff'; g.globalAlpha = 0.2; g.fillRect(w * 0.435, 0, w * 0.02, h * 0.2); g.globalAlpha = 1;
+  }
+  if (opz.nastroOriz) {
+    g.fillStyle = '#3d2612'; g.globalAlpha = 0.7; g.fillRect(0, h * 0.497, w, Math.max(2, h * 0.008));
+    if (cartone) { g.fillStyle = '#d8b27a'; g.globalAlpha = 0.9; g.fillRect(0, h * 0.42, w, h * 0.16); g.fillStyle = '#fff'; g.globalAlpha = 0.2; g.fillRect(0, h * 0.43, w, h * 0.022); }
+    g.globalAlpha = 1;
+  }
+  if (opz.numero != null) {
+    // vernice spray con mascherina: bordi appena sfumati e qualche spruzzo
+    const chiaro = !cartone && (() => { const n = parseInt(base.slice(1, 7), 16); return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 110; })();
+    const ink = chiaro ? '#f2f2ee' : '#141416';
+    g.save(); g.translate(w / 2, h / 2); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = ink; g.shadowColor = ink; g.shadowBlur = Math.max(1, w / 180); g.globalAlpha = 0.9;
+    const sc = opz.piccolo ? 0.6 : 1;
+    const testo = (opz.scritta ?? '').toUpperCase().slice(0, 20);
+    const fn = Math.min(h * 0.42 * sc, w * 0.5);
+    g.font = `${Math.round(fn)}px ${FONT_STENCIL}`;
+    g.fillText(String(opz.numero), 0, testo && !opz.piccolo ? -h * 0.12 : 0);
+    if (testo && !opz.piccolo) {
+      let fs = Math.round(h * 0.15);
+      g.font = `${fs}px ${FONT_STENCIL}`;
+      while (g.measureText(testo).width > w * 0.86 && fs > 8) { fs--; g.font = `${fs}px ${FONT_STENCIL}`; }
+      g.fillText(testo, 0, h * 0.24);
+    }
+    g.restore();
+    puntini(g, w, h, Math.round(w / 3), [ink], 0.3, 1, 0.22, rnd);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
+}
+let ruvidita: THREE.Texture | null = null;
+function ruviditaCartone() {
+  if (ruvidita) return ruvidita;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d')!; g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, 128, 128);
+  puntini(g, 128, 128, 1500, ['#ffffff', '#9a9a9a'], 0.5, 1.4, 0.5, casuale(3));
+  ruvidita = new THREE.CanvasTexture(c);
+  return ruvidita;
+}
+/** I sei materiali di una scatola (ordine di BoxGeometry: +x, -x, +y, -y, +z davanti, -z). */
+function materialiScatola(s: Scatola, w: number, h: number, d: number): THREE.Material[] {
+  const cartone = (s.materiale ?? 'cartone') === 'cartone';
+  const base = cartone ? (s.colore && s.colore !== '#c09564' ? s.colore : ['#9a6a3c', '#a37445', '#8e6033', '#9d6e40'][s.numero % 4]) : coloreScatola(s);
+  const rnd = casuale(s.numero * 7 + 1);
+  const px = (lato: number) => Math.max(64, Math.min(384, Math.round(lato * 560)));
+  const nastro = cartone && s.numero % 3 !== 0;
+  const fr = facciaScatola(px(w), px(h), base, rnd, cartone, { nastroGiu: nastro, numero: s.numero, scritta: s.scritta });
+  const la = facciaScatola(px(d), px(h), base, rnd, cartone, { numero: s.numero, piccolo: true });
+  const so = facciaScatola(px(w), px(d), base, rnd, cartone, { nastroOriz: true });
+  const trasp = s.materiale === 'plastica trasparente';
+  const mk = (map: THREE.Texture) => {
+    const mt = new THREE.MeshStandardMaterial({ map, roughness: cartone ? 0.9 : 0.5, roughnessMap: cartone ? ruviditaCartone() : null, bumpMap: cartone ? ruviditaCartone() : null, bumpScale: 1, transparent: trasp, opacity: trasp ? 0.7 : 1 });
+    mt.userData.temp = true;
+    return mt;
+  };
+  const mLato = mk(la), mSopra = mk(so), mFronte = mk(fr);
+  return [mLato, mLato, mSopra, mSopra, mFronte, mLato];
 }
 
 const coloreScatola = (s: Scatola) => {
@@ -210,19 +279,17 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
     for (const b of dati.layout(vanoId, larghezzaCm, profMax * 100)) {
       // misure vere: una scatola non si "schiaccia" mai per entrare nello spazio
       const w = m(b.w), h = m(b.h), d = Math.min(m(b.d), profMax);
-      const col = coloreScatola(b.s);
-      const lati = mat(col, { r: 0.85, op: b.s.materiale === 'plastica trasparente' ? 0.7 : 1 });
-      const fronte = new THREE.MeshStandardMaterial({ map: texturaNumero(b.s.numero, col, b.s.scritta), roughness: 0.85 });
-      fronte.userData.temp = true;
       const evS = b.s.id === dati.evidScatola;
-      const mats = evS ? [matEvid, matEvid, matEvid, matEvid, fronte, matEvid] : [lati, lati, lati, lati, fronte, lati];
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats);
+      const mr = materialiScatola(b.s, w, h, d);
+      const mats = evS ? [matEvid, matEvid, matEvid, matEvid, mr[4], matEvid] : mr;
+      const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.03), mats);
       mesh.position.set(X(x0cm + b.x) + w / 2, yBase + m(b.y) + h / 2, P / 2 - m(b.z) - d / 2 - 0.01 + (evS ? 0.06 : 0));
       mesh.castShadow = true; mesh.receiveShadow = true;
       mesh.userData.scatolaId = b.s.id;
       mesh.userData.vanoId = vanoId;
       mesh.userData.cima = m(b.y) + h; // altezza della faccia di sopra rispetto al piano
       mesh.userData.wcm = b.w; mesh.userData.dcm = b.d;
+      mesh.userData.dim = { w, h, d };
       grp.add(mesh);
       if (b.z < 10) destra = Math.max(destra, b.x + b.w);
     }
