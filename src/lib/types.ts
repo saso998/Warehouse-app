@@ -101,6 +101,8 @@ export interface PosizioneScatola {
   profondita?: number; // cm dal bordo davanti
   rotazione?: 0 | 90;
   sopraId?: ID; // scatola su cui è impilata (allora x e profondità seguono quella sotto)
+  dx?: number; // impilata: spostamento (cm) rispetto al centro della scatola sotto, verso destra
+  dz?: number; // impilata: spostamento (cm) rispetto al centro della scatola sotto, verso il fondo
 }
 
 export interface Scatola {

@@ -510,7 +510,8 @@ export function layoutVano(vanoId: ID, larghezzaUtile: number, extra?: Scatola, 
       const sotto = out.get(s.posizione!.sopraId!);
       if (!sotto) return true;
       const d = dim(s);
-      out.set(s.id, { s, ...d, x: sotto.x + (sotto.w - d.w) / 2, z: sotto.z + Math.max(0, (sotto.d - d.d) / 2), y: sotto.y + sotto.h, fuori: false, dietro: false });
+      const dx = s.posizione?.dx ?? 0, dz = s.posizione?.dz ?? 0;
+      out.set(s.id, { s, ...d, x: sotto.x + (sotto.w - d.w) / 2 + dx, z: Math.max(0, sotto.z + (sotto.d - d.d) / 2 + dz), y: sotto.y + sotto.h, fuori: false, dietro: false });
       return false;
     });
   }
@@ -531,10 +532,10 @@ export function layoutOggetti(vanoId: ID, larghezzaUtile: number, dopo: number):
 }
 
 /** Sposta una scatola sul ripiano (o su un ripiano vicino della stessa fila); quelle impilate sopra la seguono. */
-export async function posizionaScatola(id: ID, vanoId: ID, pos: { x?: number; profondita?: number; sopraId?: ID }) {
+export async function posizionaScatola(id: ID, vanoId: ID, pos: { x?: number; profondita?: number; sopraId?: ID; dx?: number; dz?: number }) {
   const s = scat(id); if (!s) return;
   if (pos.sopraId && (pos.sopraId === id || sopraCatena(pos.sopraId).includes(id))) pos = { ...pos, sopraId: undefined };
-  const nuova = plain({ ...s, vanoId, dentroScatolaId: undefined, posizione: pos.sopraId ? { sopraId: pos.sopraId } : { x: Math.round(pos.x ?? 0), profondita: Math.round(pos.profondita ?? 0) }, aggiornato: Date.now() });
+  const nuova = plain({ ...s, vanoId, dentroScatolaId: undefined, posizione: pos.sopraId ? { sopraId: pos.sopraId, dx: pos.dx ? Math.round(pos.dx) : undefined, dz: pos.dz ? Math.round(pos.dz) : undefined } : { x: Math.round(pos.x ?? 0), profondita: Math.round(pos.profondita ?? 0) }, aggiornato: Date.now() });
   await db.scatole.put(nuova); upsert(S.scatole, nuova);
   // le scatole impilate sopra cambiano vano insieme a questa
   const segui = async (sottoId: ID) => {
@@ -548,7 +549,7 @@ export async function posizionaScatola(id: ID, vanoId: ID, pos: { x?: number; pr
 }
 /** Sposta una sola scatola: quelle appoggiate sopra restano dove sono e "cadono" nel posto che si libera
  *  (prendono la posizione che aveva lei). `vecchia` è dove stava prima dello spostamento. */
-export async function spostaSoloScatola(id: ID, vanoId: ID, pos: { x?: number; profondita?: number; sopraId?: ID }, vecchia: { vanoId: ID; x: number; profondita: number } | { vanoId: ID; sopraId: ID } | null) {
+export async function spostaSoloScatola(id: ID, vanoId: ID, pos: { x?: number; profondita?: number; sopraId?: ID; dx?: number; dz?: number }, vecchia: { vanoId: ID; x: number; profondita: number } | { vanoId: ID; sopraId: ID } | null) {
   const s = scat(id); if (!s) return [];
   const sopra = S.scatole.filter((q) => q.posizione?.sopraId === id);
   const cadute: ID[] = [];

@@ -29,6 +29,8 @@ export const nav = $state({
   foglio: null as Foglio | null,
   /** fogli rimasti sotto quello aperto (es. il contenuto della scatola sotto la modifica di un oggetto) */
   sotto: [] as Foglio[],
+  /** "taglia e incolla" nel 3D: la scatola (o l'oggetto) tagliata, in attesa di un posto. Resta anche cambiando magazzino. */
+  appunti: null as null | { tipo: 'scatola' | 'oggetto'; id: string },
   avviso: '' as string,
   q: '' as string, // testo della ricerca (resta quando si torna indietro)
   /** elemento da selezionare nel mondo 3D (dopo averlo creato da lì) */
