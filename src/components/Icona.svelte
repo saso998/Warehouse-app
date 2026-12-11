@@ -20,6 +20,8 @@
     cassetto: 'M4 7h16v12H4zM4 11h16M10 14h4',
     modifica: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
     sposta: 'M5 12h14M15 8l4 4-4 4M9 4l-4 4 4 4',
+    croce: 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3',
+    forbici: 'M6 6a2.5 2.5 0 1 0 0 .01M6 18a2.5 2.5 0 1 0 0 .01M8 7.5 20 18M8 16.5 20 6',
     elimina: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
     foto: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
     altro: 'M5 12h.01M12 12h.01M19 12h.01',

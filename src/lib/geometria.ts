@@ -99,12 +99,15 @@ export function vaniPrevisti(m: Mobile): { tipo: TipoVano; indice: number; colon
   if (aColonne(m)) {
     const g = geometriaMobile(m);
     const multi = g.colonne.length > 1;
-    return g.colonne.flatMap((c) =>
+    const vani: { tipo: TipoVano; indice: number; colonna?: number; nome: string }[] = g.colonne.flatMap((c) =>
       c.elementi.map((e) => ({
         tipo: e.tipo, indice: e.indice, colonna: c.n,
         nome: `${multi ? `Colonna ${c.n}, ` : ''}${e.indice}° ${e.tipo}`,
       })),
     );
+    // sopra al mobile (armadi, cassettiere, scaffali col cappello) si possono appoggiare scatole fino al soffitto
+    if (haCappello(m)) vani.push({ tipo: 'sopra', indice: 1, nome: 'Sopra' });
+    return vani;
   }
   switch (m.tipo) {
     case 'tavolo':
@@ -114,6 +117,12 @@ export function vaniPrevisti(m: Mobile): { tipo: TipoVano; indice: number; colon
     case 'pannello': return [{ tipo: 'pannello', indice: 1, nome: 'Pannello' }];
     default: return [{ tipo: 'zona', indice: 1, nome: 'Zona' }];
   }
+}
+/** Il mobile ha un piano in cima (cappello)? Gli scaffali metallici aperti e le mensole no: lì è l'ultimo ripiano ad arrivare fino al soffitto. */
+export function haCappello(m: Mobile) {
+  if (!aColonne(m) || m.tipo === 'mensola') return false;
+  const legno = m.materiale === 'legno' || m.materiale === 'truciolato';
+  return !(m.tipo === 'scaffale' && !legno && m.fianchi !== 'chiusi');
 }
 export const chiaveVano = (v: { tipo: TipoVano; indice: number; colonna?: number }) => `${v.tipo}:${v.colonna ?? 1}:${v.indice}`;
 

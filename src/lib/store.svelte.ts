@@ -90,6 +90,12 @@ export async function carica() {
       mm.colonne = strutturaDaVecchio(mm);
       await db.mobili.put(plain(mm));
     }
+    // Vani mancanti (es. "Sopra" ai mobili, aggiunto dopo): si creano
+    for (const mm of S.mobili) {
+      const es = new Set(S.vani.filter((v) => v.mobileId === mm.id).map(chiaveVano));
+      const nuovi: Vano[] = vaniPrevisti(mm).filter((p) => !es.has(chiaveVano(p))).map((p) => ({ ...p, id: uid(), mobileId: mm.id }));
+      if (nuovi.length) { await db.vani.bulkPut(nuovi); S.vani.push(...nuovi); }
+    }
     // Mobili creati prima che esistesse la pianta: diamo loro un posto
     for (const mm of S.mobili.filter((x) => x.x == null || x.y == null)) {
       const pos = posizioneLibera(mm.magazzinoId, mm);

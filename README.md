@@ -4,6 +4,11 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Questa è la
 
 ## Cosa fa già
 
+### Novità: trasparenze mirate, spazio sopra i mobili
+- **Trasparenze solo dove servono**: diventa trasparente un mobile (o elemento) solo se attraversa davvero la linea tra la telecamera e il punto guardato (più quattro linee vicine), o se la telecamera ci è dentro. Quello che si vede di lato o dietro resta pieno.
+- **Sopra i mobili**: armadi, cassettiere e scaffali con cappello hanno un nuovo posto "Sopra" (vano `sopra`), con spazio fino al soffitto. L'ultimo ripiano degli scaffali aperti (metallici) e delle mensole arriva anche lui fino al soffitto; il piano dei tavoli pure. I vani mancanti si creano da soli all'avvio.
+- **Modalità sposta discreta**: un'etichetta piccola in basso ("Tocca una scatola, poi trascinala", forbici per tagliare, Fatto) invece del riquadro grande. Icona a frecce in croce.
+
 ### Novità: nuova grafica, taglia e incolla
 - **Grafica stile Apple** con tema **chiaro, scuro o automatico** (Altro → Aspetto): font di sistema, schede morbide, barra delle sezioni che galleggia, comandi del 3D in "vetro". I colori sono variabili CSS in `app.css` (`:root` chiaro, `[data-tema=scuro]` e `prefers-color-scheme` per il buio).
 - **Pagina iniziale** = ricerca: titolo grande, casella, i magazzini con una piccola pianta e i conteggi (niente cronologia).

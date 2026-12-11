@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
-  aColonne, chiaveVano, dimMagazzino, dimMobile, dimArredo, geometriaMobile, TIPI_APERTURA, TIPI_ARREDO,
+  aColonne, haCappello, chiaveVano, dimMagazzino, dimMobile, dimArredo, geometriaMobile, TIPI_APERTURA, TIPI_ARREDO,
 } from './geometria';
 import type { Apertura, Arredo, Magazzino, Mobile, Scatola, Vano } from './types';
 
@@ -178,6 +178,8 @@ function serramento(a: Apertura, u0: number, u1: number, y0: number, y1: number,
 }
 
 // ---- mobili -------------------------------------------------------------------
+/** altezza del soffitto (m) del magazzino che si sta costruendo: lo spazio sopra i mobili arriva fin lì */
+let soffitto = 3;
 function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
   const grp = new THREE.Group();
   const D = dimMobile(mo);
@@ -274,9 +276,18 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
       grp.add(box(Math.min(0.2, w * 0.4), 0.015, 0.02, mat('#d6d9de', { met: 1, r: 0.25 }), X((c.x0 + c.x1) / 2), m(e.y1) - Math.min(0.05, h * 0.3), P / 2 + 0.01 + dz));
       if (aperto) grp.add(box(w - 0.02, h * 0.8, P * 0.6, mat('#e9e2d6'), X((c.x0 + c.x1) / 2), m(e.y0) + h * 0.4, P / 2 - P * 0.3 + dz - 0.01));
     }
-    // scatole sui ripiani
-    for (const c of geo.colonne) for (const e of c.elementi.filter((q) => q.tipo === 'ripiano'))
-      scatoleSu(idVano('ripiano', e.indice, c.n), c.x0, c.x1 - c.x0, m(e.y0), P - 0.02, m(e.y1 - e.y0));
+    // scatole sui ripiani; l'ultimo ripiano di uno scaffale aperto (senza cappello) ha spazio fino al soffitto
+    const libero = soffitto - m(mo.z ?? 0); // spazio dal piede del mobile al soffitto
+    for (const c of geo.colonne) {
+      const rip = c.elementi.filter((q) => q.tipo === 'ripiano');
+      const ultimo = rip.reduce((a, q) => (q.y0 > (a?.y0 ?? -1) ? q : a), undefined as (typeof rip)[number] | undefined);
+      for (const e of rip) {
+        const alto = !haCappello(mo) && e === ultimo ? Math.max(m(e.y1 - e.y0), libero - m(e.y0)) : m(e.y1 - e.y0);
+        scatoleSu(idVano('ripiano', e.indice, c.n), c.x0, c.x1 - c.x0, m(e.y0), P - 0.02, alto);
+      }
+    }
+    // sopra al mobile (armadi, cassettiere…): fino al soffitto
+    if (haCappello(mo)) scatoleSu(idVano('sopra', 1), 0, D.l, Hm, P - 0.02, Math.max(0.05, libero - Hm));
     // ante aperte
     for (const c of geo.colonne) {
       if (c.ante !== 'battente' && c.ante !== 'scorrevole') continue;
@@ -299,7 +310,7 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
     grp.add(box(L, 0.04, P, evid ? matEvid : piano, 0, Hm - 0.02, 0, true));
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) grp.add(box(0.05, Hm - 0.04, 0.05, gamba, sx * (L / 2 - 0.05), (Hm - 0.04) / 2, sz * (P / 2 - 0.05)));
     if (mo.nRipiani >= 2) grp.add(box(L - 0.12, 0.025, P - 0.1, piano, 0, 0.16, 0));
-    scatoleSu(idVano('piano', 1), 0, D.l, Hm, P - 0.02, 1.2);
+    scatoleSu(idVano('piano', 1), 0, D.l, Hm, P - 0.02, Math.max(0.3, soffitto - m(mo.z ?? 0) - Hm));
     if (mo.nRipiani >= 2) scatoleSu(idVano('piano', 2), 6, D.l - 12, 0.175, P - 0.1, Hm - 0.25);
   } else if (mo.tipo === 'pannello') {
     grp.add(box(L, Hm, P, evid ? matEvid : mat('#d9c7a7', { r: 0.8 }), 0, Hm / 2, 0));
@@ -310,7 +321,7 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
     line.computeLineDistances();
     grp.add(line);
     grp.add(box(L, 0.004, P, mat(evid ? '#fdf0dc' : '#d8d3ca', { op: 0.6 }), 0, 0.002, 0));
-    scatoleSu(idVano('zona', 1), 0, D.l, 0.004, P, 3);
+    scatoleSu(idVano('zona', 1), 0, D.l, 0.004, P, soffitto);
   }
 
   grp.traverse((o) => { if (!o.userData.scatolaId && !o.userData.vanoId && !o.userData.oggettoId && !o.userData.superficieDi) o.userData.mobileId = mo.id; });
@@ -392,6 +403,7 @@ export function costruisciScena(dati: DatiScena) {
   const g = dati.magazzino;
   const d = dimMagazzino(g);
   const W = m(d.l), P = m(d.p);
+  soffitto = m(d.h);
   const pav = ({ cemento: '#b8b4ad', piastrelle: '#d8d2c6', legno: '#b48a5c', resina: '#9fb0b8', 'terra battuta': '#9c8466' } as Record<string, string>)[g.pavimento ?? 'cemento'];
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, P), mat(g.colorePavimento ?? pav, { r: 0.9 }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, P / 2); floor.receiveShadow = true;

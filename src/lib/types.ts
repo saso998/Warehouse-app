@@ -81,7 +81,7 @@ export interface Mobile {
   creato: number;
 }
 
-export type TipoVano = 'ripiano' | 'cassetto' | 'piano' | 'pannello' | 'zona';
+export type TipoVano = 'ripiano' | 'cassetto' | 'piano' | 'pannello' | 'zona' | 'sopra';
 
 export interface Vano {
   id: ID;

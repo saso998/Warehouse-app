@@ -70,18 +70,9 @@
     scene.add(corrente.radice);
     corrente.radice.updateMatrixWorld(true); // le misure (Box3) devono vedere le posizioni vere
     nascosti.clear();
-    // pezzi che possono diventare trasparenti: ogni oggetto della scena (montanti, ripiani, scatole, oggetti,
-    // elementi), esclusi muri, pavimento e piani invisibili; i figli (es. scritte) seguono il loro pezzo
+    // mobili ed elementi che possono diventare trasparenti (con tutto quello che contengono)
     scatole3 = new Map();
-    const matMuri = new Set(corrente.muri.flatMap((w) => w.materiali));
-    corrente.radice.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      if (!mesh.isMesh || !mesh.visible || mesh.userData.superficie || mesh.userData.pavimento) return;
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      if (mats.some((x) => matMuri.has(x)) || mats.every((x) => x.visible === false || (x.transparent && x.opacity === 0))) return;
-      for (let a = mesh.parent; a; a = a.parent) if ((a as THREE.Mesh).isMesh) return;
-      scatole3.set(mesh, new THREE.Box3().setFromObject(mesh));
-    });
+    for (const n of corrente.nodi.values()) if (n.userData.nodoMobile || n.userData.nodoArredo) scatole3.set(n, new THREE.Box3().setFromObject(n));
     if (primaVolta) { primaVolta = false; inquadraTutto(false); }
     if (incolla) annullaIncolla(false); // la scena è nuova: l'anteprima va rifatta
     evidenzia();
@@ -188,27 +179,28 @@
     return c;
   }
   const _v = new THREE.Vector3();
+  /** Rende trasparente SOLO ciò che copre davvero la vista: un mobile o un elemento attraversato dalla linea
+   *  tra la telecamera e il punto guardato (più quattro linee vicine, per non lasciare spigoli davanti).
+   *  Quello che si vede di lato, o che sta dietro al punto guardato, resta pieno. */
   function aggiornaOstacoli() {
     if (!corrente || !camera || !controls) return;
     if (drag && (drag.tipo === 'mobile' || drag.tipo === 'arredo')) return;
     if (scatole3.size === 0) return;
-    const cp = camera.position, f = camera.getWorldDirection(new THREE.Vector3());
-    const dt = _v.copy(controls.target).sub(cp).dot(f);
-    const tN = controls.target.clone().project(camera);
+    const cp = camera.position, tg = controls.target;
+    const dist = cp.distanceTo(tg);
+    const destra = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+    const su = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+    const r = 0.25;
+    const mete = [tg.clone(), tg.clone().addScaledVector(destra, r), tg.clone().addScaledVector(destra, -r), tg.clone().addScaledVector(su, r), tg.clone().addScaledVector(su, -r)];
+    const raggi = mete.map((p) => new THREE.Ray(cp.clone(), p.clone().sub(cp).normalize()));
     const voglio = new Set<THREE.Object3D>();
+    const hit = new THREE.Vector3();
     for (const [n, bb] of scatole3) {
-      let maxD = -Infinity, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, davanti = 0;
-      for (let i = 0; i < 8; i++) {
-        _v.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z);
-        const d = _v.clone().sub(cp).dot(f);
-        maxD = Math.max(maxD, d);
-        if (d > 0.05) { davanti++; const p = _v.project(camera); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+      if (bb.containsPoint(tg) || protetto(n)) continue;
+      if (bb.containsPoint(cp)) { voglio.add(n); continue; } // la telecamera ci è dentro
+      for (const ry of raggi) {
+        if (ry.intersectBox(bb, hit) && hit.distanceTo(cp) < dist - 0.3) { voglio.add(n); break; }
       }
-      // tutto più vicino del punto guardato, e sovrapposto alla parte centrale dello schermo
-      if (!davanti || maxD > dt - 0.3) continue;
-      if (x1 < tN.x - 0.55 || x0 > tN.x + 0.55 || y1 < tN.y - 0.65 || y0 > tN.y + 0.65) continue;
-      if (protetto(n)) continue;
-      voglio.add(n);
     }
     let cambiato = false;
     const tagliato = nav.appunti ? corrente.nodi.get(nav.appunti.id) : undefined;
@@ -1128,7 +1120,7 @@
   <div class="lato">
     <button onclick={() => inquadraTutto()} aria-label="Vedi tutto" title="Vedi tutto (ogni tocco cambia angolo)"><Icona n="magazzino" s={22} /></button>
     {#if sel}<button onclick={() => sel && sel.tipo !== 'vano' && inquadra(sel.id)} aria-label="Avvicinati" title="Avvicinati"><Icona n="cerca" s={22} /></button>{/if}
-    <button class:attivo={sistema} onclick={() => { sistema = !sistema; muovendo = false; modo = 'naviga'; }} aria-label="Sposta scatole" aria-pressed={sistema} title="Sposta scatole"><Icona n="sposta" s={22} /></button>
+    <button class:attivo={sistema} onclick={() => { sistema = !sistema; muovendo = false; modo = 'naviga'; }} aria-label="Sposta scatole" aria-pressed={sistema} title="Sposta scatole"><Icona n="croce" s={22} /></button>
   </div>
 
   {#if tagliata}
@@ -1140,9 +1132,18 @@
       </span>
     </div>
   {:else if suggerimentoModo}
-    <div class="modo" class:muovi={muovendo || sistema}><span class="mt">{#if muovendo}<b>Muovi: {info?.titolo}</b>{:else if sistema}<b>Sposta scatole</b>{/if}<span>{suggerimentoModo}</span></span>
-      {#if sistema && !muovendo && sel && (sel.tipo === 'scatola' || sel.tipo === 'oggetto')}<button onclick={taglia}>✂ Taglia</button>{/if}
-      {#if muovendo || sistema}<button onclick={() => { muovendo = false; sistema = false; }}>Fatto</button>{:else}<button onclick={() => (modo = 'naviga')}>Annulla</button>{/if}</div>
+    {#if sistema && !muovendo}
+      <!-- modalità sposta: solo una piccola etichetta in basso, per non coprire la scena -->
+      <div class="pillola" role="status">
+        <Icona n="croce" s={16} />
+        <span>{sel && (sel.tipo === 'scatola' || sel.tipo === 'oggetto') ? 'Trascina la scatola scelta' : 'Tocca una scatola, poi trascinala'}</span>
+        {#if sel && (sel.tipo === 'scatola' || sel.tipo === 'oggetto')}<button onclick={taglia} aria-label="Taglia"><Icona n="forbici" s={16} /></button>{/if}
+        <button class="fatto" onclick={() => (sistema = false)}>Fatto</button>
+      </div>
+    {:else}
+    <div class="modo" class:muovi={muovendo}><span class="mt">{#if muovendo}<b>Muovi: {info?.titolo}</b>{/if}<span>{suggerimentoModo}</span></span>
+      {#if muovendo}<button onclick={() => (muovendo = false)}>Fatto</button>{:else}<button onclick={() => (modo = 'naviga')}>Annulla</button>{/if}</div>
+    {/if}
   {/if}
 
   <!-- pulsante + -->
@@ -1180,14 +1181,14 @@
         {#if sel.tipo === 'scatola'}
           {@const id = sel.id}
           <button onclick={() => apri({ k: 'contenuto', id, inMondo: true })}>Apri</button>
-          <button onclick={() => (muovendo = true)}>✥ Muovi</button>
-          <button onclick={taglia}>✂ Taglia</button>
+          <button onclick={() => (muovendo = true)}><Icona n="croce" s={17} /> Muovi</button>
+          <button onclick={taglia}><Icona n="forbici" s={17} /> Taglia</button>
           <button onclick={() => apri({ k: 'scatola', id })}>Modifica</button>
         {:else if sel.tipo === 'oggetto'}
           {@const id = sel.id}
           <button onclick={() => apri({ k: 'oggetto', id })}>Apri</button>
-          <button onclick={() => (muovendo = true)}>✥ Muovi</button>
-          <button onclick={taglia}>✂ Taglia</button>
+          <button onclick={() => (muovendo = true)}><Icona n="croce" s={17} /> Muovi</button>
+          <button onclick={taglia}><Icona n="forbici" s={17} /> Taglia</button>
         {:else if sel.tipo === 'vano'}
           {@const s = sel}
           {@const pos = s.punto ? { x: Math.max(0, Math.round(s.punto.x - 20)), profondita: Math.max(0, Math.round(s.punto.z - 20)) } : undefined}
@@ -1198,14 +1199,14 @@
           {@const id = sel.id}
           <button onclick={() => vai({ k: 'mobile', id })}>Apri</button>
           {#if !S.modalitaSemplice}
-            <button onclick={() => (muovendo = true)}>✥ Muovi</button>
+            <button onclick={() => (muovendo = true)}><Icona n="croce" s={17} /> Muovi</button>
             <button onclick={() => ruota()}>↻ Ruota</button>
             <button onclick={() => apri({ k: 'mobile', id })}>Misure</button>
           {/if}
         {:else}
           {@const id = sel.id}
           {#if !S.modalitaSemplice}
-            <button onclick={() => (muovendo = true)}>✥ Muovi</button>
+            <button onclick={() => (muovendo = true)}><Icona n="croce" s={17} /> Muovi</button>
             <button onclick={() => ruota('y')}>↻ Gira</button>
             <button onclick={() => ruota('x')}>⤵ Ribalta</button>
             <button onclick={() => ruota('z')}>⟲ Sul fianco</button>
@@ -1262,6 +1263,12 @@
   .modo { position: absolute; left: 12px; right: 12px; top: 66px; z-index: 4; color: var(--ink); border-radius: 18px; padding: 12px 14px; font-weight: 600; display: flex; align-items: center; gap: 10px; justify-content: space-between; box-shadow: var(--shadow-alta); }
   .mt { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; color: var(--ink2); font-weight: 500; }
   .mt b { font-size: 16px; color: var(--ink); font-weight: 700; }
+  .pillola { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 100px);
+    padding: 5px 5px 5px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 600; color: var(--ink); white-space: nowrap;
+    background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid var(--glass-line); box-shadow: var(--shadow-alta); }
+  .pillola span { overflow: hidden; text-overflow: ellipsis; }
+  .pillola button { flex: none; border: 0; border-radius: 999px; height: 34px; min-width: 34px; padding: 0 10px; display: grid; place-items: center; background: var(--fill); color: var(--ink); font-weight: 650; }
+  .pillola button.fatto { background: var(--accent); color: var(--accent-ink); }
   .modo.incolla .pulsanti { display: flex; flex-direction: column; gap: 6px; }
   .modo.muovi { top: auto; bottom: 12px; right: 84px; border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
   .modo button { flex: none; border: 0; background: var(--fill); color: var(--ink); border-radius: 12px; padding: 9px 12px; font-weight: 600; }
