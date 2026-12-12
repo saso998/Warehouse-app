@@ -140,8 +140,11 @@ export interface Oggetto {
   vanoId?: ID; // …oppure direttamente in un vano (cassetto, pannello, zona)
   prestito?: Prestito;
   posizione?: { x?: number; profondita?: number }; // oggetti sciolti su un ripiano/piano/zona (cm)
+  /** com'è fatto nel 3D; se manca si indovina dal nome (bottiglia, barattolo, cavo…) */
+  forma?: FormaOggetto;
   aggiornato: number;
 }
+export type FormaOggetto = 'scatolina' | 'bottiglia' | 'barattolo' | 'tanica' | 'rotolo' | 'attrezzo' | 'sacco' | 'libri' | 'palla' | 'secchio' | 'lampada';
 
 export type TipoEvento = 'creato' | 'modificato' | 'spostato' | 'eliminato' | 'prestito' | 'restituito';
 

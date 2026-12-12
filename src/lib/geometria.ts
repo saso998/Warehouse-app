@@ -124,6 +124,26 @@ export function haCappello(m: Mobile) {
   const legno = m.materiale === 'legno' || m.materiale === 'truciolato';
   return !(m.tipo === 'scaffale' && !legno && m.fianchi !== 'chiusi');
 }
+/** Forme degli oggetti sciolti nel 3D, con le parole del nome che le fanno riconoscere. */
+export const FORME_OGGETTO: Record<string, { nome: string; parole: RegExp }> = {
+  bottiglia: { nome: 'Bottiglia', parole: /bottigl|vino|olio|detersiv|flacon|spray|aceto|birra|acqua/ },
+  barattolo: { nome: 'Barattolo', parole: /vernic|latt|barattol|smalto|colla|silicon|grasso|pittur|impregnant/ },
+  tanica: { nome: 'Tanica', parole: /tanic|benzin|gasolio|carburant|antigelo/ },
+  rotolo: { nome: 'Rotolo / cavo', parole: /cav[oi]|prolung|tubo|corda|fil[oi]|rotol|nastro|catena|canna/ },
+  attrezzo: { nome: 'Attrezzo', parole: /trapan|martell|avvit|cacciav|chiav[ei]|sega|seghett|pinz|attrezz|smerigl|flex|levigat|tronches|metro|livella|pistola/ },
+  sacco: { nome: 'Sacco', parole: /sacc|cemento|terriccio|concime|stucco|gesso|sabbia|pellet/ },
+  libri: { nome: 'Libri / carte', parole: /libr|quadern|rivist|album|document|fumett|enciclop|cartell|fattur/ },
+  palla: { nome: 'Palla', parole: /pall[ae]|pallon|sfer/ },
+  secchio: { nome: 'Secchio', parole: /secchi|catin|bacinell/ },
+  lampada: { nome: 'Lampada', parole: /lampad|luc[ei]|faro|torcia|neon|led/ },
+  scatolina: { nome: 'Oggetto piccolo', parole: /^$/ },
+};
+export function formaOggetto(o: { nome: string; forma?: string }): string {
+  if (o.forma && FORME_OGGETTO[o.forma]) return o.forma;
+  const n = o.nome.toLowerCase();
+  for (const [k, f] of Object.entries(FORME_OGGETTO)) if (f.parole.test(n)) return k;
+  return 'scatolina';
+}
 export const chiaveVano = (v: { tipo: TipoVano; indice: number; colonna?: number }) => `${v.tipo}:${v.colonna ?? 1}:${v.indice}`;
 
 /** Modelli pronti: si sceglie il più simile e poi si aggiusta. */

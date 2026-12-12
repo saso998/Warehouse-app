@@ -555,6 +555,13 @@ export async function posizionaScatola(id: ID, vanoId: ID, pos: { x?: number; pr
   await segui(id);
   S.rev++;
 }
+/** Salva la posizione attuale di più scatole in una volta (senza toccare "aggiornato": non è una modifica dell'utente). */
+export async function salvaPosizioni(lista: Scatola[]) {
+  const pulite = lista.map((x) => plain(x));
+  await db.scatole.bulkPut(pulite);
+  for (const n of pulite) upsert(S.scatole, n);
+}
+
 /** Sposta una sola scatola: quelle appoggiate sopra restano dove sono e "cadono" nel posto che si libera
  *  (prendono la posizione che aveva lei). `vecchia` è dove stava prima dello spostamento. */
 export async function spostaSoloScatola(id: ID, vanoId: ID, pos: { x?: number; profondita?: number; sopraId?: ID; dx?: number; dz?: number }, vecchia: { vanoId: ID; x: number; profondita: number } | { vanoId: ID; sopraId: ID } | null) {

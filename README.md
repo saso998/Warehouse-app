@@ -4,6 +4,12 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Questa è la
 
 ## Cosa fa già
 
+### Novità: mappa a tutto schermo, oggetti con forme vere
+- **Il magazzino è solo la mappa 3D, a tutto schermo**: niente più elenchi sotto e niente scorrimento. In alto, piccoli: indietro, nome, pianta 2D (si apre in un riquadro sopra la mappa) e modifica della stanza. A destra: cerca (l'icona apre la casella), vedi tutto, avvicinati, sposta scatole. In basso: il "+" e la barra delle sezioni. Il suggerimento sparisce da solo dopo qualche secondo.
+- **Oggetti con forme riconoscibili** invece dei cilindri: bottiglia, barattolo, tanica, rotolo/cavo, attrezzo, sacco, libri, palla, secchio, lampada, oggetto piccolo. La forma si indovina dal nome (es. "Trapano" → attrezzo, "Vernice" → barattolo) o si sceglie nella scheda dell'oggetto ("Com'è fatto").
+- **Trasparenze**: un mobile diventa trasparente solo se sta nella metà della linea verso la telecamera e non vicino al punto guardato (prima uno scaffale con il punto guardato appena dietro spariva).
+- **Le vicine non si spostano più**: entrando in una modalità di spostamento (Muovi, Sposta scatole, Taglia, nuova scatola) le scatole messe "in automatico" vengono fissate dove sono.
+
 ### Novità: scatole realistiche
 - Le scatole di cartone hanno fibre, bordi consumati, nastro da pacchi (sul coperchio e giù sul davanti), la fessura tra i lembi e angoli arrotondati; il colore del cartone varia un po' da una scatola all'altra.
 - Numero e scritta sono **a stencil** (vernice spray con mascherina, font Allerta Stencil incluso nell'app, quindi anche offline) sul davanti, e il numero più piccolo sui fianchi.

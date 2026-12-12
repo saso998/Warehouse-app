@@ -8,22 +8,28 @@
   //  - tocco: seleziona (scatola, oggetto, ripiano, cassetto, mobile, elemento)
   //  - trascina ciò che è selezionato: lo sposti (le scatole sui ripiani o sopra altre scatole,
   //    i mobili e gli elementi sul pavimento)
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { versiRotazione } from '../lib/orbita';
     import Icona from './Icona.svelte';
   import {
     S, mag, mob, scat, ogg, vano, arredo, mobiliDi, arrediDi, layoutVano, layoutOggetti, nomeMobile, nomeScatola,
-    oggettiIn, scatoleIn, scatoleDentro, DIM_SCATOLA, posizionaScatola, spostaSoloScatola, posizionaOggetto,
+    oggettiIn, scatoleIn, scatoleDentro, DIM_SCATOLA, posizionaScatola, spostaSoloScatola, salvaPosizioni, posizionaOggetto,
     salvaMobile, salvaArredo, impronta, dimMagazzino, magazzinoDi,
   } from '../lib/store.svelte';
+  import type { Scatola } from '../lib/types';
   import { costruisciScena } from '../lib/scena3d';
   import { cerca } from '../lib/ricerca';
   import { TIPI_ARREDO, improntaArredo, dimArredo, dimMobile } from '../lib/geometria';
   import { nav, apri, vai, avvisa } from '../lib/nav.svelte';
 
-  let { magazzinoId, focus, altezza = '70dvh' }: { magazzinoId: string; focus?: string; altezza?: string } = $props();
+  let { magazzinoId, focus, altezza = '70dvh', pieno = false, comandi }: { magazzinoId: string; focus?: string; altezza?: string; pieno?: boolean; comandi?: import('svelte').Snippet } = $props();
+  // ricerca compatta: un'icona che si apre in una casella; il suggerimento sparisce da solo dopo pochi secondi
+  let cercaAperta = $state(false);
+  let aiutoVisibile = $state(true);
+  setTimeout(() => (aiutoVisibile = false), 7000);
+  const focalizza = (el: HTMLInputElement) => { el.focus(); };
 
   type Sel =
     | { tipo: 'scatola' | 'oggetto' | 'mobile' | 'arredo'; id: string }
@@ -196,10 +202,14 @@
     const voglio = new Set<THREE.Object3D>();
     const hit = new THREE.Vector3();
     for (const [n, bb] of scatole3) {
-      if (bb.containsPoint(tg) || protetto(n)) continue;
+      if (protetto(n)) continue;
       if (bb.containsPoint(cp)) { voglio.add(n); continue; } // la telecamera ci è dentro
+      // ciò che sta vicino al punto guardato è quello che si vuole vedere: mai trasparente
+      // (prima uno scaffale col punto guardato appena dietro, sul muro, spariva tutto)
+      if (bb.distanceToPoint(tg) < 0.9) continue;
       for (const ry of raggi) {
-        if (ry.intersectBox(bb, hit) && hit.distanceTo(cp) < dist - 0.3) { voglio.add(n); break; }
+        // solo ciò che sta nella metà della linea verso la telecamera: davvero "davanti"
+        if (ry.intersectBox(bb, hit) && hit.distanceTo(cp) < dist * 0.6) { voglio.add(n); break; }
       }
     }
     let cambiato = false;
@@ -386,6 +396,20 @@
     return out;
   }
 
+  /** Le scatole messe "in automatico" (senza posizione salvata) vengono fissate dove sono ora, così
+   *  spostando o aggiungendo una scatola le vicine non si ridispongono da sole. */
+  function fissaVicine() {
+    if (!corrente) return;
+    const fisse: Scatola[] = [];
+    for (const sup of superfici()) {
+      for (const b of layoutVano(sup.vanoId, sup.wcm, undefined, sup.dcm)) {
+        if (b.s.posizione || b.s.dentroScatolaId) continue;
+        fisse.push({ ...b.s, posizione: { x: Math.round(b.x), profondita: Math.round(b.z) } });
+      }
+    }
+    if (fisse.length) salvaPosizioni(fisse);
+  }
+
   /** Prepara la "sagoma" per spostare una scatola o un oggetto (trascinando o con taglia e incolla).
    *  `nascondi`: l'originale sparisce mentre si sposta; con taglia e incolla resta visibile (trasparente). */
   function preparaScatola(tipo: 'scatola' | 'oggetto', id: string, nascondi: boolean): Extract<Drag, { ghost: THREE.Mesh }> | null {
@@ -430,6 +454,7 @@
   const tagliata = $derived(nav.appunti ? (nav.appunti.tipo === 'scatola' ? (() => { const x = scat(nav.appunti!.id); return x ? `Scatola ${x.numero}${x.scritta ? ' · ' + x.scritta : ''}` : null; })() : ogg(nav.appunti.id)?.nome ?? null) : null);
   function taglia() {
     if (!sel || (sel.tipo !== 'scatola' && sel.tipo !== 'oggetto')) return;
+    fissaVicine();
     nav.appunti = { tipo: sel.tipo, id: sel.id };
     muovendo = false; sistema = false; sel = null; evidenzia();
     avvisa('Tagliata: ora tocca dove metterla');
@@ -772,6 +797,7 @@
     trovato = null;
     menuPiu = false;
     if (modo === 'nuovaScatola' || modo === 'nuovoOggetto') {
+      fissaVicine();
       if (hit?.tipo !== 'vano' || !hit.punto) { avvisa('Tocca un ripiano, un piano o una zona'); return; }
       const w = modo === 'nuovaScatola' ? 40 : 12;
       const posizione = { x: Math.max(0, Math.round(hit.punto.x - w / 2)), profondita: Math.max(0, Math.round(hit.punto.z - w / 2)) };
@@ -1037,6 +1063,8 @@
     if (x && renderer) { nav.selezione3d = null; setTimeout(() => seleziona(x.id), 60); }
   });
   $effect(() => { if (!sel) muovendo = false; });
+  // appena si entra in una modalità di spostamento, le scatole "automatiche" vengono fissate al loro posto
+  $effect(() => { if ((muovendo || sistema) && corrente) untrack(() => fissaVicine()); });
   // se la selezione sparisce (eliminata), deselezionala
   $effect(() => {
     S.rev;
@@ -1105,15 +1133,19 @@
   );
 </script>
 
-<div class="mondo" bind:this={box} style="height:{altezza}">
+<div class="mondo" class:pieno bind:this={box} style="height:{pieno ? '100dvh' : altezza}">
   {#if errore}<div class="err">{errore}</div>{/if}
 
-  <!-- ricerca -->
+  <!-- comandi in alto (indietro, titolo…) forniti dalla pagina -->
+  {#if comandi}<div class="testa3d">{@render comandi()}</div>{/if}
+
+  <!-- ricerca: si apre dall'icona -->
+  {#if cercaAperta || q}
   <div class="cerca3d">
     <div class="campo3d">
-      <Icona n="cerca" s={20} />
-      <input type="search" placeholder="Cerca qui…" bind:value={q} aria-label="Cerca nel magazzino" />
-      {#if q}<button class="x" onclick={() => (q = '')} aria-label="Cancella"><Icona n="x" s={18} /></button>{/if}
+      <Icona n="cerca" s={18} />
+      <input type="search" placeholder="Cerca qui…" bind:value={q} aria-label="Cerca nel magazzino" use:focalizza onblur={() => { if (!q) setTimeout(() => (cercaAperta = false), 150); }} />
+      <button class="x" onclick={() => { q = ''; cercaAperta = false; }} aria-label="Chiudi la ricerca"><Icona n="x" s={18} /></button>
     </div>
     {#if risultati.length}
       <div class="risultati">
@@ -1123,12 +1155,14 @@
       </div>
     {/if}
   </div>
+  {/if}
 
-  <!-- comandi a destra -->
+  <!-- comandi a destra, piccoli -->
   <div class="lato">
-    <button onclick={() => inquadraTutto()} aria-label="Vedi tutto" title="Vedi tutto (ogni tocco cambia angolo)"><Icona n="magazzino" s={22} /></button>
-    {#if sel}<button onclick={() => sel && sel.tipo !== 'vano' && inquadra(sel.id)} aria-label="Avvicinati" title="Avvicinati"><Icona n="cerca" s={22} /></button>{/if}
-    <button class:attivo={sistema} onclick={() => { sistema = !sistema; muovendo = false; modo = 'naviga'; }} aria-label="Sposta scatole" aria-pressed={sistema} title="Sposta scatole"><Icona n="croce" s={22} /></button>
+    <button onclick={() => (cercaAperta = !cercaAperta)} aria-label="Cerca in questo magazzino" title="Cerca" class:attivo={cercaAperta}><Icona n="cerca" s={20} /></button>
+    <button onclick={() => inquadraTutto()} aria-label="Vedi tutto" title="Vedi tutto (ogni tocco cambia angolo)"><Icona n="magazzino" s={20} /></button>
+    {#if sel}<button onclick={() => sel && sel.tipo !== 'vano' && inquadra(sel.id)} aria-label="Avvicinati" title="Avvicinati"><Icona n="mirino" s={20} /></button>{/if}
+    <button class:attivo={sistema} onclick={() => { sistema = !sistema; muovendo = false; modo = 'naviga'; }} aria-label="Sposta scatole" aria-pressed={sistema} title="Sposta scatole"><Icona n="croce" s={20} /></button>
   </div>
 
   {#if tagliata}
@@ -1222,20 +1256,21 @@
           {/if}
         {/if}
       </div>
-      {#if (sel.tipo !== 'vano' && (sel.tipo === 'scatola' || sel.tipo === 'oggetto' || !S.modalitaSemplice))}
-        <div class="sugg">✋ {info.suggerimento}</div>
-      {:else if sel.tipo === 'vano'}<div class="sugg">{info.suggerimento}</div>{/if}
     </div>
   {:else if !sel && !suggerimentoModo && !trascinando}
-    <div class="aiuto">Un dito: gira · Due dita: zoom e sposta · Tocca il pavimento per andarci · Tocca una lettera per vedere il mobile</div>
+    <div class="aiuto" class:via={!aiutoVisibile}>Un dito: gira · Due dita: zoom e sposta · Tocca il pavimento per andarci · Tocca una lettera per vedere il mobile</div>
   {/if}
 </div>
 
 <style>
   /* comandi in "vetro" sopra il 3D (stile Apple), chiari o scuri secondo il tema */
-  .mondo { position: relative; width: 100%; overflow: hidden; background: var(--fill); border-radius: 24px; user-select: none; -webkit-user-select: none; }
+  .mondo { --alto: 12px; --basso: 12px; position: relative; width: 100%; overflow: hidden; background: var(--fill); border-radius: 24px; user-select: none; -webkit-user-select: none; }
+  /* a tutto schermo: i comandi stanno sotto la barra in alto e sopra quella delle sezioni in basso */
+  .mondo.pieno { position: fixed; inset: 0; z-index: 1; border-radius: 0; --alto: calc(env(safe-area-inset-top) + 64px); --basso: calc(env(safe-area-inset-bottom) + 84px); }
+  .testa3d { position: absolute; left: 0; right: 0; top: 0; z-index: 6; padding: calc(env(safe-area-inset-top) + 10px) 12px 0; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+  .testa3d :global(> *) { pointer-events: auto; }
   .err { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink2); padding: 20px; text-align: center; }
-  .cerca3d { position: absolute; top: 12px; left: 12px; right: 70px; z-index: 3; }
+  .cerca3d { position: absolute; top: var(--alto); left: 12px; right: 62px; z-index: 5; }
   .campo3d, .lato button, .menu button, .barra3d, .risultati, .aiuto, .modo { background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid var(--glass-line); }
   .campo3d { display: flex; align-items: center; gap: 6px; border-radius: 16px; padding: 4px 8px 4px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.12); color: var(--ink2); }
   .campo3d input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 17px; padding: 8px 0; color: var(--ink); }
@@ -1246,15 +1281,15 @@
   .risultati button:first-child { border-top: 0; }
   .risultati b { display: block; font-size: 16px; font-weight: 600; }
   .risultati span { font-size: 13px; color: var(--ink2); }
-  .lato { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 8px; z-index: 3; }
-  .lato button { width: 46px; height: 46px; border-radius: 16px; display: grid; place-items: center; color: var(--ink); box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+  .lato { position: absolute; top: var(--alto); right: 12px; display: flex; flex-direction: column; gap: 8px; z-index: 3; }
+  .lato button { width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; color: var(--ink); box-shadow: 0 6px 20px rgba(0,0,0,.12); }
   .lato button.attivo { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
-  .piu { position: absolute; right: 12px; bottom: 12px; z-index: 4; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-  .fab { width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 24px rgba(0,0,0,.22); display: grid; place-items: center; }
+  .piu { position: absolute; right: 12px; bottom: var(--basso); z-index: 4; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .fab { width: 50px; height: 50px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 24px rgba(0,0,0,.22); display: grid; place-items: center; }
   .fab.aperto { background: var(--ink); color: var(--bg); }
   .menu { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
   .menu button { border-radius: 16px; padding: 10px 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.14); color: var(--ink); }
-  .barra3d { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 5; border-radius: 26px; padding: 14px 16px; box-shadow: var(--shadow-alta); color: var(--ink); }
+  .barra3d { position: absolute; left: 10px; right: 10px; bottom: var(--basso); z-index: 5; border-radius: 26px; padding: 14px 16px; box-shadow: var(--shadow-alta); color: var(--ink); }
   .testa { display: flex; align-items: flex-start; gap: 8px; }
   .tt { flex: 1; min-width: 0; }
   .t1 { font-weight: 700; font-size: 19px; letter-spacing: -0.01em; }
@@ -1266,19 +1301,20 @@
   .azioni3d { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; }
   .azioni3d button { flex: none; border: 0; background: var(--fill); color: var(--ink); border-radius: 14px; padding: 11px 14px; font-weight: 600; font-size: 15px; display: inline-flex; align-items: center; gap: 5px; }
   .azioni3d button:first-child, .azioni3d button.primo { background: var(--accent); color: var(--accent-ink); }
+  .aiuto.via { opacity: 0; }
   .sugg { font-size: 13px; color: var(--ink2); margin-top: 8px; }
-  .aiuto { position: absolute; left: 12px; right: 80px; bottom: 14px; z-index: 2; font-size: 12.5px; color: var(--ink2); border-radius: 12px; padding: 7px 11px; pointer-events: none; }
-  .modo { position: absolute; left: 12px; right: 12px; top: 66px; z-index: 4; color: var(--ink); border-radius: 18px; padding: 12px 14px; font-weight: 600; display: flex; align-items: center; gap: 10px; justify-content: space-between; box-shadow: var(--shadow-alta); }
+  .aiuto { position: absolute; left: 12px; right: 76px; bottom: var(--basso); z-index: 2; font-size: 12.5px; transition: opacity .6s; color: var(--ink2); border-radius: 12px; padding: 7px 11px; pointer-events: none; }
+  .modo { position: absolute; left: 12px; right: 12px; top: var(--alto); z-index: 4; color: var(--ink); border-radius: 18px; padding: 12px 14px; font-weight: 600; display: flex; align-items: center; gap: 10px; justify-content: space-between; box-shadow: var(--shadow-alta); }
   .mt { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; color: var(--ink2); font-weight: 500; }
   .mt b { font-size: 16px; color: var(--ink); font-weight: 700; }
-  .pillola { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 100px);
+  .pillola { position: absolute; left: 50%; bottom: var(--basso); transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 100px);
     padding: 5px 5px 5px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 600; color: var(--ink); white-space: nowrap;
     background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid var(--glass-line); box-shadow: var(--shadow-alta); }
   .pillola span { overflow: hidden; text-overflow: ellipsis; }
   .pillola button { flex: none; border: 0; border-radius: 999px; height: 34px; min-width: 34px; padding: 0 10px; display: grid; place-items: center; background: var(--fill); color: var(--ink); font-weight: 650; }
   .pillola button.fatto { background: var(--accent); color: var(--accent-ink); }
   .modo.incolla .pulsanti { display: flex; flex-direction: column; gap: 6px; }
-  .modo.muovi { top: auto; bottom: 12px; right: 84px; border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+  .modo.muovi { top: auto; bottom: var(--basso); right: 74px; border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
   .modo button { flex: none; border: 0; background: var(--fill); color: var(--ink); border-radius: 12px; padding: 9px 12px; font-weight: 600; }
   .modo.muovi button:last-child { background: var(--accent); color: var(--accent-ink); }
   .modo.incolla button.ok { background: var(--accent); color: var(--accent-ink); }

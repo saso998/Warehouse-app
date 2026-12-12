@@ -3,11 +3,15 @@
   import FotoInput from '../components/FotoInput.svelte';
   import { ogg, scat, uid, salvaOggetto, eliminaOggetto, eliminaFoto } from '../lib/store.svelte';
   import { chiudi, chiudiETorna, avvisa, chiedi, apriSopra } from '../lib/nav.svelte';
+  import { FORME_OGGETTO, formaOggetto } from '../lib/geometria';
+  import type { Oggetto } from '../lib/types';
   let { id, vanoId, scatolaId, posizione, daMondo = false }: { id?: string; vanoId?: string; scatolaId?: string; posizione?: { x: number; profondita: number }; daMondo?: boolean } = $props();
   const es = ogg(id);
 
   let nome = $state(es?.nome ?? '');
   let quantita = $state<number | undefined>(es?.quantita);
+  let forma = $state<string | undefined>(es?.forma);
+  const formaAuto = $derived(formaOggetto({ nome }));
   let paroleChiave = $state(es?.paroleChiave ?? '');
   let note = $state(es?.note ?? '');
   let fotoId = $state<string | undefined>(es?.fotoId);
@@ -21,7 +25,7 @@
 
   async function registra() {
     await salvaOggetto({
-      id: es?.id ?? uid(), nome: nome.trim(), quantita: quantita && quantita > 0 ? Math.round(quantita) : undefined, paroleChiave: paroleChiave.trim() || undefined,
+      id: es?.id ?? uid(), nome: nome.trim(), quantita: quantita && quantita > 0 ? Math.round(quantita) : undefined, forma: (forma || undefined) as Oggetto['forma'], paroleChiave: paroleChiave.trim() || undefined,
       note: note.trim() || undefined, fotoId,
       scatolaId: es ? es.scatolaId : scatolaId, vanoId: es ? es.vanoId : scatolaId ? undefined : vanoId,
       prestito: es?.prestito, posizione: es?.posizione ?? (scatolaId ? undefined : posizione), aggiornato: Date.now(),
@@ -69,6 +73,12 @@
   <label class="campo"><span>Nome</span><input bind:this={campoNome} bind:value={nome} placeholder="es. Trapano Bosch" autocapitalize="sentences" /></label>
   <label class="campo"><span>Quantità (facoltativa)</span><input type="number" inputmode="numeric" min="1" bind:value={quantita} placeholder="—" style="max-width:140px" /></label>
   <FotoInput bind:fotoId />
+  <div class="campo"><span>Com'è fatto (nel 3D)</span>
+    <div class="scelte">
+      <button type="button" class:on={!forma} onclick={() => (forma = undefined)}>Automatico · {FORME_OGGETTO[formaAuto].nome.toLowerCase()}</button>
+      {#each Object.entries(FORME_OGGETTO) as [k, f]}<button type="button" class:on={forma === k} onclick={() => (forma = k)}>{f.nome}</button>{/each}
+    </div>
+  </div>
   <label class="campo"><span>Parole chiave (aiutano la ricerca)</span><input bind:value={paroleChiave} placeholder="es. avvitatore, utensile, batteria" /></label>
   <label class="campo"><span>Note</span><textarea bind:value={note}></textarea></label>
 

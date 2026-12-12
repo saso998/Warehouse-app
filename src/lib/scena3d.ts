@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
-  aColonne, haCappello, chiaveVano, dimMagazzino, dimMobile, dimArredo, geometriaMobile, TIPI_APERTURA, TIPI_ARREDO,
+  aColonne, formaOggetto, haCappello, chiaveVano, dimMagazzino, dimMobile, dimArredo, geometriaMobile, TIPI_APERTURA, TIPI_ARREDO,
 } from './geometria';
 import type { Apertura, Arredo, Magazzino, Mobile, Scatola, Vano } from './types';
 
@@ -17,7 +17,7 @@ export interface DatiScena {
   scatole: Scatola[];
   layout: (vanoId: string, larghezza: number, profondita: number) => { s: Scatola; x: number; z: number; y: number; w: number; h: number; d: number }[];
   /** oggetti sciolti di un vano con la posizione (cm) */
-  oggetti?: (vanoId: string, larghezza: number, dopo: number) => { o: { id: string; nome: string }; x: number; z: number }[];
+  oggetti?: (vanoId: string, larghezza: number, dopo: number) => { o: { id: string; nome: string; forma?: string }; x: number; z: number }[];
   evidMobile?: string;
   evidArredo?: string;
   evidScatola?: string;
@@ -39,8 +39,6 @@ function mat(colore: string, opts: { r?: number; met?: number; op?: number } = {
 }
 const ACCENTO = '#e8951c';
 const matInvisibile = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
-const geoSegnaposto = new THREE.CylinderGeometry(0.06, 0.06, 0.1, 20);
-const geoPuntino = new THREE.CylinderGeometry(0.02, 0.02, 0.006, 12);
 const matEvid = new THREE.MeshStandardMaterial({ color: ACCENTO, roughness: 0.5, emissive: new THREE.Color(ACCENTO), emissiveIntensity: 0.35 });
 
 function box(w: number, h: number, d: number, materiale: THREE.Material, x = 0, y = 0, z = 0, arrotonda = false) {
@@ -149,6 +147,78 @@ function materialiScatola(s: Scatola, w: number, h: number, d: number): THREE.Ma
   };
   const mLato = mk(la), mSopra = mk(so), mFronte = mk(fr);
   return [mLato, mLato, mSopra, mSopra, mFronte, mLato];
+}
+
+// ---- oggetti sciolti: piccoli modelli riconoscibili -------------------------------------------------
+const tinte = ['#c23a2b', '#2b6cb0', '#e0a81f', '#3a8a4c', '#6b4bb0', '#d4572a', '#2a8a8a', '#3a3d44'];
+function modelloOggetto(o: { id: string; nome: string; forma?: string }, altMax: number): THREE.Group {
+  const g = new THREE.Group();
+  let h = 0; for (const ch of o.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const col = tinte[h % tinte.length];
+  const add = (geo: THREE.BufferGeometry, colore: string, x: number, y: number, z: number, opz: { r?: number; met?: number; rx?: number; rz?: number; op?: number } = {}) => {
+    const mt = new THREE.MeshStandardMaterial({ color: colore, roughness: opz.r ?? 0.55, metalness: opz.met ?? 0, transparent: opz.op != null, opacity: opz.op ?? 1 });
+    mt.userData.temp = true;
+    const me = new THREE.Mesh(geo, mt); me.position.set(x, y, z); if (opz.rx) me.rotation.x = opz.rx; if (opz.rz) me.rotation.z = opz.rz; g.add(me); return me;
+  };
+  switch (formaOggetto(o)) {
+    case 'bottiglia': {
+      const c = ['#2f6b3a', '#3f6fa8', '#d8e6ee', '#7a2b2b'][h % 4];
+      add(new THREE.CylinderGeometry(0.035, 0.035, 0.17, 18), c, 0, 0.085, 0, { r: 0.15, op: 0.85 });
+      add(new THREE.CylinderGeometry(0.014, 0.03, 0.04, 14), c, 0, 0.19, 0, { r: 0.15, op: 0.85 });
+      add(new THREE.CylinderGeometry(0.014, 0.014, 0.04, 12), c, 0, 0.225, 0, { r: 0.15, op: 0.85 });
+      add(new THREE.CylinderGeometry(0.016, 0.016, 0.018, 12), '#222', 0, 0.252, 0);
+      break;
+    }
+    case 'barattolo':
+      add(new THREE.CylinderGeometry(0.075, 0.075, 0.11, 24), '#b9bec4', 0, 0.055, 0, { r: 0.3, met: 0.8 });
+      add(new THREE.CylinderGeometry(0.076, 0.076, 0.06, 24), col, 0, 0.05, 0, { r: 0.5 });
+      add(new THREE.CylinderGeometry(0.072, 0.072, 0.008, 24), '#9da3a9', 0, 0.112, 0, { r: 0.3, met: 0.9 });
+      break;
+    case 'tanica':
+      g.add(new THREE.Mesh(new RoundedBoxGeometry(0.17, 0.24, 0.11, 2, 0.02), new THREE.MeshStandardMaterial({ color: ['#c23a2b', '#e0a81f', '#2b6cb0'][h % 3], roughness: 0.45 }))).position.y = 0.12;
+      add(new THREE.TorusGeometry(0.035, 0.011, 8, 16, Math.PI), '#222', -0.02, 0.24, 0);
+      add(new THREE.CylinderGeometry(0.018, 0.018, 0.04, 12), '#222', 0.055, 0.25, 0);
+      break;
+    case 'rotolo':
+      add(new THREE.TorusGeometry(0.075, 0.03, 12, 28), ['#e86b1c', '#222', '#2b6cb0', '#e0c21f'][h % 4], 0, 0.03, 0, { rx: Math.PI / 2, r: 0.5 });
+      add(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 18), '#8b6b45', 0, 0.03, 0, { r: 0.8 });
+      break;
+    case 'attrezzo': {
+      const c = ['#2e7d32', '#1565c0', '#e0a81f', '#c23a2b'][h % 4];
+      add(new RoundedBoxGeometry(0.2, 0.08, 0.06, 2, 0.015), c, 0, 0.14, 0);
+      add(new RoundedBoxGeometry(0.05, 0.13, 0.05, 2, 0.012), '#222', -0.04, 0.065, 0);
+      add(new THREE.CylinderGeometry(0.016, 0.012, 0.06, 12), '#9da3a9', 0.13, 0.14, 0, { rz: Math.PI / 2, met: 0.9, r: 0.3 });
+      add(new RoundedBoxGeometry(0.07, 0.03, 0.06, 2, 0.01), '#222', -0.04, 0.015, 0);
+      break;
+    }
+    case 'sacco':
+      g.add(new THREE.Mesh(new THREE.SphereGeometry(0.1, 18, 12), new THREE.MeshStandardMaterial({ color: ['#d9d4c7', '#8a8f6a', '#b9a37f'][h % 3], roughness: 0.95 }))).scale.set(1.25, 0.7, 0.95);
+      g.children[g.children.length - 1].position.y = 0.07;
+      break;
+    case 'libri':
+      for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.2 - i * 0.015, 0.035, 0.15 - i * 0.01), tinte[(h + i * 3) % tinte.length], (i - 1) * 0.008, 0.018 + i * 0.036, 0, { r: 0.7 });
+      break;
+    case 'palla':
+      add(new THREE.SphereGeometry(0.09, 24, 16), col, 0, 0.09, 0, { r: 0.4 });
+      break;
+    case 'secchio': {
+      const pts = [new THREE.Vector2(0, 0), new THREE.Vector2(0.075, 0), new THREE.Vector2(0.095, 0.17), new THREE.Vector2(0.09, 0.17), new THREE.Vector2(0.07, 0.006)];
+      const sg = add(new THREE.LatheGeometry(pts, 24), col, 0, 0, 0, { r: 0.45 });
+      (sg.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+      add(new THREE.TorusGeometry(0.095, 0.004, 6, 24, Math.PI), '#9da3a9', 0, 0.17, 0, { met: 0.9, r: 0.3 });
+      break;
+    }
+    case 'lampada':
+      add(new THREE.SphereGeometry(0.045, 18, 14), '#fff6d6', 0, 0.075, 0, { r: 0.1, op: 0.9 });
+      add(new THREE.CylinderGeometry(0.018, 0.025, 0.04, 14), '#b9bec4', 0, 0.025, 0, { met: 0.9, r: 0.3 });
+      break;
+    default:
+      g.add(new THREE.Mesh(new RoundedBoxGeometry(0.13, 0.08, 0.1, 2, 0.012), new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 }))).position.y = 0.04;
+  }
+  // mai più alto dello spazio disponibile
+  const bb = new THREE.Box3().setFromObject(g);
+  if (bb.max.y > altMax) g.scale.setScalar(altMax / bb.max.y);
+  return g;
 }
 
 const coloreScatola = (s: Scatola) => {
@@ -293,15 +363,11 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
       grp.add(mesh);
       if (b.z < 10) destra = Math.max(destra, b.x + b.w);
     }
-    // oggetti sciolti: piccoli segnaposto toccabili
+    // oggetti sciolti: una forma che ricorda cosa sono (bottiglia, barattolo, cavo, attrezzo…)
     for (const q of dati.oggetti?.(vanoId, larghezzaCm, destra) ?? []) {
-      const seg = new THREE.Mesh(geoSegnaposto, mat('#f3efe6', { r: 0.6 }));
-      seg.position.set(m(q.x) + 0.06, Math.min(0.05, altMax / 2), -m(q.z) - 0.06);
-      seg.castShadow = true;
-      seg.userData = { oggettoId: q.o.id, vanoId };
-      const punto = new THREE.Mesh(geoPuntino, mat('#e8951c'));
-      punto.position.y = 0.052; punto.userData = seg.userData;
-      seg.add(punto);
+      const seg = modelloOggetto(q.o, Math.max(0.05, altMax - 0.01));
+      seg.position.set(m(q.x) + 0.06, 0, -m(q.z) - 0.06);
+      seg.traverse((x) => { x.userData = { oggettoId: q.o.id, vanoId }; if ((x as THREE.Mesh).isMesh) x.castShadow = true; });
       surf.add(seg);
     }
   };
