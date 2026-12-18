@@ -93,6 +93,7 @@ export interface Vano {
 }
 
 export type FormaScatola = 'scatola' | 'cassetta' | 'cilindro' | 'sacco' | 'valigetta';
+/* nota: la vecchia forma 'sacco' ora equivale a forma 'scatola' + sacco: true */
 export type MaterialeScatola = 'cartone' | 'plastica' | 'plastica trasparente' | 'legno' | 'metallo';
 
 /** Posizione sul ripiano (cm). Senza posizione la scatola va in prima fila, da sinistra. */
@@ -112,6 +113,8 @@ export interface Scatola {
   vanoId?: ID; // dove si trova…
   dentroScatolaId?: ID; // …oppure dentro un'altra scatola
   forma: FormaScatola;
+  /** è un sacco (di qualunque forma): superficie morbida e ondulata */
+  sacco?: boolean;
   materiale: MaterialeScatola;
   colore?: string;
   larghezza?: number; // cm
@@ -140,11 +143,14 @@ export interface Oggetto {
   vanoId?: ID; // …oppure direttamente in un vano (cassetto, pannello, zona)
   prestito?: Prestito;
   posizione?: { x?: number; profondita?: number }; // oggetti sciolti su un ripiano/piano/zona (cm)
-  /** com'è fatto nel 3D; se manca si indovina dal nome (bottiglia, barattolo, cavo…) */
+  /** forma base nel 3D (se manca: un cubetto di 10 cm) e misure in cm */
   forma?: FormaOggetto;
+  misure?: { l: number; p: number; h: number };
+  /** è un sacco: nel 3D ha una superficie morbida e ondulata, qualunque sia la forma */
+  sacco?: boolean;
   aggiornato: number;
 }
-export type FormaOggetto = 'scatolina' | 'bottiglia' | 'barattolo' | 'tanica' | 'rotolo' | 'attrezzo' | 'sacco' | 'libri' | 'palla' | 'secchio' | 'lampada';
+export type FormaOggetto = 'cubo' | 'parallelepipedo' | 'cilindro' | 'sfera' | 'ovale' | 'cono';
 
 export type TipoEvento = 'creato' | 'modificato' | 'spostato' | 'eliminato' | 'prestito' | 'restituito';
 

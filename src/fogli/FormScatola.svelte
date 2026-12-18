@@ -13,7 +13,8 @@
 
   let numero = $state<number>(es?.numero ?? primoNumeroLibero());
   let scritta = $state(es?.scritta ?? '');
-  let forma = $state<FormaScatola>(es?.forma ?? 'scatola');
+  let forma = $state<FormaScatola>(es?.forma === 'sacco' ? 'scatola' : es?.forma ?? 'scatola');
+  let sacco = $state(!!es?.sacco || es?.forma === 'sacco');
   let materiale = $state<MaterialeScatola>(es?.materiale ?? 'cartone');
   let colore = $state(es?.colore ?? '#c09564');
   let larghezza = $state<number | undefined>(es?.larghezza);
@@ -35,7 +36,7 @@
   let cose = $state<string[]>([]);
   let cosa = $state('');
   function aggiungiCosa() { const t = cosa.trim(); if (t) cose = [...cose, t]; cosa = ''; }
-  const FORME: FormaScatola[] = ['scatola', 'cassetta', 'cilindro', 'sacco', 'valigetta'];
+  const FORME: [FormaScatola, string][] = [['scatola', 'Squadrata'], ['cilindro', 'Tonda (cilindro)'], ['cassetta', 'Cassetta'], ['valigetta', 'Valigetta']];
   const MATERIALI: MaterialeScatola[] = ['cartone', 'plastica', 'plastica trasparente', 'legno', 'metallo'];
   const categorie = $derived([...new Set(S.scatole.map((s) => s.categoria).filter(Boolean))] as string[]);
 
@@ -47,7 +48,7 @@
         id: nuovoId, numero: Number(numero), scritta: scritta.trim() || undefined,
         vanoId: es ? es.vanoId : genitore ? genitore.vanoId : vanoId,
         dentroScatolaId: es ? es.dentroScatolaId : genitore?.id,
-        forma, materiale, colore, larghezza, profondita, altezza,
+        forma, sacco: sacco || undefined, materiale, colore, larghezza, profondita, altezza,
         categoria: categoria.trim() || undefined, note: note.trim() || undefined, fotoId,
         posizione: es?.posizione ?? posizione, aggiornato: Date.now(),
       });
@@ -107,7 +108,8 @@
       <label class="campo"><span>Alt. cm</span><input type="number" inputmode="numeric" bind:value={altezza} /></label>
     </div>
     <div class="campo"><span>Forma</span>
-      <div class="scelte">{#each FORME as f}<button type="button" class:on={forma === f} onclick={() => (forma = f)}>{f}</button>{/each}</div>
+      <div class="scelte">{#each FORME as [f, n]}<button type="button" class:on={forma === f} onclick={() => (forma = f)}>{n}</button>{/each}</div>
+        <label style="display:flex;align-items:center;gap:10px;margin-top:10px;font-weight:600"><input type="checkbox" bind:checked={sacco} style="width:22px;height:22px;accent-color:var(--accent)" /> È un sacco (morbido, di qualunque forma)</label>
     </div>
     <div class="campo"><span>Materiale</span>
       <div class="scelte">{#each MATERIALI as m}<button type="button" class:on={materiale === m} onclick={() => (materiale = m)}>{m}</button>{/each}</div>

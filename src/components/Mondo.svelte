@@ -21,7 +21,7 @@
   import type { Scatola } from '../lib/types';
   import { costruisciScena } from '../lib/scena3d';
   import { cerca } from '../lib/ricerca';
-  import { TIPI_ARREDO, improntaArredo, dimArredo, dimMobile } from '../lib/geometria';
+  import { TIPI_ARREDO, improntaArredo, dimArredo, dimMobile, formaOggetto } from '../lib/geometria';
   import { nav, apri, vai, avvisa } from '../lib/nav.svelte';
 
   let { magazzinoId, focus, altezza = '70dvh', pieno = false, comandi }: { magazzinoId: string; focus?: string; altezza?: string; pieno?: boolean; comandi?: import('svelte').Snippet } = $props();
@@ -417,7 +417,8 @@
     const nodo = corrente.nodi.get(id);
     const s = tipo === 'scatola' ? scat(id) : undefined;
     if (tipo === 'scatola' && !s) return null;
-    const w = s?.larghezza ?? (tipo === 'oggetto' ? 12 : DIM_SCATOLA.l), h = s?.altezza ?? (tipo === 'oggetto' ? 10 : DIM_SCATOLA.h), d = s?.profondita ?? (tipo === 'oggetto' ? 12 : DIM_SCATOLA.p);
+    const mo = tipo === 'oggetto' ? formaOggetto(ogg(id) ?? {}).misure : null;
+    const w = s?.larghezza ?? mo?.l ?? DIM_SCATOLA.l, h = s?.altezza ?? mo?.h ?? DIM_SCATOLA.h, d = s?.profondita ?? mo?.p ?? DIM_SCATOLA.p;
     // il "fantasma" si disegna sempre sopra a tutto: non sparisce mai dietro altri mobili
     const ghost = new THREE.Mesh(new THREE.BoxGeometry(m(w), m(h), m(d)), new THREE.MeshStandardMaterial({ color: '#e8951c', transparent: true, opacity: 0.6, emissive: new THREE.Color('#e8951c'), emissiveIntensity: 0.35, depthTest: false, depthWrite: false }));
     ghost.renderOrder = 20;
@@ -982,6 +983,8 @@
           const mm = mt as THREE.MeshStandardMaterial;
           const op = (mm.userData.op as number) ?? 1;
           mm.opacity = fuori ? op * 0.1 : op; mm.depthWrite = !fuori && op >= 1;
+          // pieni = opachi: così il vetro delle finestre si disegna sempre dopo il muro (prima l'ordine cambiava ruotando e sfarfallava)
+          mm.transparent = fuori || op < 1;
         }
       }
       // mobili davanti a ciò che si guarda: trasparenti (al massimo 12 volte al secondo)
@@ -1093,7 +1096,7 @@
     if (c.tipo === 'vano') {
       const v = vano(c.id); if (!v) return null;
       const sc = scatoleIn(v.id), og = oggettiIn({ vanoId: v.id });
-      return { titolo: v.nome, sotto: (() => { const mm = mob(v.mobileId); return mm ? nomeMobile(mm) : ''; })(), elenco: [...sc.map((s) => `Scatola ${s.numero}${s.scritta ? ' ' + s.scritta : ''}`), ...og.map((o) => o.nome)], suggerimento: v.tipo === 'cassetto' ? 'Cassetto aperto.' : 'Puoi aggiungere qui una scatola o un oggetto.' };
+      return { titolo: v.nome, sotto: (() => { const mm = mob(v.mobileId); return mm ? nomeMobile(mm) : ''; })(), elenco: [...sc.map((s) => { const den = v.tipo === 'cassetto' ? oggettiIn({ scatolaId: s.id }).map((o) => o.nome) : []; return `Scatola ${s.numero}${s.scritta ? ' ' + s.scritta : ''}${den.length ? ': ' + den.slice(0, 4).join(', ') + (den.length > 4 ? '…' : '') : ''}`; }), ...og.map((o) => o.nome + (o.quantita ? ` ×${o.quantita}` : ''))], suggerimento: v.tipo === 'cassetto' ? 'Cassetto aperto: qui c\'è solo l\'elenco, non serve sistemare le cose dentro.' : 'Puoi aggiungere qui una scatola o un oggetto.' };
     }
     if (c.tipo === 'mobile') {
       const mm = mob(c.id); if (!mm) return null;

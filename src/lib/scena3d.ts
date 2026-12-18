@@ -17,7 +17,7 @@ export interface DatiScena {
   scatole: Scatola[];
   layout: (vanoId: string, larghezza: number, profondita: number) => { s: Scatola; x: number; z: number; y: number; w: number; h: number; d: number }[];
   /** oggetti sciolti di un vano con la posizione (cm) */
-  oggetti?: (vanoId: string, larghezza: number, dopo: number) => { o: { id: string; nome: string; forma?: string }; x: number; z: number }[];
+  oggetti?: (vanoId: string, larghezza: number, dopo: number) => { o: { id: string; nome: string; forma?: string; misure?: { l: number; p: number; h: number }; sacco?: boolean }; x: number; z: number }[];
   evidMobile?: string;
   evidArredo?: string;
   evidScatola?: string;
@@ -32,7 +32,7 @@ function mat(colore: string, opts: { r?: number; met?: number; op?: number } = {
   const k = `${colore}|${opts.r ?? 0.8}|${opts.met ?? 0}|${opts.op ?? 1}`;
   let x = cacheMat.get(k);
   if (!x) {
-    x = new THREE.MeshStandardMaterial({ color: colore, roughness: opts.r ?? 0.8, metalness: opts.met ?? 0, transparent: (opts.op ?? 1) < 1, opacity: opts.op ?? 1 });
+    x = new THREE.MeshStandardMaterial({ color: colore, roughness: opts.r ?? 0.8, metalness: opts.met ?? 0, transparent: (opts.op ?? 1) < 1, opacity: opts.op ?? 1, depthWrite: (opts.op ?? 1) >= 1 });
     cacheMat.set(k, x);
   }
   return x;
@@ -130,7 +130,7 @@ function ruviditaCartone() {
   return ruvidita;
 }
 /** I sei materiali di una scatola (ordine di BoxGeometry: +x, -x, +y, -y, +z davanti, -z). */
-function materialiScatola(s: Scatola, w: number, h: number, d: number): THREE.Material[] {
+function materialiScatola(s: Scatola, w: number, h: number, d: number, tondo = false): THREE.Material[] {
   const cartone = (s.materiale ?? 'cartone') === 'cartone';
   const base = cartone ? (s.colore && s.colore !== '#c09564' ? s.colore : ['#9a6a3c', '#a37445', '#8e6033', '#9d6e40'][s.numero % 4]) : coloreScatola(s);
   const rnd = casuale(s.numero * 7 + 1);
@@ -145,79 +145,109 @@ function materialiScatola(s: Scatola, w: number, h: number, d: number): THREE.Ma
     mt.userData.temp = true;
     return mt;
   };
+  if (tondo) {
+    // fianco unico che gira tutto intorno, con la scritta davanti (u = 0 sul davanti)
+    const giro = facciaScatola(px(Math.PI * (w + d) / 2), px(h), base, rnd, cartone, { numero: s.numero, scritta: s.scritta });
+    giro.wrapS = THREE.RepeatWrapping; giro.offset.x = 0.5;
+    const coperchio = facciaScatola(px(w), px(d), base, rnd, cartone, {});
+    return [mk(giro), mk(coperchio), mk(coperchio)];
+  }
   const mLato = mk(la), mSopra = mk(so), mFronte = mk(fr);
   return [mLato, mLato, mSopra, mSopra, mFronte, mLato];
 }
 
-// ---- oggetti sciolti: piccoli modelli riconoscibili -------------------------------------------------
-const tinte = ['#c23a2b', '#2b6cb0', '#e0a81f', '#3a8a4c', '#6b4bb0', '#d4572a', '#2a8a8a', '#3a3d44'];
-function modelloOggetto(o: { id: string; nome: string; forma?: string }, altMax: number): THREE.Group {
-  const g = new THREE.Group();
-  let h = 0; for (const ch of o.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const col = tinte[h % tinte.length];
-  const add = (geo: THREE.BufferGeometry, colore: string, x: number, y: number, z: number, opz: { r?: number; met?: number; rx?: number; rz?: number; op?: number } = {}) => {
-    const mt = new THREE.MeshStandardMaterial({ color: colore, roughness: opz.r ?? 0.55, metalness: opz.met ?? 0, transparent: opz.op != null, opacity: opz.op ?? 1 });
-    mt.userData.temp = true;
-    const me = new THREE.Mesh(geo, mt); me.position.set(x, y, z); if (opz.rx) me.rotation.x = opz.rx; if (opz.rz) me.rotation.z = opz.rz; g.add(me); return me;
-  };
-  switch (formaOggetto(o)) {
-    case 'bottiglia': {
-      const c = ['#2f6b3a', '#3f6fa8', '#d8e6ee', '#7a2b2b'][h % 4];
-      add(new THREE.CylinderGeometry(0.035, 0.035, 0.17, 18), c, 0, 0.085, 0, { r: 0.15, op: 0.85 });
-      add(new THREE.CylinderGeometry(0.014, 0.03, 0.04, 14), c, 0, 0.19, 0, { r: 0.15, op: 0.85 });
-      add(new THREE.CylinderGeometry(0.014, 0.014, 0.04, 12), c, 0, 0.225, 0, { r: 0.15, op: 0.85 });
-      add(new THREE.CylinderGeometry(0.016, 0.016, 0.018, 12), '#222', 0, 0.252, 0);
-      break;
-    }
-    case 'barattolo':
-      add(new THREE.CylinderGeometry(0.075, 0.075, 0.11, 24), '#b9bec4', 0, 0.055, 0, { r: 0.3, met: 0.8 });
-      add(new THREE.CylinderGeometry(0.076, 0.076, 0.06, 24), col, 0, 0.05, 0, { r: 0.5 });
-      add(new THREE.CylinderGeometry(0.072, 0.072, 0.008, 24), '#9da3a9', 0, 0.112, 0, { r: 0.3, met: 0.9 });
-      break;
-    case 'tanica':
-      g.add(new THREE.Mesh(new RoundedBoxGeometry(0.17, 0.24, 0.11, 2, 0.02), new THREE.MeshStandardMaterial({ color: ['#c23a2b', '#e0a81f', '#2b6cb0'][h % 3], roughness: 0.45 }))).position.y = 0.12;
-      add(new THREE.TorusGeometry(0.035, 0.011, 8, 16, Math.PI), '#222', -0.02, 0.24, 0);
-      add(new THREE.CylinderGeometry(0.018, 0.018, 0.04, 12), '#222', 0.055, 0.25, 0);
-      break;
-    case 'rotolo':
-      add(new THREE.TorusGeometry(0.075, 0.03, 12, 28), ['#e86b1c', '#222', '#2b6cb0', '#e0c21f'][h % 4], 0, 0.03, 0, { rx: Math.PI / 2, r: 0.5 });
-      add(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 18), '#8b6b45', 0, 0.03, 0, { r: 0.8 });
-      break;
-    case 'attrezzo': {
-      const c = ['#2e7d32', '#1565c0', '#e0a81f', '#c23a2b'][h % 4];
-      add(new RoundedBoxGeometry(0.2, 0.08, 0.06, 2, 0.015), c, 0, 0.14, 0);
-      add(new RoundedBoxGeometry(0.05, 0.13, 0.05, 2, 0.012), '#222', -0.04, 0.065, 0);
-      add(new THREE.CylinderGeometry(0.016, 0.012, 0.06, 12), '#9da3a9', 0.13, 0.14, 0, { rz: Math.PI / 2, met: 0.9, r: 0.3 });
-      add(new RoundedBoxGeometry(0.07, 0.03, 0.06, 2, 0.01), '#222', -0.04, 0.015, 0);
-      break;
-    }
-    case 'sacco':
-      g.add(new THREE.Mesh(new THREE.SphereGeometry(0.1, 18, 12), new THREE.MeshStandardMaterial({ color: ['#d9d4c7', '#8a8f6a', '#b9a37f'][h % 3], roughness: 0.95 }))).scale.set(1.25, 0.7, 0.95);
-      g.children[g.children.length - 1].position.y = 0.07;
-      break;
-    case 'libri':
-      for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.2 - i * 0.015, 0.035, 0.15 - i * 0.01), tinte[(h + i * 3) % tinte.length], (i - 1) * 0.008, 0.018 + i * 0.036, 0, { r: 0.7 });
-      break;
-    case 'palla':
-      add(new THREE.SphereGeometry(0.09, 24, 16), col, 0, 0.09, 0, { r: 0.4 });
-      break;
-    case 'secchio': {
-      const pts = [new THREE.Vector2(0, 0), new THREE.Vector2(0.075, 0), new THREE.Vector2(0.095, 0.17), new THREE.Vector2(0.09, 0.17), new THREE.Vector2(0.07, 0.006)];
-      const sg = add(new THREE.LatheGeometry(pts, 24), col, 0, 0, 0, { r: 0.45 });
-      (sg.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
-      add(new THREE.TorusGeometry(0.095, 0.004, 6, 24, Math.PI), '#9da3a9', 0, 0.17, 0, { met: 0.9, r: 0.3 });
-      break;
-    }
-    case 'lampada':
-      add(new THREE.SphereGeometry(0.045, 18, 14), '#fff6d6', 0, 0.075, 0, { r: 0.1, op: 0.9 });
-      add(new THREE.CylinderGeometry(0.018, 0.025, 0.04, 14), '#b9bec4', 0, 0.025, 0, { met: 0.9, r: 0.3 });
-      break;
-    default:
-      g.add(new THREE.Mesh(new RoundedBoxGeometry(0.13, 0.08, 0.1, 2, 0.012), new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 }))).position.y = 0.04;
+// ---- sacchi: superficie morbida e ondulata, per qualunque forma ---------------------------------------
+/** Geometria di un sacco largo w, alto h, profondo d (m), centrato. `tipo`: 'squadrato' (rettangolare),
+ *  'tondo' (cilindrico) o 'sfera' (sfera/ovale). Un'unica superficie, così le onde non aprono fessure. */
+function geoSacco(w: number, h: number, d: number, tipo: 'squadrato' | 'tondo' | 'sfera', seme: number) {
+  const geo = new THREE.SphereGeometry(0.5, 48, 32);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const n = new THREE.Vector3();
+  const rnd = casuale(seme);
+  const f = [3 + rnd() * 3, 4 + rnd() * 3, 2 + rnd() * 3], ph = [rnd() * 6, rnd() * 6, rnd() * 6];
+  const e = tipo === 'sfera' ? 1 : 0.32; // esponente: più è basso, più la forma è squadrata
+  const sp = (v: number) => Math.sign(v) * Math.abs(v) ** e;
+  const amp = Math.min(w, h, d) * 0.045;
+  for (let i = 0; i < pos.count; i++) {
+    n.fromBufferAttribute(pos, i).normalize();
+    let x: number, y: number, z: number;
+    if (tipo === 'tondo') {
+      const r = Math.hypot(n.x, n.z) || 1e-6, rr = Math.abs(r) ** e;
+      x = (n.x / r) * rr; z = (n.z / r) * rr; y = sp(n.y);
+    } else { x = sp(n.x); y = sp(n.y); z = sp(n.z); }
+    // grinze: onde morbide in più direzioni
+    const onda = Math.sin(f[0] * n.x * 3 + ph[0]) * Math.sin(f[1] * n.y * 3 + ph[1]) + 0.6 * Math.sin(f[2] * n.z * 3 + ph[2] + n.x * 4);
+    // il sacco si "siede": più largo in basso, un po' stretto in cima
+    const t = (y + 1) / 2;
+    const largo = 1 + 0.07 * (1 - t) - 0.1 * Math.max(0, t - 0.75) ** 2 * 4;
+    x = x * (w / 2) * largo + n.x * amp * onda;
+    z = z * (d / 2) * largo + n.z * amp * onda;
+    y = Math.max(-h / 2, y * (h / 2) + n.y * amp * 0.5 * onda);
+    pos.setXYZ(i, x, y, z);
   }
+  // le onde non devono uscire dall'ingombro dichiarato (altrimenti "tocca" le scatole vicine)
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox!, c = bb.getCenter(new THREE.Vector3()), dim = bb.getSize(new THREE.Vector3());
+  geo.translate(-c.x, -c.y, -c.z);
+  geo.scale(w / dim.x, h / dim.y, d / dim.z);
+  geo.computeVertexNormals();
+  return geo;
+}
+/** Tela per un sacco: trama di juta o plastica, con il numero a stencil davanti (uv: davanti = 0.25). */
+function telaSacco(base: string, seme: number, numero?: number, scritta?: string) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d')!; const rnd = casuale(seme);
+  g.fillStyle = base; g.fillRect(0, 0, 512, 256);
+  // trama intrecciata
+  g.globalAlpha = 0.12;
+  for (let x = 0; x < 512; x += 3) { g.fillStyle = x % 6 ? '#000' : '#fff'; g.fillRect(x, 0, 1, 256); }
+  for (let y = 0; y < 256; y += 3) { g.fillStyle = y % 6 ? '#000' : '#fff'; g.fillRect(0, y, 512, 1); }
+  g.globalAlpha = 1;
+  puntini(g, 512, 256, 1500, ['#00000030', '#ffffff30'], 0.5, 1.5, 0.6, rnd);
+  if (numero != null) {
+    g.save(); g.translate(128, 128); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#141416'; g.globalAlpha = 0.85;
+    g.font = `64px ${FONT_STENCIL}`; g.fillText(String(numero), 0, scritta ? -18 : 0);
+    if (scritta) { g.font = `22px ${FONT_STENCIL}`; g.fillText(scritta.toUpperCase().slice(0, 14), 0, 30); }
+    g.restore();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
+function matSacco(map: THREE.Texture) {
+  const mt = new THREE.MeshStandardMaterial({ map, roughness: 0.95, bumpMap: ruviditaCartone(), bumpScale: 1.5 });
+  mt.userData.temp = true;
+  return mt;
+}
+
+// ---- oggetti sciolti: forme base con le misure date dall'utente ------------------------------------
+const tinte = ['#c23a2b', '#2b6cb0', '#e0a81f', '#3a8a4c', '#6b4bb0', '#d4572a', '#2a8a8a', '#3a3d44'];
+function hashId(id: string) { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; }
+function modelloOggetto(o: { id: string; nome: string; forma?: string; misure?: { l: number; p: number; h: number }; sacco?: boolean }, altMax: number): THREE.Group {
+  const g = new THREE.Group();
+  const h0 = hashId(o.id);
+  const { forma, misure, definita } = formaOggetto(o);
+  const w = m(misure.l), d = m(misure.p), h = m(misure.h);
+  let geo: THREE.BufferGeometry;
+  let mt: THREE.Material;
+  if (o.sacco) {
+    geo = geoSacco(w, h, d, forma === 'sfera' || forma === 'ovale' ? 'sfera' : forma === 'cilindro' || forma === 'cono' ? 'tondo' : 'squadrato', h0);
+    mt = matSacco(telaSacco(['#b9a27a', '#d9d6cf', '#8a8f6a'][h0 % 3], h0));
+  } else {
+    switch (forma) {
+      case 'cilindro': geo = new THREE.CylinderGeometry(0.5, 0.5, 1, 32); geo.scale(w, h, d); break;
+      case 'sfera': case 'ovale': geo = new THREE.SphereGeometry(0.5, 28, 20); geo.scale(w, h, d); break;
+      case 'cono': geo = new THREE.ConeGeometry(0.5, 1, 32); geo.scale(w, h, d); break;
+      default: geo = new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.08);
+    }
+    // forma non ancora indicata: cubetto grigio chiaro, così si capisce che va completato
+    mt = new THREE.MeshStandardMaterial({ color: definita ? tinte[h0 % tinte.length] : '#d9d6cf', roughness: 0.55 });
+    mt.userData.temp = true;
+  }
+  const me = new THREE.Mesh(geo, mt);
+  me.position.y = h / 2;
+  g.add(me);
   // mai più alto dello spazio disponibile
-  const bb = new THREE.Box3().setFromObject(g);
-  if (bb.max.y > altMax) g.scale.setScalar(altMax / bb.max.y);
+  if (h > altMax) g.scale.setScalar(altMax / h);
   return g;
 }
 
@@ -286,10 +316,12 @@ function serramento(a: Apertura, u0: number, u1: number, y0: number, y1: number,
   const g = new THREE.Group();
   const w = u1 - u0, h = y1 - y0, cx = (u0 + u1) / 2, cy = (y0 + y1) / 2;
   const telaio = mat('#5a5f66', { r: 0.5, met: 0.4 });
+  // la cornice rientra di 4 mm nel vano: nessuna faccia coincide con quelle del muro (niente sfarfallio)
+  const e = 0.004;
   const cornice = (spes = 0.04) => {
-    g.add(box(w + spes * 2, spes, T + 0.02, telaio, cx, y1 + spes / 2, -T / 2));
-    g.add(box(spes, h, T + 0.02, telaio, u0 - spes / 2, cy, -T / 2));
-    g.add(box(spes, h, T + 0.02, telaio, u1 + spes / 2, cy, -T / 2));
+    g.add(box(w + spes * 2 - 2 * e, spes, T + 0.02, telaio, cx, y1 - spes / 2 - e + spes, -T / 2));
+    g.add(box(spes, h, T + 0.02, telaio, u0 - spes / 2 + e, cy, -T / 2));
+    g.add(box(spes, h, T + 0.02, telaio, u1 + spes / 2 - e, cy, -T / 2));
   };
   switch (a.tipo) {
     case 'porta-legno': cornice(); g.add(box(w - 0.01, h - 0.01, 0.04, mat('#8a5a2e', { r: 0.6 }), cx, cy, -T / 2, true)); g.add(box(0.12, 0.02, 0.05, mat('#c9ccd1', { met: 1, r: 0.3 }), a.cardini === 'destra' ? u0 + 0.1 : u1 - 0.1, y0 + 1.0, -T / 2 + 0.04)); break;
@@ -308,7 +340,7 @@ function serramento(a: Apertura, u0: number, u1: number, y0: number, y1: number,
     case 'varco': break;
     default: { // finestre
       cornice(0.05);
-      g.add(box(w + 0.1, 0.04, T + 0.06, mat('#d9d4ca'), cx, y0 - 0.02, -T / 2 + 0.02));
+      g.add(box(w + 0.1, 0.04, T + 0.06, mat('#d9d4ca'), cx, y0 - 0.02 + 0.005, -T / 2 + 0.02)); // davanzale appena più alto del muro sotto
       g.add(box(w - 0.04, h - 0.04, 0.015, mat('#cfe7f7', { r: 0.05, op: 0.4 }), cx, cy, -T / 2));
       if (w > 0.7) g.add(box(0.03, h, 0.03, telaio, cx, cy, -T / 2));
     }
@@ -350,9 +382,22 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
       // misure vere: una scatola non si "schiaccia" mai per entrare nello spazio
       const w = m(b.w), h = m(b.h), d = Math.min(m(b.d), profMax);
       const evS = b.s.id === dati.evidScatola;
-      const mr = materialiScatola(b.s, w, h, d);
-      const mats = evS ? [matEvid, matEvid, matEvid, matEvid, mr[4], matEvid] : mr;
-      const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.03), mats);
+      let mesh: THREE.Mesh;
+      const sacco = b.s.sacco || b.s.forma === 'sacco';
+      if (sacco) {
+        // sacco: superficie ondulata; il numero a stencil sta davanti
+        const base = b.s.colore && b.s.colore !== '#c09564' ? b.s.colore : ['#b9a27a', '#d9d6cf', '#8a8f6a'][b.s.numero % 3];
+        mesh = new THREE.Mesh(geoSacco(w, h, d, b.s.forma === 'cilindro' ? 'tondo' : 'squadrato', b.s.numero * 13 + 5), evS ? matEvid : matSacco(telaSacco(base, b.s.numero, b.s.numero, b.s.scritta)));
+      } else if (b.s.forma === 'cilindro') {
+        // contenitore tondo (anche ovale se larghezza e profondità sono diverse)
+        const mr = materialiScatola(b.s, w, h, d, true);
+        const geo = new THREE.CylinderGeometry(0.5, 0.5, 1, 40); geo.scale(w, h, d);
+        mesh = new THREE.Mesh(geo, evS ? [mr[0], matEvid, matEvid] : mr.slice(0, 3));
+      } else {
+        const mr = materialiScatola(b.s, w, h, d);
+        const mats = evS ? [matEvid, matEvid, matEvid, matEvid, mr[4], matEvid] : mr;
+        mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.03), mats);
+      }
       mesh.position.set(X(x0cm + b.x) + w / 2, yBase + m(b.y) + h / 2, P / 2 - m(b.z) - d / 2 - 0.01 + (evS ? 0.06 : 0));
       mesh.castShadow = true; mesh.receiveShadow = true;
       mesh.userData.scatolaId = b.s.id;
@@ -366,7 +411,8 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
     // oggetti sciolti: una forma che ricorda cosa sono (bottiglia, barattolo, cavo, attrezzo…)
     for (const q of dati.oggetti?.(vanoId, larghezzaCm, destra) ?? []) {
       const seg = modelloOggetto(q.o, Math.max(0.05, altMax - 0.01));
-      seg.position.set(m(q.x) + 0.06, 0, -m(q.z) - 0.06);
+      const mo2 = formaOggetto(q.o).misure;
+      seg.position.set(m(q.x + mo2.l / 2), 0, -m(q.z + mo2.p / 2));
       seg.traverse((x) => { x.userData = { oggettoId: q.o.id, vanoId }; if ((x as THREE.Mesh).isMesh) x.castShadow = true; });
       surf.add(seg);
     }

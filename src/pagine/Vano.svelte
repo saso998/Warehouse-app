@@ -30,7 +30,7 @@
       </div>
     {/if}
 
-    {#if fila && v.tipo !== 'pannello'}
+    {#if fila && v.tipo !== 'pannello' && v.tipo !== 'cassetto'}
       <div class="card" style="padding:0 12px 12px">
         <h2 style="padding-left:4px">Visto dall'alto</h2>
         <VistaAlto vanoId={id} modifica={sistema} onscatola={(sid) => vai({ k: 'scatola', id: sid })} onoggetto={(oid) => vai({ k: 'oggetto', id: oid })} />
@@ -46,7 +46,15 @@
 
     <div class="card">
       <h2>Contenuto</h2>
-      {#each sc as s (s.id)}<RigaScatola {s} sotto={s.posizione?.sopraId ? 'impilata' : (s.posizione?.profondita ?? 0) >= 10 ? 'in fila dietro' : ''} />{/each}
+      {#each sc as s (s.id)}
+        {#if v.tipo === 'cassetto'}
+          <!-- nei cassetti basta l'elenco: ogni scatola con quello che contiene -->
+          {@const den = oggettiIn({ scatolaId: s.id })}
+          <RigaScatola {s} sotto={den.length ? den.slice(0, 5).map((o) => o.nome).join(', ') + (den.length > 5 ? ` e altri ${den.length - 5}` : '') : 'vuota'} />
+        {:else}
+          <RigaScatola {s} sotto={s.posizione?.sopraId ? 'impilata' : (s.posizione?.profondita ?? 0) >= 10 ? 'in fila dietro' : ''} />
+        {/if}
+      {/each}
       {#each og as o (o.id)}<RigaOggetto {o} />{/each}
       {#if !sc.length && !og.length}<div class="vuoto">Vuoto.</div>{/if}
     </div>

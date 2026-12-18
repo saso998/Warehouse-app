@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
   import FotoInput from '../components/FotoInput.svelte';
-  import { ogg, scat, uid, salvaOggetto, eliminaOggetto, eliminaFoto } from '../lib/store.svelte';
+  import { ogg, scat, vano, uid, salvaOggetto, eliminaOggetto, eliminaFoto } from '../lib/store.svelte';
   import { chiudi, chiudiETorna, avvisa, chiedi, apriSopra } from '../lib/nav.svelte';
   import { FORME_OGGETTO, formaOggetto } from '../lib/geometria';
   import type { Oggetto } from '../lib/types';
@@ -10,8 +10,21 @@
 
   let nome = $state(es?.nome ?? '');
   let quantita = $state<number | undefined>(es?.quantita);
-  let forma = $state<string | undefined>(es?.forma);
-  const formaAuto = $derived(formaOggetto({ nome }));
+  // forma e misure contano solo per gli oggetti sciolti su un ripiano (non in scatola né in un cassetto)
+  let forma = $state<string | undefined>(es?.forma && FORME_OGGETTO[es.forma] ? es.forma : undefined);
+  const mis0 = es?.misure ?? (forma ? FORME_OGGETTO[forma].misure : undefined);
+  let mL = $state<number | undefined>(mis0?.l), mP = $state<number | undefined>(mis0?.p), mH = $state<number | undefined>(mis0?.h);
+  let sacco = $state(!!es?.sacco);
+  const vanoQui = vano(es ? es.vanoId : vanoId);
+  const sciolto = $derived(!(es ? es.scatolaId : scatolaId) && vanoQui?.tipo !== 'cassetto');
+  const fm = $derived(formaOggetto({ forma: forma ?? 'cubo', misure: mL && mP && mH ? { l: mL, p: mP, h: mH } : undefined }));
+  function scegliForma(k: string) {
+    forma = k;
+    // misure tipiche se non sono ancora state date
+    if (!mL || !mP || !mH) { const b = FORME_OGGETTO[k].misure; mL = b.l; mP = b.p; mH = b.h; }
+  }
+  const unaMisura = $derived(forma === 'sfera' || forma === 'cubo');
+  const tondo = $derived(forma === 'cilindro' || forma === 'cono');
   let paroleChiave = $state(es?.paroleChiave ?? '');
   let note = $state(es?.note ?? '');
   let fotoId = $state<string | undefined>(es?.fotoId);
@@ -25,7 +38,9 @@
 
   async function registra() {
     await salvaOggetto({
-      id: es?.id ?? uid(), nome: nome.trim(), quantita: quantita && quantita > 0 ? Math.round(quantita) : undefined, forma: (forma || undefined) as Oggetto['forma'], paroleChiave: paroleChiave.trim() || undefined,
+      id: es?.id ?? uid(), nome: nome.trim(), quantita: quantita && quantita > 0 ? Math.round(quantita) : undefined, forma: (forma || undefined) as Oggetto['forma'],
+      misure: forma && mL && mL > 0 ? (unaMisura ? { l: Math.round(mL), p: Math.round(mL), h: Math.round(mL) } : { l: Math.round(mL), p: Math.round(tondo ? mL : mP || mL), h: Math.round(mH || mL) }) : undefined,
+      sacco: sacco || undefined, paroleChiave: paroleChiave.trim() || undefined,
       note: note.trim() || undefined, fotoId,
       scatolaId: es ? es.scatolaId : scatolaId, vanoId: es ? es.vanoId : scatolaId ? undefined : vanoId,
       prestito: es?.prestito, posizione: es?.posizione ?? (scatolaId ? undefined : posizione), aggiornato: Date.now(),
@@ -73,12 +88,27 @@
   <label class="campo"><span>Nome</span><input bind:this={campoNome} bind:value={nome} placeholder="es. Trapano Bosch" autocapitalize="sentences" /></label>
   <label class="campo"><span>Quantità (facoltativa)</span><input type="number" inputmode="numeric" min="1" bind:value={quantita} placeholder="—" style="max-width:140px" /></label>
   <FotoInput bind:fotoId />
-  <div class="campo"><span>Com'è fatto (nel 3D)</span>
-    <div class="scelte">
-      <button type="button" class:on={!forma} onclick={() => (forma = undefined)}>Automatico · {FORME_OGGETTO[formaAuto].nome.toLowerCase()}</button>
-      {#each Object.entries(FORME_OGGETTO) as [k, f]}<button type="button" class:on={forma === k} onclick={() => (forma = k)}>{f.nome}</button>{/each}
+  {#if sciolto}
+    <div class="campo"><span>Forma e misure (nel 3D)</span>
+      {#if !forma}<p class="suggerisci">Per ora è un cubetto di 10 cm. Scegli una forma e scrivi le misure: nel 3D lo riconosci al volo.</p>{/if}
+      <div class="scelte">
+        {#each Object.entries(FORME_OGGETTO) as [k, f]}<button type="button" class:on={forma === k} onclick={() => scegliForma(k)}>{f.nome}</button>{/each}
+      </div>
+      {#if forma}
+        <div class="misure">
+          {#if unaMisura}
+            <label><small>{forma === 'sfera' ? 'Diametro' : 'Lato'}</small><input type="number" inputmode="numeric" min="1" bind:value={mL} /><small>cm</small></label>
+          {:else}
+            <label><small>{tondo ? 'Diametro' : 'Largo'}</small><input type="number" inputmode="numeric" min="1" bind:value={mL} /></label>
+            {#if !tondo}<label><small>Profondo</small><input type="number" inputmode="numeric" min="1" bind:value={mP} /></label>{/if}
+            <label><small>Alto</small><input type="number" inputmode="numeric" min="1" bind:value={mH} /><small>cm</small></label>
+          {/if}
+        </div>
+        <small class="nota">{fm.misure.l} × {fm.misure.p} × {fm.misure.h} cm</small>
+      {/if}
+      <label class="interruttore-riga"><input type="checkbox" bind:checked={sacco} /> È un sacco (morbido)</label>
     </div>
-  </div>
+  {/if}
   <label class="campo"><span>Parole chiave (aiutano la ricerca)</span><input bind:value={paroleChiave} placeholder="es. avvitatore, utensile, batteria" /></label>
   <label class="campo"><span>Note</span><textarea bind:value={note}></textarea></label>
 
@@ -95,3 +125,13 @@
     <button type="button" class="btn pericolo largo" style="margin-top:8px" onclick={elimina}>Elimina oggetto</button>
   {/if}
 </form>
+
+<style>
+  .suggerisci { margin: 0 0 8px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-text); font-size: 14px; }
+  .misure { display: flex; gap: 8px; margin-top: 10px; }
+  .misure label { flex: 1; display: flex; align-items: center; gap: 6px; background: var(--fill); border-radius: 12px; padding: 6px 10px; }
+  .misure input { width: 100%; min-width: 0; border: 0; background: transparent; font: inherit; color: var(--ink); padding: 6px 0; }
+  .misure small, .nota { color: var(--ink2); font-size: 12px; }
+  .interruttore-riga { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-weight: 600; }
+  .interruttore-riga input { width: 22px; height: 22px; accent-color: var(--accent); }
+</style>

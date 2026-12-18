@@ -4,6 +4,13 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Questa è la
 
 ## Cosa fa già
 
+### Novità: forme base, sacchi, cassetti a elenco
+- **Oggetti**: niente più forme indovinate dal nome. Si sceglie una forma base (cubo, rettangolare, cilindro, sfera, ovale, cono) e si scrivono le misure in cm. Senza indicazioni l'oggetto è un cubetto grigio di 10 cm e il modulo suggerisce di completarlo.
+- **Sacchi**: "È un sacco" vale sia per gli oggetti sia per le scatole, con qualunque forma. Nel 3D il sacco ha una superficie morbida e ondulata con trama di tela, e resta dentro le sue misure.
+- **Scatole tonde**: la forma "Tonda (cilindro)" ora si vede davvero cilindrica, con numero e scritta che girano intorno.
+- **Cassetti**: niente modellazione dentro. Basta l'elenco: gli oggetti e le scatole con quello che contengono.
+- **Finestre**: niente più sfarfallio ruotando. I muri pieni sono opachi, quindi il vetro si disegna sempre dopo, e le cornici non hanno più facce sovrapposte al muro.
+
 ### Novità: mappa a tutto schermo, oggetti con forme vere
 - **Il magazzino è solo la mappa 3D, a tutto schermo**: niente più elenchi sotto e niente scorrimento. In alto, piccoli: indietro, nome, pianta 2D (si apre in un riquadro sopra la mappa) e modifica della stanza. A destra: cerca (l'icona apre la casella), vedi tutto, avvicinati, sposta scatole. In basso: il "+" e la barra delle sezioni. Il suggerimento sparisce da solo dopo qualche secondo.
 - **Oggetti con forme riconoscibili** invece dei cilindri: bottiglia, barattolo, tanica, rotolo/cavo, attrezzo, sacco, libri, palla, secchio, lampada, oggetto piccolo. La forma si indovina dal nome (es. "Trapano" → attrezzo, "Vernice" → barattolo) o si sceglie nella scheda dell'oggetto ("Com'è fatto").

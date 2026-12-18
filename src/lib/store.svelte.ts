@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import {
-  DIM_MAGAZZINO, TIPI_APERTURA, aColonne, chiaveVano, dimMagazzino, dimMobile, geometriaMobile, improntaDi, improntaArredo, strutturaDaVecchio, vaniPrevisti,
+  DIM_MAGAZZINO, TIPI_APERTURA, aColonne, formaOggetto, chiaveVano, dimMagazzino, dimMobile, geometriaMobile, improntaDi, improntaArredo, strutturaDaVecchio, vaniPrevisti,
 } from './geometria';
 import type {
   Arredo, Backup, Evento, Foto, ID, Magazzino, Mobile, Oggetto, Scatola, TipoMobile, Vano,
@@ -156,7 +156,7 @@ export const senzaPosto = () => ({
 
 // Ripiani elencati dall'alto verso il basso (come li vedi davanti allo scaffale)
 function ordineVano(v: Vano) {
-  const base = { cassetto: 0, piano: 100, ripiano: 200, pannello: 300, zona: 400 }[v.tipo];
+  const base = { cassetto: 0, piano: 100, ripiano: 200, pannello: 300, zona: 400, sopra: 500 }[v.tipo];
   return v.tipo === 'ripiano' ? base - v.indice : base + v.indice;
 }
 
@@ -533,8 +533,9 @@ export function layoutOggetti(vanoId: ID, larghezzaUtile: number, dopo: number):
   let cursore = Math.max(2, dopo + 4);
   return S.oggetti.filter((o) => o.vanoId === vanoId && !o.scatolaId).map((o) => {
     if (o.posizione?.x != null) return { o, x: o.posizione.x, z: o.posizione.profondita ?? 0 };
-    const x = Math.min(cursore, Math.max(0, larghezzaUtile - 14));
-    cursore += 18;
+    const l = formaOggetto(o).misure.l;
+    const x = Math.min(cursore, Math.max(0, larghezzaUtile - l));
+    cursore += l + 4;
     return { o, x, z: 0 };
   });
 }
