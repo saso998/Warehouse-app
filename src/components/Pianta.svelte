@@ -29,7 +29,7 @@
   } = $props();
 
   const COLORI: Record<TipoMobile, string> = {
-    scaffale: '#5b7fae', cassettiera: '#c0473d', armadio: '#a87645', mensola: '#b59468', tavolo: '#8b9199', pannello: '#7d8a6a', zona: '#00000000',
+    scaffale: '#5b7fae', cassettiera: '#c0473d', armadio: '#a87645', mensola: '#b59468', tavolo: '#8b9199', pannello: '#7d8a6a', zona: '#00000000', pavimento: '#00000000',
   };
   const g = $derived(magazzino ?? mag(magazzinoId));
   const dim = $derived(dimMagazzino(g));
@@ -227,7 +227,7 @@
           <rect x={-d.l / 2} y={d.p / 2 - 6} width={d.l} height="6" fill="#1d1f23" opacity="0.75" />
         {/if}
       </g>
-      <text x={p.x} y={p.y + Math.min(f.w, f.h, fs * 1.6) * 0.33} text-anchor="middle" font-size={Math.min(fs * 1.6, Math.max(f.w, f.h) * 0.6)} font-weight="800" fill={m.tipo === 'zona' ? '#5f6470' : '#fff'} style="pointer-events:none">{m.codice}</text>
+      {#if m.nome}<text x={p.x} y={p.y + fs * 0.25} text-anchor="middle" font-size={Math.min(fs * 0.8, Math.max(f.w, f.h) / Math.max(4, m.nome.length) * 1.7)} font-weight="700" fill={m.tipo === 'zona' ? '#5f6470' : '#fff'} style="pointer-events:none">{m.nome}</text>{/if}
     </g>
   {/each}
 </svg>

@@ -50,7 +50,7 @@
     } finally { lavoro = ''; }
   }
 
-  const stima = $derived(`${S.magazzini.length} magazzini · ${S.mobili.length} mobili · ${S.scatole.length} scatole · ${S.oggetti.length} oggetti`);
+  const stima = $derived(`${S.magazzini.length} magazzini · ${S.mobili.filter((m) => m.tipo !== 'pavimento').length} mobili · ${S.scatole.length} scatole · ${S.oggetti.length} oggetti`);
 </script>
 
 <header class="barra"><div class="titoli"><h1>Altro</h1></div></header>

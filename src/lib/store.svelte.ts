@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import {
-  DIM_MAGAZZINO, TIPI_APERTURA, aColonne, formaOggetto, chiaveVano, dimMagazzino, dimMobile, geometriaMobile, improntaDi, improntaArredo, strutturaDaVecchio, vaniPrevisti,
+  DIM_MAGAZZINO, TIPI_APERTURA, aColonne, ingombroOggetto, chiaveVano, dimMagazzino, dimMobile, improntaDi, improntaArredo, strutturaDaVecchio, vaniPrevisti,
 } from './geometria';
 import type {
   Arredo, Backup, Evento, Foto, ID, Magazzino, Mobile, Oggetto, Scatola, TipoMobile, Vano,
@@ -96,8 +96,10 @@ export async function carica() {
       const nuovi: Vano[] = vaniPrevisti(mm).filter((p) => !es.has(chiaveVano(p))).map((p) => ({ ...p, id: uid(), mobileId: mm.id }));
       if (nuovi.length) { await db.vani.bulkPut(nuovi); S.vani.push(...nuovi); }
     }
+    // ogni magazzino ha il suo "pavimento" (invisibile): scatole e oggetti si possono mettere a terra
+    for (const gg of S.magazzini) await allineaPavimento(gg);
     // Mobili creati prima che esistesse la pianta: diamo loro un posto
-    for (const mm of S.mobili.filter((x) => x.x == null || x.y == null)) {
+    for (const mm of S.mobili.filter((x) => x.tipo !== 'pavimento' && (x.x == null || x.y == null))) {
       const pos = posizioneLibera(mm.magazzinoId, mm);
       mm.x = pos.x; mm.y = pos.y;
       await db.mobili.put(plain(mm));
@@ -125,7 +127,7 @@ const plain = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 
 export const ETICHETTA_TIPO: Record<TipoMobile, string> = {
   scaffale: 'Scaffale', cassettiera: 'Cassettiera', armadio: 'Armadio', mensola: 'Mensola',
-  tavolo: 'Tavolo', pannello: 'Pannello', zona: 'Zona',
+  tavolo: 'Tavolo', pannello: 'Pannello', zona: 'Zona a terra', pavimento: 'Pavimento',
 };
 
 export const mag = (id?: ID) => S.magazzini.find((x) => x.id === id);
@@ -134,11 +136,13 @@ export const vano = (id?: ID) => S.vani.find((x) => x.id === id);
 export const scat = (id?: ID) => S.scatole.find((x) => x.id === id);
 export const ogg = (id?: ID) => S.oggetti.find((x) => x.id === id);
 
-export const nomeMobile = (m: Mobile) => `${ETICHETTA_TIPO[m.tipo]} ${m.codice}`.trim();
+/** Nome di un mobile: quello dato dall'utente, altrimenti il tipo (niente più lettere A, B, C). */
+export const nomeMobile = (m: Mobile) => m.nome?.trim() || ETICHETTA_TIPO[m.tipo];
 export const nomeScatola = (s: Scatola) => `Scatola ${s.numero}${s.scritta ? ' · ' + s.scritta : ''}`;
 
+/** Mobili veri del magazzino (senza il pavimento). */
 export const mobiliDi = (magazzinoId: ID) =>
-  S.mobili.filter((m) => m.magazzinoId === magazzinoId)
+  S.mobili.filter((m) => m.magazzinoId === magazzinoId && m.tipo !== 'pavimento')
     .sort((a, b) => a.codice.localeCompare(b.codice, 'it', { numeric: true }));
 export const vaniDi = (mobileId: ID) =>
   S.vani.filter((v) => v.mobileId === mobileId).sort((a, b) => ordineVano(a) - ordineVano(b));
@@ -149,6 +153,9 @@ export const scatoleDentro = (scatolaId: ID) =>
 export const oggettiIn = (where: { scatolaId?: ID; vanoId?: ID }) =>
   S.oggetti.filter((o) => (where.scatolaId ? o.scatolaId === where.scatolaId : !o.scatolaId && o.vanoId === where.vanoId))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'it'));
+export const pavimentoDi = (magazzinoId: ID) => S.mobili.find((m) => m.magazzinoId === magazzinoId && m.tipo === 'pavimento');
+/** Vani dove le cose non si dispongono nel 3D ma si elencano (cassetti, pannelli forati). */
+export const soloElenco = (vanoId?: ID) => { const v = vano(vanoId); return v?.tipo === 'cassetto' || v?.tipo === 'pannello'; };
 export const senzaPosto = () => ({
   scatole: S.scatole.filter((s) => !s.vanoId && !s.dentroScatolaId),
   oggetti: S.oggetti.filter((o) => !o.vanoId && !o.scatolaId),
@@ -160,25 +167,19 @@ function ordineVano(v: Vano) {
   return v.tipo === 'ripiano' ? base - v.indice : base + v.indice;
 }
 
-/** Percorso leggibile: ["Magazzino 2", "Scaffale C", "3° ripiano", "Scatola 47"] */
-export function percorsoVano(vanoId?: ID): string[] {
-  const v = vano(vanoId); if (!v) return ['Senza posto'];
-  const m = mob(v.mobileId); const g = mag(m?.magazzinoId);
-  return [g?.nome ?? '?', m ? nomeMobile(m) : '?', v.nome];
-}
-export function percorsoScatola(s: Scatola, depth = 0): string[] {
-  if (s.dentroScatolaId && depth < 10) {
-    const p = scat(s.dentroScatolaId);
-    if (p) return [...percorsoScatola(p, depth + 1), `Scatola ${p.numero}`];
-  }
-  return percorsoVano(s.vanoId);
-}
-export function percorsoOggetto(o: Oggetto): string[] {
-  if (o.scatolaId) {
-    const s = scat(o.scatolaId);
-    if (s) return [...percorsoScatola(s), `Scatola ${s.numero}`];
-  }
-  return percorsoVano(o.vanoId);
+/** Dove si trova, in poche parole (niente "scaffale A, ripiano 3": il posto vero si vede nel 3D). */
+export function doveBreve(id: ID): string {
+  const magId = magazzinoDi(id);
+  if (!magId) return 'Senza posto';
+  const parti = [mag(magId)?.nome ?? ''];
+  const o = ogg(id);
+  const s = o ? scat(o.scatolaId) : scat(id)?.dentroScatolaId ? scat(scat(id)!.dentroScatolaId) : undefined;
+  if (s) parti.push(`nella scatola ${s.numero}`);
+  const vId = s ? s.vanoId : o ? o.vanoId : scat(id)?.vanoId;
+  const v = vano(vId);
+  if (v?.tipo === 'cassetto') parti.push('in un cassetto');
+  else if (v?.tipo === 'pannello') parti.push('appeso al pannello');
+  return parti.filter(Boolean).join(' · ');
 }
 
 /** Magazzino in cui si trova un elemento (scatola, oggetto, mobile, vano o elemento d'arredo); undefined se non ha un posto. */
@@ -210,11 +211,32 @@ export async function salvaMagazzino(g: Magazzino) {
   g = plain(g);
   await db.magazzini.put(g);
   upsert(S.magazzini, g);
+  await allineaPavimento(g);
   S.rev++;
+}
+/** Crea (o ridimensiona) il pavimento invisibile del magazzino, grande quanto la stanza. */
+async function allineaPavimento(g: Magazzino) {
+  const d = dimMagazzino(g);
+  const es = pavimentoDi(g.id);
+  if (es && es.larghezza === d.l && es.profondita === d.p && es.x === d.l / 2 && es.y === d.p / 2) return;
+  const pav: Mobile = plain({ ...(es ?? { id: uid(), magazzinoId: g.id, tipo: 'pavimento', codice: '', nRipiani: 0, nCassetti: 0, creato: Date.now() }),
+    larghezza: d.l, profondita: d.p, altezza: 1, x: d.l / 2, y: d.p / 2, rotazione: 0, z: 0 });
+  await db.mobili.put(pav); upsert(S.mobili, pav);
+  if (!S.vani.some((v) => v.mobileId === pav.id)) {
+    const v: Vano = { id: uid(), mobileId: pav.id, tipo: 'zona', indice: 1, nome: 'A terra' };
+    await db.vani.put(v); S.vani.push(v);
+  }
 }
 
 export async function eliminaMagazzino(id: ID) {
   if (mobiliDi(id).length) throw new Error('Il magazzino contiene ancora dei mobili: spostali o eliminali prima.');
+  const pav = pavimentoDi(id);
+  if (pav) {
+    const vs = S.vani.filter((v) => v.mobileId === pav.id);
+    if (vs.some((v) => !vanoVuoto(v.id))) throw new Error('A terra ci sono ancora scatole o oggetti: spostali prima.');
+    await db.vani.bulkDelete(vs.map((v) => v.id)); vs.forEach((v) => remove(S.vani, v.id));
+    await db.mobili.delete(pav.id); remove(S.mobili, pav.id);
+  }
   const ar = S.arredi.filter((a) => a.magazzinoId === id);
   await db.arredi.bulkDelete(ar.map((a) => a.id));
   ar.forEach((a) => remove(S.arredi, a.id));
@@ -269,7 +291,7 @@ export async function eliminaMobile(id: ID) {
 
 /** Prossimo codice libero: A, B, C… Z, AA… */
 export function prossimoCodice(magazzinoId: ID) {
-  const usati = new Set(mobiliDi(magazzinoId).map((m) => m.codice.toUpperCase()));
+  const usati = new Set(mobiliDi(magazzinoId).map((m) => (m.codice ?? '').toUpperCase()));
   for (let i = 0; i < 702; i++) {
     const c = i < 26 ? String.fromCharCode(65 + i) : String.fromCharCode(64 + Math.floor(i / 26)) + String.fromCharCode(65 + (i % 26));
     if (!usati.has(c)) return c;
@@ -452,7 +474,7 @@ export function posizioneLibera(magazzinoId: ID, m: Mobile | { id: string; w: nu
   const { l: W, p: D } = dimMagazzino(mag(magazzinoId));
   const f = 'w' in m ? m : impronta(m);
   const altri = [
-    ...S.mobili.filter((o) => o.magazzinoId === magazzinoId && o.id !== m.id && o.x != null && o.y != null).map((o) => ({ x: o.x!, y: o.y!, ...impronta(o) })),
+    ...S.mobili.filter((o) => o.magazzinoId === magazzinoId && o.tipo !== 'pavimento' && o.id !== m.id && o.x != null && o.y != null).map((o) => ({ x: o.x!, y: o.y!, ...impronta(o) })),
     ...S.arredi.filter((a) => a.magazzinoId === magazzinoId && a.id !== m.id).map((a) => ({ x: a.x, y: a.y, ...improntaArredo(a) })),
   ];
   const margine = 40;
@@ -533,7 +555,7 @@ export function layoutOggetti(vanoId: ID, larghezzaUtile: number, dopo: number):
   let cursore = Math.max(2, dopo + 4);
   return S.oggetti.filter((o) => o.vanoId === vanoId && !o.scatolaId).map((o) => {
     if (o.posizione?.x != null) return { o, x: o.posizione.x, z: o.posizione.profondita ?? 0 };
-    const l = formaOggetto(o).misure.l;
+    const l = ingombroOggetto(o).l;
     const x = Math.min(cursore, Math.max(0, larghezzaUtile - l));
     cursore += l + 4;
     return { o, x, z: 0 };
@@ -563,26 +585,28 @@ export async function salvaPosizioni(lista: Scatola[]) {
   for (const n of pulite) upsert(S.scatole, n);
 }
 
-/** Sposta una sola scatola: quelle appoggiate sopra restano dove sono e "cadono" nel posto che si libera
- *  (prendono la posizione che aveva lei). `vecchia` è dove stava prima dello spostamento. */
-export async function spostaSoloScatola(id: ID, vanoId: ID, pos: { x?: number; profondita?: number; sopraId?: ID; dx?: number; dz?: number }, vecchia: { vanoId: ID; x: number; profondita: number } | { vanoId: ID; sopraId: ID } | null) {
-  const s = scat(id); if (!s) return [];
+type Dove = { vanoId: ID; x: number; profondita: number } | { vanoId: ID; sopraId: ID } | null;
+/** Le scatole appoggiate sopra `id` "cadono" nel posto che lei occupava (`vecchia`): così `id` si può portare via da sola. */
+export async function togliDallaPila(id: ID, vecchia: Dove) {
+  const s = scat(id); if (!s || !vecchia) return [];
   const sopra = S.scatole.filter((q) => q.posizione?.sopraId === id);
   const cadute: ID[] = [];
-  if (sopra.length && vecchia) {
-    let prima: ID | null = null;
-    for (const q of sopra) {
-      // la prima prende il posto lasciato libero; le altre (rare) le si appoggiano sopra
-      // centrata sul posto lasciato libero
-      const cx = Math.round(vecchia && 'x' in vecchia ? vecchia.x + ((s.larghezza || DIM_SCATOLA.l) - (q.larghezza || DIM_SCATOLA.l)) / 2 : 0);
-      const cz = Math.max(0, Math.round(vecchia && 'x' in vecchia ? vecchia.profondita + ((s.profondita || DIM_SCATOLA.p) - (q.profondita || DIM_SCATOLA.p)) / 2 : 0));
-      const posizione = prima ? { sopraId: prima } : 'sopraId' in vecchia ? { sopraId: vecchia.sopraId } : { x: cx, profondita: cz };
-      const n = plain({ ...q, vanoId: vecchia.vanoId, posizione, aggiornato: Date.now() });
-      await db.scatole.put(n); upsert(S.scatole, n);
-      cadute.push(q.id);
-      prima ??= q.id;
-    }
+  let prima: ID | null = null;
+  for (const q of sopra) {
+    // la prima prende il posto lasciato libero, centrata; le altre (rare) le si appoggiano sopra
+    const cx = Math.round('x' in vecchia ? vecchia.x + ((s.larghezza || DIM_SCATOLA.l) - (q.larghezza || DIM_SCATOLA.l)) / 2 : 0);
+    const cz = Math.max(0, Math.round('x' in vecchia ? vecchia.profondita + ((s.profondita || DIM_SCATOLA.p) - (q.profondita || DIM_SCATOLA.p)) / 2 : 0));
+    const posizione = prima ? { sopraId: prima } : 'sopraId' in vecchia ? { sopraId: vecchia.sopraId } : { x: cx, profondita: cz };
+    const n = plain({ ...q, vanoId: vecchia.vanoId, posizione, aggiornato: Date.now() });
+    await db.scatole.put(n); upsert(S.scatole, n);
+    cadute.push(q.id);
+    prima ??= q.id;
   }
+  return cadute;
+}
+/** Sposta una sola scatola: quelle appoggiate sopra restano e cadono nel posto che si libera. */
+export async function spostaSoloScatola(id: ID, vanoId: ID, pos: { x?: number; profondita?: number; sopraId?: ID; dx?: number; dz?: number }, vecchia: Dove) {
+  const cadute = await togliDallaPila(id, vecchia);
   await posizionaScatola(id, vanoId, pos);
   return cadute;
 }
@@ -616,40 +640,3 @@ export async function eliminaArredo(id: ID) {
   S.rev++;
 }
 
-// ---------------------------------------------------------------------------
-// "Fila": ripiani alla stessa altezza in colonne affiancate con i fianchi aperti
-// formano un unico piano continuo (le scatole possono passare da una colonna all'altra).
-// ---------------------------------------------------------------------------
-export interface Segmento { vanoId: ID; colonna: number; x0: number; w: number }
-export interface Fila { mobile: Mobile; segmenti: Segmento[]; profondita: number; larghezza: number }
-
-export function filaDi(vanoId: ID): Fila | null {
-  const v = vano(vanoId); const m = mob(v?.mobileId);
-  if (!v || !m || v.tipo === 'pannello') return null;
-  const D = dimMobile(m);
-  const profondita = Math.max(10, D.p - (m.schienale ? 2 : 0));
-  if (!aColonne(m)) return { mobile: m, segmenti: [{ vanoId, colonna: 1, x0: 0, w: D.l }], profondita, larghezza: D.l };
-  const g = geometriaMobile(m);
-  const vaniM = S.vani.filter((x) => x.mobileId === m.id);
-  const idDi = (tipo: Vano['tipo'], indice: number, colonna: number) => vaniM.find((x) => chiaveVano(x) === chiaveVano({ tipo, indice, colonna }))?.id;
-  const col = g.colonne[(v.colonna ?? 1) - 1];
-  const el = col?.elementi.find((e) => e.tipo === v.tipo && e.indice === v.indice);
-  if (!col || !el) return null;
-  let segmenti: Segmento[] = [{ vanoId, colonna: col.n, x0: col.x0, w: col.x1 - col.x0 }];
-  if (v.tipo === 'ripiano' && m.fianchi !== 'chiusi' && g.colonne.length > 1) {
-    // colonne vicine con un ripiano alla stessa altezza (±3 cm), senza interruzioni
-    const allaStessaAltezza = (c: (typeof g.colonne)[number]) => c.elementi.find((e) => e.tipo === 'ripiano' && Math.abs(e.y0 - el.y0) <= 3);
-    segmenti = [];
-    let i = col.n - 1;
-    while (i > 0 && allaStessaAltezza(g.colonne[i - 1])) i--;
-    for (let k = i; k < g.colonne.length; k++) {
-      const c = g.colonne[k], e = allaStessaAltezza(c);
-      if (!e) { if (k < col.n - 1) continue; else break; }
-      const id = idDi('ripiano', e.indice, c.n);
-      if (id) segmenti.push({ vanoId: id, colonna: c.n, x0: c.x0, w: c.x1 - c.x0 });
-    }
-  }
-  const x0 = segmenti[0].x0;
-  const larghezza = segmenti[segmenti.length - 1].x0 + segmenti[segmenti.length - 1].w - x0;
-  return { mobile: m, segmenti: segmenti.map((sg) => ({ ...sg, x0: sg.x0 - x0 })), profondita, larghezza };
-}

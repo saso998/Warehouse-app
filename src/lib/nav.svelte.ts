@@ -4,23 +4,19 @@ export type Vista =
   | { k: 'cerca' }
   | { k: 'esplora' }
   | { k: 'altro' }
-  | { k: 'magazzino'; id: ID; focus?: ID }
-  | { k: 'mobile'; id: ID }
-  | { k: 'vano'; id: ID }
-  | { k: 'scatola'; id: ID }
-  | { k: 'oggetto'; id: ID }
-  | { k: 'senzaPosto' };
+  | { k: 'magazzino'; id: ID; focus?: ID };
 
 export type Foglio =
   | { k: 'magazzino'; id?: ID }
   | { k: 'mobile'; id?: ID; magazzinoId?: ID; daMondo?: boolean }
-  | { k: 'scatola'; id?: ID; vanoId?: ID; dentroScatolaId?: ID; posizione?: { x: number; profondita: number }; daMondo?: boolean }
+  | { k: 'scatola'; id?: ID; vanoId?: ID; dentroScatolaId?: ID; posizione?: { x: number; profondita: number } | { sopraId: ID }; daMondo?: boolean }
   | { k: 'oggetto'; id?: ID; vanoId?: ID; scatolaId?: ID; posizione?: { x: number; profondita: number }; daMondo?: boolean }
-  | { k: 'sposta'; cosa: 'oggetto' | 'scatola'; id: ID }
   | { k: 'prestito'; id: ID }
   | { k: 'arredo'; id?: ID; magazzinoId?: ID; daMondo?: boolean }
   /** il contenuto di una scatola, aperto sopra il 3D */
-  | { k: 'contenuto'; id: ID; inMondo?: boolean };
+  | { k: 'contenuto'; id: ID; inMondo?: boolean }
+  /** cosa c'è in un cassetto o su un pannello (lì le cose non si dispongono nel 3D: basta l'elenco) */
+  | { k: 'elenco'; vanoId: ID };
 
 type Scheda = 'cerca' | 'esplora' | 'altro';
 
@@ -101,6 +97,19 @@ export function scheda(k: Scheda) {
   const d = dCorrente();
   if (d > 0) { schedaInAttesa = k; history.go(-d); }
   else { nav.pila = [{ k }]; nav.foglio = null; nav.sotto = []; scrollTo(0, 0); }
+}
+
+/** Chiude tutti i fogli aperti. */
+export function chiudiTutto() { nav.sotto = []; if (nav.foglio) torna(1); }
+
+/** "Taglia": la scatola o l'oggetto restano in mano finché non si tocca nel 3D dove metterli
+ *  (anche in un altro magazzino). Se non si è già nel 3D, si apre il magazzino `magId`. */
+export function tagliaPer(tipo: 'scatola' | 'oggetto', id: ID, magId?: ID) {
+  nav.appunti = { tipo, id };
+  const v = vistaCorrente();
+  if (v.k === 'magazzino' || !magId) { chiudiTutto(); return; }
+  nav.sotto = [];
+  chiudiEVai({ k: 'magazzino', id: magId });
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;

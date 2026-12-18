@@ -652,6 +652,38 @@
    "profondita": 100,
    "altezza": 60,
    "nome": "attrezzi orto"
+  },
+  {
+   "id": "f1000000-0000-4000-8000-000000000001",
+   "magazzinoId": "ca6c5f45-6085-4b42-b1b5-7669c9afaab6",
+   "tipo": "pavimento",
+   "codice": "",
+   "nRipiani": 0,
+   "nCassetti": 0,
+   "larghezza": 1000,
+   "profondita": 800,
+   "altezza": 1,
+   "x": 500.0,
+   "y": 400.0,
+   "rotazione": 0,
+   "z": 0,
+   "creato": 1797633529709
+  },
+  {
+   "id": "f1000000-0000-4000-8000-000000000002",
+   "magazzinoId": "21fbcf88-09ea-4b31-8ae0-f930014fcfe2",
+   "tipo": "pavimento",
+   "codice": "",
+   "nRipiani": 0,
+   "nCassetti": 0,
+   "larghezza": 400,
+   "profondita": 300,
+   "altezza": 1,
+   "x": 200.0,
+   "y": 150.0,
+   "rotazione": 0,
+   "z": 0,
+   "creato": 1797633529709
   }
  ],
  "vani": [
@@ -1185,6 +1217,20 @@
    "tipo": "zona",
    "indice": 1,
    "nome": "Zona"
+  },
+  {
+   "id": "f1000000-0000-4000-8000-000000000011",
+   "mobileId": "f1000000-0000-4000-8000-000000000001",
+   "tipo": "zona",
+   "indice": 1,
+   "nome": "A terra"
+  },
+  {
+   "id": "f1000000-0000-4000-8000-000000000012",
+   "mobileId": "f1000000-0000-4000-8000-000000000002",
+   "tipo": "zona",
+   "indice": 1,
+   "nome": "A terra"
   }
  ],
  "scatole": [
@@ -1538,6 +1584,54 @@
    "larghezza": 30,
    "altezza": 18,
    "scritta": "Tappi"
+  },
+  {
+   "id": "f2000000-0000-4000-8000-000000000031",
+   "numero": 31,
+   "scritta": "Piastrelle",
+   "vanoId": "f1000000-0000-4000-8000-000000000011",
+   "forma": "scatola",
+   "materiale": "cartone",
+   "larghezza": 50,
+   "profondita": 40,
+   "altezza": 30,
+   "posizione": {
+    "x": 340,
+    "profondita": 440
+   },
+   "aggiornato": 1797633529709
+  },
+  {
+   "id": "f2000000-0000-4000-8000-000000000032",
+   "numero": 32,
+   "scritta": "Fughe",
+   "vanoId": "f1000000-0000-4000-8000-000000000011",
+   "forma": "scatola",
+   "materiale": "cartone",
+   "larghezza": 40,
+   "profondita": 30,
+   "altezza": 25,
+   "posizione": {
+    "sopraId": "f2000000-0000-4000-8000-000000000031"
+   },
+   "aggiornato": 1797633529709
+  },
+  {
+   "id": "f2000000-0000-4000-8000-000000000033",
+   "numero": 33,
+   "scritta": "Cemento",
+   "vanoId": "f1000000-0000-4000-8000-000000000011",
+   "forma": "scatola",
+   "sacco": true,
+   "materiale": "cartone",
+   "larghezza": 50,
+   "profondita": 35,
+   "altezza": 18,
+   "posizione": {
+    "x": 400,
+    "profondita": 445
+   },
+   "aggiornato": 1797633529709
   }
  ],
  "oggetti": [
@@ -1647,7 +1741,8 @@
     "l": 5,
     "p": 5,
     "h": 120
-   }
+   },
+   "rotX": 90
   },
   {
    "id": "cd8f89b6-d8ee-478b-ad98-38c1f86648d3",
@@ -1659,7 +1754,8 @@
     "l": 5,
     "p": 5,
     "h": 120
-   }
+   },
+   "rotX": 90
   },
   {
    "id": "02469683-8855-4ed9-b8c9-9c89e93bc676",
@@ -1699,6 +1795,19 @@
     "h": 22
    },
    "aggiornato": 1
+  },
+  {
+   "id": "f3000000-0000-4000-8000-000000000001",
+   "nome": "Piastrelle 30x30",
+   "quantita": 40,
+   "scatolaId": "f2000000-0000-4000-8000-000000000031",
+   "aggiornato": 1797633529709
+  },
+  {
+   "id": "f3000000-0000-4000-8000-000000000002",
+   "nome": "Stucco grigio",
+   "scatolaId": "f2000000-0000-4000-8000-000000000032",
+   "aggiornato": 1797633529709
   }
  ],
  "arredi": [

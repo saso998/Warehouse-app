@@ -3,11 +3,12 @@
   import FotoInput from '../components/FotoInput.svelte';
   import Icona from '../components/Icona.svelte';
   import {
-    S, scat, mob, vano, uid, salvaScatolaEFigli, eliminaScatola, primoNumeroLibero, eliminaFoto, salvaOggetto, nomeMobile,
+    S, scat, vano, uid, salvaScatolaEFigli, eliminaScatola, primoNumeroLibero, eliminaFoto, salvaOggetto,
   } from '../lib/store.svelte';
-  import { chiudi, chiudiETorna, chiudiEVai, avvisa, chiedi, nav } from '../lib/nav.svelte';
-  import type { FormaScatola, MaterialeScatola, Scatola } from '../lib/types';
-  let { id, vanoId, dentroScatolaId, posizione, daMondo = false }: { id?: string; vanoId?: string; dentroScatolaId?: string; posizione?: { x: number; profondita: number }; daMondo?: boolean } = $props();
+  import { chiudi, chiudiTutto, avvisa, chiedi, nav } from '../lib/nav.svelte';
+  import { leggiQuantita } from '../lib/testo';
+  import type { FormaScatola, MaterialeScatola, PosizioneScatola } from '../lib/types';
+  let { id, vanoId, dentroScatolaId, posizione, daMondo = false }: { id?: string; vanoId?: string; dentroScatolaId?: string; posizione?: PosizioneScatola; daMondo?: boolean } = $props();
   const es = scat(id);
   const genitore = scat(es?.dentroScatolaId ?? dentroScatolaId);
 
@@ -29,9 +30,9 @@
 
   const idScatola = es?.id ?? uid();
   const vanoDest = es ? es.vanoId : genitore ? genitore.vanoId : vanoId;
-  const mobileDest = mob(vano(vanoDest)?.mobileId);
-  // dove va, in una riga (il resto si vede nel 3D)
-  const dove = genitore ? `Dentro la scatola ${genitore.numero}` : daMondo ? `Dove hai toccato${mobileDest ? ' · ' + nomeMobile(mobileDest) : ''}` : mobileDest ? nomeMobile(mobileDest) : '';
+  const sotto = scat(posizione?.sopraId);
+  // dove va, in una riga (il posto vero si vede nel 3D)
+  const dove = es ? '' : genitore ? `Dentro la scatola ${genitore.numero}` : sotto ? `Sopra la scatola ${sotto.numero}` : vano(vanoDest)?.tipo === 'cassetto' ? 'Nel cassetto' : daMondo ? 'Dove hai toccato' : '';
   // cosa contiene (solo per una scatola nuova): diventano oggetti quando si crea
   let cose = $state<string[]>([]);
   let cosa = $state('');
@@ -54,19 +55,18 @@
       });
       // le cose scritte diventano oggetti della scatola ("3 lampadine", "viti x 20" → quantità)
       for (const testo of [...cose, ...(cosa.trim() ? [cosa.trim()] : [])]) {
-        let n: number | undefined, nome = testo;
-        const a = nome.match(/^(\d+)\s+(.+)$/), b = nome.match(/^(.+?)\s*[x×]\s*(\d+)$/i);
-        if (a) { n = +a[1]; nome = a[2]; } else if (b) { nome = b[1]; n = +b[2]; }
-        await salvaOggetto({ id: uid(), nome, quantita: n, scatolaId: nuovoId, aggiornato: Date.now() });
+        const { nome, quantita } = leggiQuantita(testo);
+        await salvaOggetto({ id: uid(), nome, quantita, scatolaId: nuovoId, aggiornato: Date.now() });
       }
       salvato = true;
       if (fotoIniziale && fotoIniziale !== fotoId) await eliminaFoto(fotoIniziale);
-      if (es || daMondo) { chiudi(); if (daMondo) nav.selezione3d = { id: nuovoId }; } else chiudiEVai({ k: 'scatola', id: nuovoId });
+      chiudi();
+      if (!es) { avvisa(`Creata la scatola ${numero}`); if (daMondo) nav.selezione3d = { id: nuovoId }; }
     } catch (err) { errore = (err as Error).message; }
   }
   async function elimina() {
     if (!es || !(await chiedi(`Eliminare la scatola ${es.numero}?`, 'Elimina'))) return;
-    try { await eliminaScatola(es.id); salvato = true; chiudiETorna(); avvisa('Scatola eliminata'); }
+    try { await eliminaScatola(es.id); salvato = true; chiudiTutto(); avvisa('Scatola eliminata'); }
     catch (err) { errore = (err as Error).message; }
   }
   // Foto scattata ma non salvata: la eliminiamo

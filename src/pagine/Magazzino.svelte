@@ -3,8 +3,8 @@
   import Icona from '../components/Icona.svelte';
   import Pianta from '../components/Pianta.svelte';
   import Mondo from '../components/MondoPigro.svelte';
-    import { S, mag, mob, salvaMobile, arredo, salvaArredo } from '../lib/store.svelte';
-  import { vai, apri, avvisa, indietro } from '../lib/nav.svelte';
+  import { S, mag, mob, salvaMobile, arredo, salvaArredo } from '../lib/store.svelte';
+  import { apri, avvisa, indietro, nav } from '../lib/nav.svelte';
   let { id, focus }: { id: string; focus?: string } = $props();
   const g = $derived(mag(id));
   let disponi = $state(false);
@@ -35,9 +35,9 @@
   {#if vista === 'pianta'}
     <!-- la pianta, in un riquadro sopra la mappa -->
     <div class="pannello2d vetro">
-      <Pianta magazzinoId={id} modifica={disponi} onmobile={(mid) => vai({ k: 'mobile', id: mid })} onsposta={sposta} onarredo={apriArredo} onspostaArredo={spostaArredo} altezzaMax="52dvh" />
+      <Pianta magazzinoId={id} modifica={disponi} onmobile={(mid) => { vista = '3d'; nav.selezione3d = { id: mid }; }} onsposta={sposta} onarredo={apriArredo} onspostaArredo={spostaArredo} altezzaMax="52dvh" />
       <div class="piede2d">
-        <span>{disponi ? 'Trascina mobili ed elementi dove sono davvero.' : 'Tocca un mobile per aprirlo.'}</span>
+        <span>{disponi ? 'Trascina mobili ed elementi dove sono davvero.' : 'Tocca un mobile per vederlo nel 3D.'}</span>
         {#if !S.modalitaSemplice}<button class="btn piccolo {disponi ? 'scuro' : ''}" onclick={() => (disponi = !disponi)}>{disponi ? 'Fatto' : 'Sposta mobili'}</button>{/if}
         <button class="btn piccolo primario" onclick={() => { vista = '3d'; disponi = false; }}>Chiudi</button>
       </div>

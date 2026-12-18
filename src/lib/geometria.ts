@@ -1,7 +1,7 @@
 // Geometria condivisa da pianta, vista frontale e vista 3D.
 // Tutte le misure sono in cm. Funzioni pure: non leggono lo stato dell'app.
 import type {
-  Ante, Apertura, Arredo, Colonna, ElementoColonna, Magazzino, Mobile, TipoApertura, TipoArredo, TipoMobile, TipoVano,
+  Ante, Apertura, Colonna, ElementoColonna, Magazzino, Mobile, TipoApertura, TipoArredo, TipoMobile, TipoVano,
 } from './types';
 
 export const A_COLONNE: TipoMobile[] = ['scaffale', 'cassettiera', 'armadio', 'mensola'];
@@ -17,6 +17,7 @@ const DIM_TIPO: Record<TipoMobile, { l: number; p: number; h: number }> = {
   tavolo: { l: 150, p: 75, h: 80 },
   pannello: { l: 120, p: 10, h: 100 },
   zona: { l: 150, p: 150, h: 60 },
+  pavimento: { l: 1000, p: 800, h: 1 },
 };
 
 // ---------------------------------------------------------------------------
@@ -115,6 +116,7 @@ export function vaniPrevisti(m: Mobile): { tipo: TipoVano; indice: number; colon
         ? [{ tipo: 'piano', indice: 1, nome: 'Piano' }, { tipo: 'piano', indice: 2, nome: 'Ripiano sotto' }]
         : [{ tipo: 'piano', indice: 1, nome: 'Piano' }];
     case 'pannello': return [{ tipo: 'pannello', indice: 1, nome: 'Pannello' }];
+    case 'pavimento': return [{ tipo: 'zona', indice: 1, nome: 'A terra' }];
     default: return [{ tipo: 'zona', indice: 1, nome: 'Zona' }];
   }
 }
@@ -141,6 +143,14 @@ export function formaOggetto(o: { forma?: string; misure?: { l: number; p: numbe
   // la sfera ha una misura sola
   const misure = forma === 'sfera' || forma === 'cubo' ? { l: mi.l, p: mi.l, h: mi.l } : forma === 'cilindro' || forma === 'cono' ? { l: mi.l, p: mi.l, h: mi.h } : mi;
   return { forma, misure, definita: !!(o.forma && FORME_OGGETTO[o.forma]) };
+}
+/** Ingombro (cm) di un oggetto sciolto com'è appoggiato: tiene conto di come è girato o coricato. */
+export function ingombroOggetto(o: { forma?: string; misure?: { l: number; p: number; h: number }; rotazione?: number; rotX?: number; rotZ?: number }) {
+  let { l, p, h } = formaOggetto(o).misure;
+  if ((o.rotX ?? 0) % 180) [p, h] = [h, p];
+  if ((o.rotZ ?? 0) % 180) [l, h] = [h, l];
+  if ((o.rotazione ?? 0) % 180) [l, p] = [p, l];
+  return { l, p, h };
 }
 export const chiaveVano = (v: { tipo: TipoVano; indice: number; colonna?: number }) => `${v.tipo}:${v.colonna ?? 1}:${v.indice}`;
 
@@ -222,9 +232,6 @@ export const TIPI_ARREDO: Record<TipoArredo, { nome: string; l: number; p: numbe
   damigiana: { nome: 'Damigiana', l: 45, p: 45, h: 60, colore: '#5c8f5a', forma: 'cilindro' },
   generico: { nome: 'Altro', l: 60, p: 60, h: 60, colore: '#9aa1a9', forma: 'box' },
 };
-export const nomeArredo = (a: Arredo) => a.nome || TIPI_ARREDO[a.tipo].nome;
-
-/** Ingombro sulla pianta di qualunque cosa con larghezza/profondità e rotazione. */
 /** Ingombro reale di un elemento dopo le inclinazioni (es. bici appesa in verticale): l, p in pianta prima della rotazione, h in altezza. */
 export function dimArredo(a: { larghezza: number; profondita: number; altezza: number; rotX?: number; rotZ?: number }) {
   const dispari = (r?: number) => r === 90 || r === 270;

@@ -5,9 +5,9 @@
   import Fronte from '../components/Fronte.svelte';
   import Pianta from '../components/Pianta.svelte';
   import Vista3D from '../components/Vista3DPigra.svelte';
-  import { mob, uid, salvaMobile, eliminaMobile, prossimoCodice, posizioneLibera, ETICHETTA_TIPO } from '../lib/store.svelte';
+  import { mob, uid, salvaMobile, eliminaMobile, prossimoCodice, posizioneLibera, nomeMobile } from '../lib/store.svelte';
   import { MODELLI, aColonne, dimMobile, fiancoDi, spessoreDi, zoccoloDi, colonneDi, type Modello } from '../lib/geometria';
-  import { chiudi, chiudiETorna, avvisa, chiudiEVai, chiedi, nav } from '../lib/nav.svelte';
+  import { chiudi, avvisa, chiedi, nav } from '../lib/nav.svelte';
   import type { Ante, Colonna, Mobile, TipoElemento, TipoMobile } from '../lib/types';
   let { id, magazzinoId, daMondo = false }: { id?: string; magazzinoId?: string; daMondo?: boolean } = $props();
   const es = mob(id);
@@ -18,7 +18,7 @@
   const base = es ? {} as Partial<Mobile> : MODELLI[0].valori; // valori iniziali per un mobile nuovo
   let modello = $state<string>(es ? '' : MODELLI[0].id);
   let tipo = $state<TipoMobile>(es?.tipo ?? MODELLI[0].tipo);
-  let codice = $state(es?.codice ?? prossimoCodice(magId));
+  const codice = es?.codice ?? ''; // interno: non si mostra più
   let nome = $state(es?.nome ?? '');
   let colonne = $state<Colonna[]>(es ? clona(aColonne(es) ? colonneDi(es) : []) : clona(base.colonne ?? []));
   let profondita = $state<number | undefined>(es?.profondita ?? base.profondita);
@@ -48,7 +48,7 @@
   // mobile "come sarà", per i disegni di anteprima
   const anteprima = $derived.by((): Mobile => {
     const m: Mobile = {
-      id: idAnteprima, magazzinoId: magId, tipo, codice: (codice || '?').toUpperCase(),
+      id: idAnteprima, magazzinoId: magId, tipo, codice: codice || '?',
       nRipiani: tipo === 'tavolo' ? nRipiani : 0, nCassetti: 0,
       colonne: colonneTipo ? colonne : undefined,
       profondita: profondita || undefined, zoccolo, spessore, z: z || undefined, fianchi, schienale,
@@ -188,7 +188,6 @@
 
   async function salva(e: SubmitEvent) {
     e.preventDefault();
-    if (!codice.trim()) { errore = 'Serve un codice (es. A, B, C).'; return; }
     if (colonneTipo) {
       if (!colonne.length) { errore = 'Serve almeno una colonna.'; return; }
       if (colonne.some((c) => !c.elementi.length)) { errore = 'Ogni colonna deve avere almeno un ripiano o un cassetto.'; return; }
@@ -196,19 +195,20 @@
     }
     try {
       const nuovoId = idAnteprima;
-      await salvaMobile({ ...anteprima, codice: codice.trim().toUpperCase(), nome: nome.trim() || undefined, note: note.trim() || undefined, creato: es?.creato ?? Date.now() });
-      if (es || daMondo) { chiudi(); if (daMondo) nav.selezione3d = { id: nuovoId }; } else chiudiEVai({ k: 'mobile', id: nuovoId });
+      await salvaMobile({ ...anteprima, codice: codice || prossimoCodice(magId), nome: nome.trim() || undefined, note: note.trim() || undefined, creato: es?.creato ?? Date.now() });
+      chiudi();
+      nav.selezione3d = { id: nuovoId }; // si vede subito, selezionato, nel 3D
     } catch (err) { errore = (err as Error).message; }
   }
   async function elimina() {
-    if (!es || !(await chiedi(`Eliminare ${ETICHETTA_TIPO[es.tipo]} ${es.codice}?`, 'Elimina'))) return;
-    try { await eliminaMobile(es.id); chiudiETorna(); avvisa('Mobile eliminato'); }
+    if (!es || !(await chiedi(`Eliminare "${nomeMobile(es)}"?`, 'Elimina'))) return;
+    try { await eliminaMobile(es.id); chiudi(); avvisa('Mobile eliminato'); }
     catch (err) { errore = (err as Error).message; }
   }
 </script>
 
 <form onsubmit={salva}>
-  <h2 class="titolo">{es ? `Modifica ${ETICHETTA_TIPO[es.tipo].toLowerCase()} ${es.codice}` : 'Nuovo mobile'}</h2>
+  <h2 class="titolo">{es ? `Modifica: ${nomeMobile(es)}` : 'Nuovo mobile'}</h2>
 
   <!-- i passi: si può saltare avanti e indietro in qualsiasi momento -->
   <div class="passi">
@@ -244,8 +244,7 @@
   {:else if passo === 1}
     <!-- ===== 2. misure principali ===== -->
     <div class="riga-campi">
-      <label class="campo" style="flex:0 0 96px"><span>Codice</span><input bind:value={codice} maxlength="4" style="text-transform:uppercase" /></label>
-      <label class="campo"><span>Descrizione (facoltativa)</span><input bind:value={nome} placeholder="es. vicino alla porta" /></label>
+      <label class="campo"><span>Nome (facoltativo)</span><input bind:value={nome} placeholder="es. Scaffale degli attrezzi" /></label>
     </div>
     {#if colonneTipo}
       <div class="riga-campi">

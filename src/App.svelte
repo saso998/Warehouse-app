@@ -5,18 +5,13 @@
   import Esplora from './pagine/Esplora.svelte';
   import Altro from './pagine/Altro.svelte';
   import Magazzino from './pagine/Magazzino.svelte';
-  import Mobile from './pagine/Mobile.svelte';
-  import Vano from './pagine/Vano.svelte';
-  import Scatola from './pagine/Scatola.svelte';
-  import Oggetto from './pagine/Oggetto.svelte';
-  import SenzaPosto from './pagine/SenzaPosto.svelte';
   import FormMagazzino from './fogli/FormMagazzino.svelte';
   import FormMobile from './fogli/FormMobile.svelte';
   import FormScatola from './fogli/FormScatola.svelte';
   import FormOggetto from './fogli/FormOggetto.svelte';
-  import Sposta from './fogli/Sposta.svelte';
   import Prestito from './fogli/Prestito.svelte';
   import Contenuto from './components/Contenuto.svelte';
+  import ElencoVano from './components/ElencoVano.svelte';
   import FormArredo from './fogli/FormArredo.svelte';
   import { S, carica } from './lib/store.svelte';
   import { esempiAlPrimoAvvio } from './lib/esempi';
@@ -54,11 +49,6 @@
       {:else if v.k === 'esplora'}<Esplora />
       {:else if v.k === 'altro'}<Altro />
       {:else if v.k === 'magazzino'}<Magazzino id={v.id} focus={v.focus} />
-      {:else if v.k === 'mobile'}<Mobile id={v.id} />
-      {:else if v.k === 'vano'}<Vano id={v.id} />
-      {:else if v.k === 'scatola'}<Scatola id={v.id} />
-      {:else if v.k === 'oggetto'}<Oggetto id={v.id} />
-      {:else if v.k === 'senzaPosto'}<SenzaPosto />
       {/if}
     {/key}
   {/if}
@@ -84,10 +74,10 @@
       {:else if f.k === 'mobile'}<FormMobile id={f.id} magazzinoId={f.magazzinoId} daMondo={f.daMondo} />
       {:else if f.k === 'scatola'}<FormScatola id={f.id} vanoId={f.vanoId} dentroScatolaId={f.dentroScatolaId} posizione={f.posizione} daMondo={f.daMondo} />
       {:else if f.k === 'oggetto'}<FormOggetto id={f.id} vanoId={f.vanoId} scatolaId={f.scatolaId} posizione={f.posizione} daMondo={f.daMondo} />
-      {:else if f.k === 'sposta'}<Sposta cosa={f.cosa} id={f.id} />
       {:else if f.k === 'prestito'}<Prestito id={f.id} />
       {:else if f.k === 'arredo'}<FormArredo id={f.id} magazzinoId={f.magazzinoId} daMondo={f.daMondo} />
       {:else if f.k === 'contenuto'}<Contenuto id={f.id} foglio inMondo={f.inMondo} />
+      {:else if f.k === 'elenco'}<ElencoVano vanoId={f.vanoId} />
       {/if}
       {/key}
     </div>

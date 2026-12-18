@@ -38,7 +38,8 @@ export interface Magazzino {
   creato: number;
 }
 
-export type TipoMobile = 'scaffale' | 'cassettiera' | 'armadio' | 'mensola' | 'tavolo' | 'pannello' | 'zona';
+/** 'pavimento': mobile invisibile, uno per magazzino, grande quanto la stanza: serve a mettere scatole e oggetti a terra */
+export type TipoMobile = 'scaffale' | 'cassettiera' | 'armadio' | 'mensola' | 'tavolo' | 'pannello' | 'zona' | 'pavimento';
 
 /** Mobili "a colonne" (scaffale, cassettiera, armadio, mensola): struttura completa. */
 export type TipoElemento = 'ripiano' | 'cassetto';
@@ -57,8 +58,8 @@ export interface Mobile {
   id: ID;
   magazzinoId: ID;
   tipo: TipoMobile;
-  codice: string; // A, B, C… (mostrato come "Scaffale A")
-  nome?: string; // descrizione libera, es. "vicino alla finestra"
+  codice: string; // A, B, C… (solo interno: non si mostra più)
+  nome?: string; // nome libero, es. "Scaffale degli attrezzi"
   nRipiani: number; // tavolo (1 = solo piano, 2 = piano + ripiano sotto); vecchi mobili
   nCassetti: number; // vecchi mobili (ora si usa `colonne`)
   colonne?: Colonna[]; // struttura dei mobili a colonne, da sinistra a destra
@@ -148,6 +149,10 @@ export interface Oggetto {
   misure?: { l: number; p: number; h: number };
   /** è un sacco: nel 3D ha una superficie morbida e ondulata, qualunque sia la forma */
   sacco?: boolean;
+  /** orientamento: girato (asse verticale), coricato in avanti (rotX) o sul fianco (rotZ) */
+  rotazione?: 0 | 90 | 180 | 270;
+  rotX?: 0 | 90 | 180 | 270;
+  rotZ?: 0 | 90 | 180 | 270;
   aggiornato: number;
 }
 export type FormaOggetto = 'cubo' | 'parallelepipedo' | 'cilindro' | 'sfera' | 'ovale' | 'cono';

@@ -4,7 +4,8 @@
   import Icona from './Icona.svelte';
   import Foto from './Foto.svelte';
   import { S, scat, scatoleDentro, oggettiIn, salvaOggetto, uid, magazzinoDi, DIM_SCATOLA } from '../lib/store.svelte';
-  import { apriSopra, chiudi, chiudiEVai, vai, avvisa } from '../lib/nav.svelte';
+  import { apriSopra, chiudi, avvisa, tagliaPer } from '../lib/nav.svelte';
+  import { leggiQuantita } from '../lib/testo';
 
   let { id, foglio = false, inMondo = false }: { id: string; foglio?: boolean; inMondo?: boolean } = $props();
   const s = $derived((S.rev, scat(id)));
@@ -16,20 +17,12 @@
 
   async function aggiungi(e: SubmitEvent) {
     e.preventDefault();
-    const nome = nuovo.trim();
-    if (!nome) return;
+    if (!nuovo.trim()) return;
     // "viti x 20" o "3 lampadine" → quantità
-    let n: number | undefined, testo = nome;
-    const a = testo.match(/^(\d+)\s+(.+)$/), b = testo.match(/^(.+?)\s*[x×]\s*(\d+)$/i);
-    if (a) { n = +a[1]; testo = a[2]; } else if (b) { testo = b[1]; n = +b[2]; }
-    await salvaOggetto({ id: uid(), nome: testo, quantita: n, scatolaId: id, aggiornato: Date.now() });
+    const { nome, quantita } = leggiQuantita(nuovo);
+    await salvaOggetto({ id: uid(), nome, quantita, scatolaId: id, aggiornato: Date.now() });
     nuovo = '';
-    avvisa(`Aggiunto "${testo}"`);
-  }
-  function vedi3d() {
-    if (!magId) return;
-    const v = { k: 'magazzino' as const, id: magId, focus: id };
-    if (foglio) chiudiEVai(v); else vai(v);
+    avvisa(`Aggiunto "${nome}"`);
   }
 </script>
 
@@ -93,8 +86,7 @@
 
     <div class="piede">
       <button class="btn" onclick={() => apriSopra({ k: 'scatola', dentroScatolaId: id })}><Icona n="scatola" s={20} /> Scatola dentro</button>
-      <button class="btn" onclick={() => apriSopra({ k: 'sposta', cosa: 'scatola', id })}><Icona n="sposta" s={20} /> Sposta</button>
-      {#if !inMondo && magId}<button class="btn primario" onclick={vedi3d}><Icona n="cubo" s={20} /> Vedi nel 3D</button>{/if}
+      <button class="btn" onclick={() => tagliaPer('scatola', id, magId)}><Icona n="forbici" s={20} /> Sposta</button>
     </div>
   </div>
 {:else}

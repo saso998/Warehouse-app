@@ -1,5 +1,5 @@
 import MiniSearch from 'minisearch';
-import { S, nomeMobile, nomeScatola, percorsoOggetto, percorsoScatola, mag } from './store.svelte';
+import { S, nomeMobile, nomeScatola, doveBreve, mag } from './store.svelte';
 import type { ID } from './types';
 
 export type TipoRisultato = 'oggetto' | 'scatola' | 'mobile' | 'magazzino';
@@ -9,7 +9,8 @@ export interface Risultato {
   tipo: TipoRisultato;
   id: ID;
   titolo: string;
-  percorso: string[];
+  /** dove si trova, in breve (es. "Capannone · nella scatola 12") */
+  dove: string;
   fotoId?: ID;
   nota?: string; // es. "Prestato a Marco"
 }
@@ -34,7 +35,7 @@ function costruisci() {
     docs.push({ id: 'o:' + o.id, tipo: 'oggetto', rid: o.id, titolo: o.nome, testo: [o.paroleChiave, o.note, o.prestito?.a].filter(Boolean).join(' ') });
   for (const s of S.scatole)
     docs.push({ id: 's:' + s.id, tipo: 'scatola', rid: s.id, titolo: `scatola ${s.numero} ${s.scritta ?? ''}`, testo: [s.categoria, s.note].filter(Boolean).join(' ') });
-  for (const m of S.mobili)
+  for (const m of S.mobili.filter((x) => x.tipo !== 'pavimento'))
     docs.push({ id: 'm:' + m.id, tipo: 'mobile', rid: m.id, titolo: nomeMobile(m), testo: [m.nome, m.note].filter(Boolean).join(' ') });
   for (const g of S.magazzini)
     docs.push({ id: 'g:' + g.id, tipo: 'magazzino', rid: g.id, titolo: g.nome, testo: g.note ?? '' });
@@ -74,18 +75,18 @@ function daOggetto(id: ID): Risultato | undefined {
   const o = S.oggetti.find((x) => x.id === id); if (!o) return;
   return {
     chiave: 'o:' + id, tipo: 'oggetto', id, titolo: o.quantita ? `${o.nome} (${o.quantita})` : o.nome,
-    percorso: percorsoOggetto(o), fotoId: o.fotoId, nota: o.prestito ? `Prestato a ${o.prestito.a}` : undefined,
+    dove: doveBreve(id), fotoId: o.fotoId, nota: o.prestito ? `Prestato a ${o.prestito.a}` : undefined,
   };
 }
 function daScatola(id: ID): Risultato | undefined {
   const s = S.scatole.find((x) => x.id === id); if (!s) return;
-  return { chiave: 's:' + id, tipo: 'scatola', id, titolo: nomeScatola(s), percorso: percorsoScatola(s), fotoId: s.fotoId };
+  return { chiave: 's:' + id, tipo: 'scatola', id, titolo: nomeScatola(s), dove: doveBreve(id), fotoId: s.fotoId };
 }
 function daMobile(id: ID): Risultato | undefined {
   const m = S.mobili.find((x) => x.id === id); if (!m) return;
-  return { chiave: 'm:' + id, tipo: 'mobile', id, titolo: nomeMobile(m) + (m.nome ? ` · ${m.nome}` : ''), percorso: [mag(m.magazzinoId)?.nome ?? '?'] };
+  return { chiave: 'm:' + id, tipo: 'mobile', id, titolo: nomeMobile(m), dove: mag(m.magazzinoId)?.nome ?? '' };
 }
 function daMagazzino(id: ID): Risultato | undefined {
   const g = S.magazzini.find((x) => x.id === id); if (!g) return;
-  return { chiave: 'g:' + id, tipo: 'magazzino', id, titolo: g.nome, percorso: [] };
+  return { chiave: 'g:' + id, tipo: 'magazzino', id, titolo: g.nome, dove: 'Magazzino' };
 }

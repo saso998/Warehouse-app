@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
   import FotoInput from '../components/FotoInput.svelte';
-  import { ogg, scat, vano, uid, salvaOggetto, eliminaOggetto, eliminaFoto } from '../lib/store.svelte';
-  import { chiudi, chiudiETorna, avvisa, chiedi, apriSopra } from '../lib/nav.svelte';
+  import { ogg, scat, uid, salvaOggetto, eliminaOggetto, eliminaFoto, soloElenco, magazzinoDi } from '../lib/store.svelte';
+  import { chiudi, avvisa, chiedi, apriSopra, nav, tagliaPer } from '../lib/nav.svelte';
   import { FORME_OGGETTO, formaOggetto } from '../lib/geometria';
   import type { Oggetto } from '../lib/types';
   let { id, vanoId, scatolaId, posizione, daMondo = false }: { id?: string; vanoId?: string; scatolaId?: string; posizione?: { x: number; profondita: number }; daMondo?: boolean } = $props();
@@ -15,8 +15,8 @@
   const mis0 = es?.misure ?? (forma ? FORME_OGGETTO[forma].misure : undefined);
   let mL = $state<number | undefined>(mis0?.l), mP = $state<number | undefined>(mis0?.p), mH = $state<number | undefined>(mis0?.h);
   let sacco = $state(!!es?.sacco);
-  const vanoQui = vano(es ? es.vanoId : vanoId);
-  const sciolto = $derived(!(es ? es.scatolaId : scatolaId) && vanoQui?.tipo !== 'cassetto');
+  // nei cassetti, sui pannelli e nelle scatole le cose non si disegnano: forma e misure non servono
+  const sciolto = !(es ? es.scatolaId : scatolaId) && !soloElenco(es ? es.vanoId : vanoId);
   const fm = $derived(formaOggetto({ forma: forma ?? 'cubo', misure: mL && mP && mH ? { l: mL, p: mP, h: mH } : undefined }));
   function scegliForma(k: string) {
     forma = k;
@@ -36,9 +36,11 @@
 
   const sc0 = scat(es ? es.scatolaId : scatolaId);
 
+  const idNuovo = es?.id ?? uid();
   async function registra() {
+    const idOgg = aggiunti ? uid() : idNuovo;
     await salvaOggetto({
-      id: es?.id ?? uid(), nome: nome.trim(), quantita: quantita && quantita > 0 ? Math.round(quantita) : undefined, forma: (forma || undefined) as Oggetto['forma'],
+      id: idOgg, nome: nome.trim(), quantita: quantita && quantita > 0 ? Math.round(quantita) : undefined, forma: (forma || undefined) as Oggetto['forma'],
       misure: forma && mL && mL > 0 ? (unaMisura ? { l: Math.round(mL), p: Math.round(mL), h: Math.round(mL) } : { l: Math.round(mL), p: Math.round(tondo ? mL : mP || mL), h: Math.round(mH || mL) }) : undefined,
       sacco: sacco || undefined, paroleChiave: paroleChiave.trim() || undefined,
       note: note.trim() || undefined, fotoId,
@@ -46,11 +48,15 @@
       prestito: es?.prestito, posizione: es?.posizione ?? (scatolaId ? undefined : posizione), aggiornato: Date.now(),
     });
     if (fotoIniziale && fotoIniziale !== fotoId) await eliminaFoto(fotoIniziale);
+    return idOgg;
   }
 
   async function salva(e: SubmitEvent) {
     e.preventDefault();
-    try { await registra(); salvato = true; chiudi(); if (!es) avvisa(`Aggiunto "${nome.trim()}"`); }
+    try {
+      const nuovoId = await registra(); salvato = true; chiudi();
+      if (!es) { avvisa(`Aggiunto "${nome.trim()}"`); if (daMondo && sciolto) nav.selezione3d = { id: nuovoId }; }
+    }
     catch (err) { errore = (err as Error).message; }
   }
   // Per catalogare in fretta una scatola: salva e ricomincia con un modulo vuoto
@@ -69,7 +75,7 @@
   }
   async function elimina() {
     if (!es || !(await chiedi(`Eliminare "${es.nome}"?`, 'Elimina'))) return;
-    try { await eliminaOggetto(es.id); salvato = true; chiudiETorna(); avvisa('Oggetto eliminato'); }
+    try { await eliminaOggetto(es.id); salvato = true; chiudi(); avvisa('Oggetto eliminato'); }
     catch (err) { errore = (err as Error).message; }
   }
   onDestroy(() => { if (!salvato && fotoId && fotoId !== fotoIniziale) eliminaFoto(fotoId); });
@@ -109,8 +115,12 @@
       <label class="interruttore-riga"><input type="checkbox" bind:checked={sacco} /> È un sacco (morbido)</label>
     </div>
   {/if}
-  <label class="campo"><span>Parole chiave (aiutano la ricerca)</span><input bind:value={paroleChiave} placeholder="es. avvitatore, utensile, batteria" /></label>
-  <label class="campo"><span>Note</span><textarea bind:value={note}></textarea></label>
+  <!-- cose che servono di rado: chiuse, a meno che non ci sia già scritto qualcosa -->
+  <details class="extra" open={!!(es?.paroleChiave || es?.note)}>
+    <summary>Parole chiave e note</summary>
+    <label class="campo"><span>Parole chiave (aiutano la ricerca)</span><input bind:value={paroleChiave} placeholder="es. avvitatore, utensile, batteria" /></label>
+    <label class="campo"><span>Note</span><textarea bind:value={note}></textarea></label>
+  </details>
 
   <div class="azioni">
     <button type="submit" class="btn primario" disabled={!nome.trim()}>Salva</button>
@@ -119,7 +129,7 @@
   <button type="button" class="btn largo" style="margin-top:10px" onclick={chiudi}>{aggiunti ? 'Fatto' : 'Annulla'}</button>
   {#if es}
     <div class="azioni" style="margin-top:8px">
-      <button type="button" class="btn" onclick={() => apriSopra({ k: 'sposta', cosa: 'oggetto', id: es.id })}>Sposta</button>
+      <button type="button" class="btn" onclick={() => tagliaPer('oggetto', es.id, magazzinoDi(es.id))}>Sposta</button>
       {#if !es.prestito}<button type="button" class="btn" onclick={() => apriSopra({ k: 'prestito', id: es.id })}>Presta</button>{/if}
     </div>
     <button type="button" class="btn pericolo largo" style="margin-top:8px" onclick={elimina}>Elimina oggetto</button>

@@ -1,18 +1,18 @@
 <script lang="ts">
+  // I magazzini: un tocco e si entra nella mappa 3D. Qui si creano i magazzini nuovi e si
+  // rimettono a posto le cose rimaste senza posto.
   import Icona from '../components/Icona.svelte';
-  import { S, mobiliDi, senzaPosto } from '../lib/store.svelte';
-  import { vai, apri } from '../lib/nav.svelte';
+  import Pianta from '../components/Pianta.svelte';
+  import { S, mobiliDi, senzaPosto, magazzinoDi } from '../lib/store.svelte';
+  import { vai, apri, tagliaPer } from '../lib/nav.svelte';
 
-  function conteggi(id: string) {
-    const mobili = mobiliDi(id);
-    const mIds = new Set(mobili.map((m) => m.id));
-    const vIds = new Set(S.vani.filter((v) => mIds.has(v.mobileId)).map((v) => v.id));
-    const scatole = S.scatole.filter((s) => s.vanoId && vIds.has(s.vanoId));
-    const sIds = new Set(scatole.map((s) => s.id));
-    const oggetti = S.oggetti.filter((o) => (o.scatolaId ? sIds.has(o.scatolaId) : o.vanoId && vIds.has(o.vanoId)));
-    return `${mobili.length} mobili · ${scatole.length} scatole · ${oggetti.length} oggetti`;
-  }
-  const sp = $derived(senzaPosto());
+  const conta = (id: string) => {
+    const ns = S.scatole.filter((x) => magazzinoDi(x.id) === id).length;
+    const no = S.oggetti.filter((x) => magazzinoDi(x.id) === id).length;
+    const nm = mobiliDi(id).length;
+    return `${nm} ${nm === 1 ? 'mobile' : 'mobili'} · ${ns} ${ns === 1 ? 'scatola' : 'scatole'} · ${no} ${no === 1 ? 'oggetto' : 'oggetti'}`;
+  };
+  const sp = $derived((S.rev, senzaPosto()));
 </script>
 
 <header class="barra">
@@ -23,29 +23,51 @@
 </header>
 
 <div class="contenuto">
-  <div class="card">
-    {#each S.magazzini as g (g.id)}
-      <button class="riga" onclick={() => vai({ k: 'magazzino', id: g.id })}>
-        <span class="ico-tondo accento"><Icona n="magazzino" /></span>
-        <span class="testo"><div class="t1">{g.nome}</div><div class="t2">{conteggi(g.id)}</div></span>
-        <span class="chev"><Icona n="avanti" s={20} /></span>
-      </button>
-    {:else}
-      <div class="vuoto">Nessun magazzino. Tocca + in alto per crearne uno.</div>
-    {/each}
-  </div>
+  {#each S.magazzini as g (g.id)}
+    <button class="card mag" onclick={() => vai({ k: 'magazzino', id: g.id })}>
+      <span class="mini-pianta" aria-hidden="true"><Pianta magazzinoId={g.id} altezzaMax="120px" /></span>
+      <span class="riga-mag">
+        <span class="testo"><span class="t1">{g.nome}</span><span class="t2">{conta(g.id)}</span></span>
+        <span class="apri"><Icona n="cubo" s={18} /> Apri</span>
+      </span>
+    </button>
+  {:else}
+    <div class="card"><div class="vuoto">Nessun magazzino. Tocca + in alto per crearne uno.</div></div>
+  {/each}
 
   {#if sp.scatole.length || sp.oggetti.length}
     <div class="card">
-      <button class="riga" onclick={() => vai({ k: 'senzaPosto' })}>
-        <span class="ico-tondo"><Icona n="avviso" /></span>
-        <span class="testo"><div class="t1">Senza posto</div><div class="t2">{sp.scatole.length} scatole · {sp.oggetti.length} oggetti da sistemare</div></span>
-        <span class="chev"><Icona n="avanti" s={20} /></span>
-      </button>
+      <h2>Da rimettere a posto</h2>
+      <p class="spiega">Tocca una riga, poi nel 3D tocca dove si trova.</p>
+      {#each sp.scatole as s (s.id)}
+        <button class="riga" onclick={() => tagliaPer('scatola', s.id, S.magazzini[0]?.id)}>
+          <span class="ico-tondo accento" style="font-weight:900">{s.numero}</span>
+          <span class="testo"><div class="t1">{s.scritta || `Scatola ${s.numero}`}</div></span>
+          <span class="chev"><Icona n="avanti" s={20} /></span>
+        </button>
+      {/each}
+      {#each sp.oggetti as o (o.id)}
+        <button class="riga" onclick={() => tagliaPer('oggetto', o.id, S.magazzini[0]?.id)}>
+          <span class="ico-tondo"><Icona n="oggetto" /></span>
+          <span class="testo"><div class="t1">{o.nome}</div></span>
+          <span class="chev"><Icona n="avanti" s={20} /></span>
+        </button>
+      {/each}
     </div>
   {/if}
 
-  {#if !S.modalitaSemplice}
+  {#if !S.modalitaSemplice && S.magazzini.length}
     <button class="btn largo" onclick={() => apri({ k: 'magazzino' })}><Icona n="piu" /> Nuovo magazzino</button>
   {/if}
 </div>
+
+<style>
+  .mag { display: block; width: 100%; padding: 0; border: 0; text-align: left; color: var(--ink); }
+  .mini-pianta { display: block; pointer-events: none; padding: 10px 10px 0; }
+  .riga-mag { display: flex; align-items: center; gap: 10px; padding: 12px 16px 14px; }
+  .riga-mag .testo { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .riga-mag .t1 { font-weight: 700; font-size: 18px; }
+  .riga-mag .t2 { font-size: 14px; color: var(--ink2); }
+  .apri { flex: none; display: inline-flex; align-items: center; gap: 4px; background: var(--accent); color: var(--accent-ink); border-radius: 12px; padding: 8px 12px; font-weight: 700; font-size: 15px; }
+  .spiega { margin: -4px 16px 6px; color: var(--ink2); font-size: 14px; }
+</style>

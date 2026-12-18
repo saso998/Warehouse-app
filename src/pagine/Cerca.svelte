@@ -1,16 +1,13 @@
 <script lang="ts">
+  // Cerca: si scrive (o si dice) cosa si cerca e con un tocco lo si vede nel 3D, dove si trova.
   import Icona from '../components/Icona.svelte';
   import Foto from '../components/Foto.svelte';
-  import Percorso from '../components/Percorso.svelte';
-  import RigaOggetto from '../components/RigaOggetto.svelte';
-  import Pianta from '../components/Pianta.svelte';
   import { S, magazzinoDi } from '../lib/store.svelte';
   import { caricaEsempi } from '../lib/esempi';
   import { cerca, type Risultato } from '../lib/ricerca';
   import { nav, vai, scheda, apri } from '../lib/nav.svelte';
 
   const risultati = $derived((S.rev, cerca(nav.q)));
-  const primo = $derived(risultati[0]);
   const prestiti = $derived(S.oggetti.filter((o) => o.prestito));
   const backupVecchio = $derived(import.meta.env.MODE !== 'anteprima' && S.scatole.length + S.oggetti.length > 0 && Date.now() - S.ultimoBackup > 7 * 864e5);
 
@@ -39,13 +36,14 @@
     if (r.tipo === 'magazzino') { vai({ k: 'magazzino', id: r.id }); return; }
     const magId = magazzinoDi(r.id);
     if (magId) vai({ k: 'magazzino', id: magId, focus: r.id });
-    else vai({ k: r.tipo === 'oggetto' ? 'oggetto' : r.tipo === 'scatola' ? 'scatola' : 'mobile', id: r.id });
+    else if (r.tipo === 'oggetto') apri({ k: 'oggetto', id: r.id });
+    else if (r.tipo === 'scatola') apri({ k: 'contenuto', id: r.id });
   }
   const icone = { oggetto: 'oggetto', scatola: 'scatola', mobile: 'scaffale', magazzino: 'magazzino' } as const;
 </script>
 
 <header class="grande">
-  <div class="sopratitolo">{S.magazzini.length === 1 ? '1 magazzino' : `${S.magazzini.length} magazzini`} · {S.scatole.length} scatole</div>
+  <div class="sopratitolo">{S.scatole.length} scatole · {S.oggetti.length} oggetti</div>
   <h1>Cosa stai cercando?</h1>
 </header>
 
@@ -62,41 +60,27 @@
   </div>
 
   {#if nav.q.trim()}
-    {#if primo}
-      <!-- il risultato migliore: un tocco e lo vedi nel 3D -->
+    {#if risultati.length}
       <div class="card">
-        <button class="riga" onclick={() => apriRisultato(primo)}>
-          {#if primo.fotoId}<Foto id={primo.fotoId} />{:else}<span class="ico-tondo accento"><Icona n={icone[primo.tipo]} /></span>{/if}
-          <span class="testo">
-            <div class="t1" style="font-size:19px">{primo.titolo}</div>
-            {#if primo.nota}<div class="t2" style="color:var(--accent-text)">{primo.nota}</div>{/if}
-          </span>
-          <span class="vedi"><Icona n="cubo" s={20} /> Vedi</span>
-        </button>
-      </div>
-    {/if}
-
-    {#if risultati.length > 1}
-      <div class="card">
-        <h2>Altri risultati</h2>
-        {#each risultati.slice(1) as r (r.chiave)}
-          <button class="riga" onclick={() => apriRisultato(r)}>
-            {#if r.fotoId}<Foto id={r.fotoId} />{:else}<span class="ico-tondo" class:accento={r.tipo === 'scatola'}><Icona n={icone[r.tipo]} /></span>{/if}
+        {#each risultati as r, i (r.chiave)}
+          <button class="riga" class:primo={i === 0} onclick={() => apriRisultato(r)}>
+            {#if r.fotoId}<Foto id={r.fotoId} />{:else}<span class="ico-tondo" class:accento={r.tipo === 'scatola' || i === 0}><Icona n={icone[r.tipo]} /></span>{/if}
             <span class="testo">
               <div class="t1">{r.titolo}</div>
               {#if r.nota}<div class="t2" style="color:var(--accent-text)">{r.nota}</div>{/if}
-              {#if r.percorso.length}<Percorso parti={r.percorso} />{/if}
+              <div class="t2">{r.dove}</div>
             </span>
+            <span class="vedi"><Icona n="cubo" s={18} /> Vedi</span>
           </button>
         {/each}
       </div>
-    {:else if !primo}
+    {:else}
       <div class="card"><div class="vuoto">Niente trovato per "{nav.q}". Prova con un'altra parola.</div></div>
     {/if}
   {:else if !S.magazzini.length}
     <div class="card">
       <div class="vuoto">
-        <p style="margin-top:0"><b>Benvenuto!</b> Per iniziare crea il primo magazzino, poi aggiungi mobili, scatole e oggetti.</p>
+        <p style="margin-top:0"><b>Benvenuto!</b> Crea il primo magazzino: poi, dentro la mappa 3D, aggiungi mobili, scatole e oggetti.</p>
         <button class="btn primario largo" onclick={() => { scheda('esplora'); apri({ k: 'magazzino' }); }}>
           <Icona n="piu" /> Crea il primo magazzino
         </button>
@@ -115,25 +99,25 @@
       </div>
     {/if}
 
+    <!-- accesso rapido ai magazzini -->
+    <div class="rapidi">
+      {#each S.magazzini as g (g.id)}
+        <button onclick={() => vai({ k: 'magazzino', id: g.id })}><Icona n="cubo" s={18} /> {g.nome}</button>
+      {/each}
+    </div>
+
     {#if prestiti.length}
       <div class="card">
         <h2>In prestito</h2>
-        {#each prestiti as o (o.id)}<RigaOggetto {o} />{/each}
+        {#each prestiti as o (o.id)}
+          <button class="riga" onclick={() => apri({ k: 'oggetto', id: o.id })}>
+            {#if o.fotoId}<Foto id={o.fotoId} />{:else}<span class="ico-tondo"><Icona n="prestito" /></span>{/if}
+            <span class="testo"><div class="t1">{o.nome}</div><div class="t2" style="color:var(--accent-text)">a {o.prestito?.a} · dal {new Date(o.prestito?.data ?? '').toLocaleDateString('it-IT')}</div></span>
+            <span class="chev"><Icona n="avanti" s={20} /></span>
+          </button>
+        {/each}
       </div>
     {/if}
-
-    <div class="sezione">Magazzini</div>
-    {#each S.magazzini as g (g.id)}
-      {@const nm = S.mobili.filter((x) => x.magazzinoId === g.id).length}
-      {@const ns = S.scatole.filter((x) => magazzinoDi(x.id) === g.id).length}
-      <button class="card mag" onclick={() => vai({ k: 'magazzino', id: g.id })}>
-        <span class="mini-pianta" aria-hidden="true"><Pianta magazzinoId={g.id} altezzaMax="110px" /></span>
-        <span class="riga-mag">
-          <span class="testo"><span class="t1">{g.nome}</span><span class="t2">{nm} {nm === 1 ? 'mobile' : 'mobili'} · {ns} {ns === 1 ? 'scatola' : 'scatole'}</span></span>
-          <span class="chev"><Icona n="avanti" s={20} /></span>
-        </span>
-      </button>
-    {/each}
   {/if}
 </div>
 
@@ -141,13 +125,9 @@
   .grande { padding: calc(28px + env(safe-area-inset-top)) 16px 10px; }
   .grande h1 { font-size: 32px; font-weight: 750; letter-spacing: -0.025em; line-height: 1.1; }
   .sopratitolo { font-size: 13px; font-weight: 600; color: var(--ink2); margin-bottom: 6px; }
-  .sezione { font-size: 13px; font-weight: 600; color: var(--ink2); margin: 8px 4px -4px; }
-  .mag { display: block; width: 100%; padding: 0; border: 0; text-align: left; color: var(--ink); }
-  .mini-pianta { display: block; pointer-events: none; padding: 10px 10px 0; }
-  .riga-mag { display: flex; align-items: center; gap: 10px; padding: 12px 16px 14px; }
-  .riga-mag .testo { flex: 1; display: flex; flex-direction: column; gap: 2px; }
-  .riga-mag .t1 { font-weight: 650; font-size: 17px; }
-  .riga-mag .t2 { font-size: 14px; color: var(--ink2); }
-  .riga-mag .chev { color: var(--ink3); }
-  .vedi { flex: none; display: inline-flex; align-items: center; gap: 4px; background: var(--accent); color: var(--accent-ink); border-radius: 12px; padding: 8px 12px; font-weight: 800; font-size: 15px; }
+  .riga.primo .t1 { font-size: 19px; }
+  .vedi { flex: none; display: inline-flex; align-items: center; gap: 4px; background: var(--fill); color: var(--ink); border-radius: 12px; padding: 7px 11px; font-weight: 700; font-size: 14px; }
+  .riga.primo .vedi { background: var(--accent); color: var(--accent-ink); }
+  .rapidi { display: flex; flex-wrap: wrap; gap: 8px; }
+  .rapidi button { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 10px 16px; background: var(--card); box-shadow: var(--shadow); color: var(--ink); font-weight: 650; font-size: 15px; }
 </style>

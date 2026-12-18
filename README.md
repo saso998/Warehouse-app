@@ -1,8 +1,22 @@
 # Magazzini – Dove si trova?
 
-App web installabile (PWA) per ritrovare oggetti in più magazzini. Questa è la **fase 1** del documento di progetto: dati, liste, ricerca e backup, ancora senza 3D.
+App web installabile (PWA) per ritrovare oggetti in più magazzini. Tutto si fa dalla mappa 3D: cercare, aggiungere, spostare. I dati restano sul telefono (backup su file).
 
 ## Cosa fa già
+
+### Come si usa (dopo la revisione completa)
+- **Tre sezioni**: *Cerca* (scrivi o detta cosa cerchi: un tocco e lo vedi nel 3D), *Magazzini* (entri nella mappa 3D di ognuno), *Altro* (backup, aspetto, esempi).
+- **Niente più "Scaffale A, 3° ripiano"**: esiste solo il posto nel 3D. La ricerca dice al massimo "Capannone · nella scatola 12" (o "in un cassetto") e porta lì.
+- **Nel 3D** si tocca per scegliere:
+  - una **scatola** o un **oggetto**: una volta scelti, si **trascinano col dito** dove si vuole (ripiani, piani, a terra, sopra un'altra scatola). Le pile si spostano **tutte insieme** ("Sposta anche quelle sopra", si può togliere).
+  - un **mobile**: toccandone la struttura o lo spazio di un ripiano. Se si tocca un ripiano compaiono "+ Scatola qui" / "+ Oggetto qui". Per spostare un mobile serve "Muovi" (è grande: niente spostamenti per sbaglio).
+  - un **cassetto**: si apre e mostra l'elenco di ciò che contiene.
+- **A terra**: scatole, sacchi e oggetti si possono mettere sul pavimento (mai dentro un mobile o un elemento).
+- **Oggetti**: "Gira" (90° sull'asse verticale) e "Corica" (in piedi → coricato in avanti → sul fianco).
+- **Sacchi**: tela pulita e un cartellino di carta appoggiato sopra con numero e scritta.
+- **Spostare lontano o in un altro magazzino**: "Sposta" (forbici) e poi si tocca dove metterlo: un piano, il pavimento, un cassetto, o una scatola (un oggetto ci va dentro; una scatola sopra, oppure "Dentro").
+- **Tolte** le pagine di mobili, ripiani, scatole e oggetti e il foglio "Sposta" a menu: tutto passa dal 3D e da pochi fogli (contenuto della scatola, elenco del cassetto, modifica).
+- **Niente lettere** sopra i mobili: ogni mobile ha un nome facoltativo (es. "Scaffale degli attrezzi").
 
 ### Novità: forme base, sacchi, cassetti a elenco
 - **Oggetti**: niente più forme indovinate dal nome. Si sceglie una forma base (cubo, rettangolare, cilindro, sfera, ovale, cono) e si scrivono le misure in cm. Senza indicazioni l'oggetto è un cubetto grigio di 10 cm e il modulo suggerisce di completarlo.
