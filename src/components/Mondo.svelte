@@ -986,7 +986,11 @@
       // tocco sul pavimento vuoto: ci si sposta (e si toglie la selezione)
       vaiAlPunto(hit.punto3d);
       sel = null;
-    } else if (hit?.tipo === 'mobile') sel = { tipo: 'mobile', id: hit.id, qui: hit.qui };
+    } else if (hit?.tipo === 'mobile') {
+      sel = { tipo: 'mobile', id: hit.id, qui: hit.qui };
+      // toccando un mobile la telecamera va davanti a lui, per vederlo bene (solo la prima volta che lo si sceglie)
+      if (prima?.tipo !== 'mobile' || prima.id !== hit.id) inquadra(hit.id);
+    }
     else sel = hit ? { tipo: hit.tipo, id: hit.id } : null;
     // aprire/chiudere un cassetto richiede di ricostruire la scena
     const cassetto = (s: Sel | null) => s?.tipo === 'vano';
@@ -1132,7 +1136,10 @@
           const op = (mm.userData.op as number) ?? 1;
           mm.opacity = fuori ? op * 0.1 : op; mm.depthWrite = !fuori && op >= 1;
           // pieni = opachi: così il vetro delle finestre si disegna sempre dopo il muro (prima l'ordine cambiava ruotando e sfarfallava)
-          mm.transparent = fuori || op < 1;
+          const tr = fuori || op < 1;
+          // cambiare "transparent" richiede di ricompilare il materiale: senza, three.js continua a disegnarlo
+          // pieno (il muro risultava trasparente "nei dati" ma restava solido a schermo)
+          if (mm.transparent !== tr) { mm.transparent = tr; mm.needsUpdate = true; }
         }
       }
       // mobili davanti a ciò che si guarda: trasparenti (al massimo 12 volte al secondo)
@@ -1167,6 +1174,8 @@
       fantasma: () => (drag && 'ghost' in drag ? { x: drag.ghost.position.x, y: drag.ghost.position.y, z: drag.ghost.position.z, meta: drag.meta, problema: drag.problema } : null),
       pos: (id: string) => { const n = corrente?.nodi.get(id); if (!n) return null; const c = new THREE.Box3().setFromObject(n).getCenter(new THREE.Vector3()); return { x: c.x, y: c.y, z: c.z }; },
       seleziona: (id: string) => seleziona(id),
+      muriVisibili: (v: boolean) => { corrente?.muri.forEach((w) => { if (!v && w.materiali.some((x) => (x as THREE.MeshStandardMaterial).opacity < ((x.userData.op as number) ?? 1) * 0.5)) w.mesh.visible = false; if (v) w.mesh.visible = true; }); sporco = true; },
+      colpiCentro: () => { ray.setFromCamera(new THREE.Vector2(0, -0.2), camera); return ray.intersectObject(scene, true).slice(0, 6).map((h) => { const mt = (h.object as THREE.Mesh).material as THREE.MeshStandardMaterial; return { d: +h.distance.toFixed(2), tipo: h.object.type, op: Array.isArray(mt) ? 'arr' : mt?.opacity, tr: Array.isArray(mt) ? '' : mt?.transparent, col: Array.isArray(mt) ? '' : mt?.color?.getHexString(), u: Object.keys(h.object.userData).join(','), par: h.object.parent?.type, vis: h.object.visible }; }); },
       muriTrasparenti: () => corrente?.muri.filter((w) => w.materiali.some((x) => (x as THREE.MeshStandardMaterial).opacity < ((x.userData.op as number) ?? 1) * 0.5)).map((w) => w.normale.toArray().map(Math.round).join(',')) ?? [],
       velati: () => [...nascosti.keys()].map((n) => n.userData.nodoMobile ?? n.userData.nodoArredo ?? '?'),
       pezzi: (vanoId: string) => { const sup = superfici().find((q) => q.vanoId === vanoId); return sup ? layoutPezzi(vanoId, sup.wcm, undefined, sup.dcm).map((b) => ({ id: b.s ? 'S' + b.s.numero : b.o?.nome, x: b.x, z: b.z, y: b.y, w: b.w, d: b.d, h: b.h, pos: (b.s ?? b.o)?.posizione })) : null; },

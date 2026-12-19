@@ -137,7 +137,7 @@ export const scat = (id?: ID) => S.scatole.find((x) => x.id === id);
 export const ogg = (id?: ID) => S.oggetti.find((x) => x.id === id);
 
 /** Nome di un mobile: quello dato dall'utente, altrimenti il tipo (niente più lettere A, B, C). */
-export const nomeMobile = (m: Mobile) => m.nome?.trim() || ETICHETTA_TIPO[m.tipo];
+export const nomeMobile = (m: Mobile) => (m.nome?.trim() ? `${ETICHETTA_TIPO[m.tipo]} · ${m.nome.trim()}` : ETICHETTA_TIPO[m.tipo]);
 export const nomeScatola = (s: Scatola) => `Scatola ${s.numero}${s.scritta ? ' · ' + s.scritta : ''}`;
 
 /** Mobili veri del magazzino (senza il pavimento). */

@@ -4,6 +4,11 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Tutto si fa 
 
 ## Cosa fa già
 
+### Correzioni: muri e scaffali
+- **Muri da fuori**: ora si vede davvero attraverso. Prima il muro risultava trasparente "nei dati" ma il motore grafico lo disegnava ancora pieno (bisognava ricompilare il materiale quando passa da pieno a trasparente). C'è una prova automatica che confronta l'immagine con e senza il muro, da tutti e quattro i lati.
+- **Toccando un mobile** la telecamera torna a portarsi davanti a lui (come prima).
+- Il nome di un mobile è "Tipo · nome" (es. "Scaffale · lungo il muro").
+
 ### Novità: trasparenze chiare, interruttore dello spostamento, colori unici
 - **Muri**: diventano trasparenti quando la telecamera è fuori dalla stanza da quel lato (a qualunque altezza, anche dagli angoli). Da dentro restano pieni.
 - **Mobili ed elementi**: diventano un "fantasma" leggero solo se stanno proprio tra la telecamera e il punto guardato. Quelli in primo piano che non coprono niente restano pieni.
