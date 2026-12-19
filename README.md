@@ -4,12 +4,23 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Tutto si fa 
 
 ## Cosa fa già
 
+### Novità: catalogo di oggetti, niente più "elementi"
+- **Un solo modo per le cose a terra.** Gli "elementi" (pilastri, muri, caldaia, auto, bici, botti, damigiane…) ora sono oggetti come gli altri: si aggiungono con **+ → Oggetto**, si spostano trascinandoli (con ✥ acceso), si girano e coricano dalla barra. Quelli già inseriti vengono convertiti da soli, nello stesso punto e con le stesse misure (anche dai backup vecchi).
+- **Catalogo di 190+ oggetti con la loro forma**, in 8 categorie: orto e giardino (vanga, badile, zappa, rastrelli, forche, falce, cesoie, annaffiatoio, irroratori, avvolgitubo, tubo arrotolato, ala gocciolante, carriola, vasi, canne, reti…), macchine a motore (tosaerba, trattorino, motozappa, motocoltivatore, decespugliatore, motosega, soffiatore, biotrituratore, idropulitrice, generatore, compressore, betoniera, spaccalegna…), campagna e cantina (balle e rotoballe, mangiatoie, damigiane, botti, tini, torchio, fusti, taniche, cisternette, bancali, legna…), garage e officina (gomme e pile di gomme, cerchi, cric, cassette e carrelli attrezzi, trapani, morse, estintore, bombole, scale, prolunghe, latte di vernice…), veicoli, casa e pulizie (aspirapolvere a bidone, scope, mocio, secchi, rotoli di carta da cucina, carta igienica, acqua, stufette, valigie, sedie, materassi…), sport e tempo libero, impianti e struttura.
+- **Si ridimensiona tutto**, anche una sola misura (es. solo la lunghezza di una scala): il modello si stira per avere proprio quelle misure. Le **forme base** restano per tutto ciò che non è nel catalogo.
+- Nel modulo dell'oggetto: campo di ricerca nel catalogo (cerca anche per sinonimi: "rasaerba", "scottex", "pneumatico"…), categorie a scorrimento, misure tipiche già compilate, nome proposto. Le cose appese al muro (caldaia, quadro elettrico, contatore, boiler) hanno l'altezza da terra.
+- **"Compare nella ricerca"**: ogni oggetto ha l'interruttore. Impianti e struttura (caldaia, pilastri, muri, tubi, quadro elettrico…) partono spenti: si vedono nel 3D ma non escono cercando. Il tipo del catalogo aiuta la ricerca: "tosaerba" trova anche "Honda HRX".
+- Gli oggetti grandi a terra (auto, frigorifero, trattorino…) diventano trasparenti come i mobili quando coprono la vista, e si vedono nella pianta 2D (tratteggiati se appesi al muro).
+- Nuovo magazzino d'esempio **Rimessa** (9×6 m): attrezzi appoggiati al muro, macchine, tubi arrotolati impilati, damigiane, fieno, cassette impilate, caldaia e quadro elettrico.
+- Per vedere tutti i modelli: `npx vite` e poi `/strumenti/vetrina.html` (anche `?cat=orto` o `?k=tosaerba,zappa`).
+
 ### Esempi per il debug
-Oltre a Capannone e Cantina ci sono quattro magazzini (si rigenerano con `python3 strumenti/genera_esempi.py`):
+Oltre a Capannone e Cantina ci sono cinque magazzini (si rigenerano con `python3 strumenti/genera_esempi.py`):
 - **Garage** (6×3,5 m): auto, basculante, 4 gomme impilate (oggetti su oggetti), pila di 3 scatole a terra con un casco in cima, sacchi di pellet impilati.
 - **Soffitta** (soffitto a 1,90 m): armadio con scatole "sopra" quasi al soffitto, cassettiera con i cassetti pieni (elenco), valigie, scatola dentro scatola, file di scatole a terra.
 - **Officina** (8×6 m): muro interno e pilastri (trasparenze), banco a 2 piani con pile miste (scatola su oggetto, oggetto su scatola), pannello forato pieno, scaffale di legno col cappello e sacchi sopra, cassettiera alta con 8 cassetti, zona con fusti, bidoni, botte e barattolo, cassette impilate a terra.
 - **Deposito** (15×10 m): prova di carico, 8 scaffaloni pieni (~250 scatole di ogni tipo) e 4 pallet con sacchi.
+- **Rimessa** (9×6 m): orto e campagna, tutto dal catalogo.
 
 ### Correzioni: muri e scaffali
 - **Muri da fuori**: ora si vede davvero attraverso. Prima il muro risultava trasparente "nei dati" ma il motore grafico lo disegnava ancora pieno (bisognava ricompilare il materiale quando passa da pieno a trasparente). C'è una prova automatica che confronta l'immagine con e senza il muro, da tutti e quattro i lati.
@@ -176,7 +187,9 @@ src/
     types.ts          modello dei dati (Magazzino, Mobile, Vano, Scatola, Oggetto, …)
     store.svelte.ts   database locale (Dexie/IndexedDB), stato in memoria, tutte le operazioni
     esempi.ts/.json   dati di esempio (capannone e cantina)
-    geometria.ts      misure, struttura dei mobili a colonne, modelli, aperture, elementi (funzioni pure)
+    geometria.ts      misure, struttura dei mobili a colonne, modelli, aperture (funzioni pure)
+    catalogo.ts       catalogo degli oggetti con forma propria (pezzi semplici come dati, in cm)
+    contenitori.ts    modelli 3D di scatole, sacchi, oggetti e oggetti del catalogo
     scena3d.ts        costruzione della scena 3D dai dati
     ricerca.ts        indice di ricerca (MiniSearch) con tolleranza agli errori
     nav.svelte.ts     navigazione a pila + tasto indietro + fogli + avvisi

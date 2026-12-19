@@ -250,6 +250,36 @@
    ],
    "pavimento": "cemento",
    "materialeMuri": "lamiera"
+  },
+  {
+   "id": "277e0252-475b-5fac-962a-3077b1106f2b",
+   "nome": "Rimessa",
+   "larghezza": 900,
+   "profondita": 600,
+   "altezza": 320,
+   "creato": 1766000000000,
+   "aperture": [
+    {
+     "id": "eb2acbb4-bd0b-5e4e-8751-a8426ad3cd21",
+     "tipo": "portone",
+     "lato": "sotto",
+     "pos": 650,
+     "larghezza": 220,
+     "altezza": 260,
+     "quota": 0
+    },
+    {
+     "id": "035e6fde-d11f-555c-9749-4aaaad8dc9c4",
+     "tipo": "finestra",
+     "lato": "sopra",
+     "pos": 600,
+     "larghezza": 100,
+     "altezza": 80,
+     "quota": 180
+    }
+   ],
+   "pavimento": "terra battuta",
+   "materialeMuri": "mattoni"
   }
  ],
  "mobili": [
@@ -625,7 +655,7 @@
    "codice": "H",
    "nRipiani": 0,
    "nCassetti": 0,
-   "x": 260,
+   "x": 420,
    "y": 690,
    "rotazione": 0,
    "creato": 1,
@@ -670,7 +700,7 @@
    "codice": "A",
    "nRipiani": 0,
    "nCassetti": 0,
-   "x": 120,
+   "x": 172,
    "y": 22,
    "rotazione": 0,
    "creato": 1,
@@ -2052,6 +2082,61 @@
     }
    ],
    "colore": "#2f4f7a"
+  },
+  {
+   "id": "9b56c429-7f54-588f-b118-dac0fe637cdd",
+   "magazzinoId": "277e0252-475b-5fac-962a-3077b1106f2b",
+   "tipo": "pavimento",
+   "codice": "",
+   "nRipiani": 0,
+   "nCassetti": 0,
+   "larghezza": 900,
+   "profondita": 600,
+   "altezza": 1,
+   "x": 450.0,
+   "y": 300.0,
+   "rotazione": 0,
+   "z": 0,
+   "creato": 1766000000000
+  },
+  {
+   "id": "c7b793e8-2233-50c6-b96b-b7f76f4577fd",
+   "magazzinoId": "277e0252-475b-5fac-962a-3077b1106f2b",
+   "tipo": "scaffale",
+   "codice": "SC",
+   "nRipiani": 0,
+   "nCassetti": 0,
+   "x": 22,
+   "y": 470,
+   "rotazione": 270,
+   "creato": 1766000000000,
+   "materiale": "metallo",
+   "profondita": 40,
+   "fianchi": "aperti",
+   "colonne": [
+    {
+     "larghezza": 92,
+     "ante": "nessuna",
+     "elementi": [
+      {
+       "tipo": "ripiano",
+       "altezza": 40
+      },
+      {
+       "tipo": "ripiano",
+       "altezza": 40
+      },
+      {
+       "tipo": "ripiano",
+       "altezza": 40
+      },
+      {
+       "tipo": "ripiano",
+       "altezza": 40
+      }
+     ]
+    }
+   ]
   }
  ],
  "vani": [
@@ -3947,6 +4032,45 @@
    "indice": 5,
    "nome": "Colonna 3, 5° ripiano",
    "colonna": 3
+  },
+  {
+   "id": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "mobileId": "9b56c429-7f54-588f-b118-dac0fe637cdd",
+   "tipo": "zona",
+   "indice": 1,
+   "nome": "A terra"
+  },
+  {
+   "id": "ffe92172-401e-5c30-b65b-7172ec3af037",
+   "mobileId": "c7b793e8-2233-50c6-b96b-b7f76f4577fd",
+   "tipo": "ripiano",
+   "indice": 1,
+   "nome": "1° ripiano",
+   "colonna": 1
+  },
+  {
+   "id": "3c52463c-2ed8-5df7-a843-aa47809894a0",
+   "mobileId": "c7b793e8-2233-50c6-b96b-b7f76f4577fd",
+   "tipo": "ripiano",
+   "indice": 2,
+   "nome": "2° ripiano",
+   "colonna": 1
+  },
+  {
+   "id": "3cefe9c4-9eca-5803-b2bc-d263a9549f8b",
+   "mobileId": "c7b793e8-2233-50c6-b96b-b7f76f4577fd",
+   "tipo": "ripiano",
+   "indice": 3,
+   "nome": "3° ripiano",
+   "colonna": 1
+  },
+  {
+   "id": "16a29c6f-5ffd-5f25-b55f-e6129074d8f7",
+   "mobileId": "c7b793e8-2233-50c6-b96b-b7f76f4577fd",
+   "tipo": "ripiano",
+   "indice": 4,
+   "nome": "4° ripiano",
+   "colonna": 1
   }
  ],
  "scatole": [
@@ -7823,6 +7947,42 @@
    "posizione": {
     "sopraId": "de263300-6f9a-5f9b-967b-50bcdd25c21d"
    }
+  },
+  {
+   "id": "72a618eb-ee5c-5070-8e80-bea3055f9fd5",
+   "numero": 701,
+   "vanoId": "ffe92172-401e-5c30-b65b-7172ec3af037",
+   "forma": "cassetta",
+   "materiale": "plastica",
+   "larghezza": 30,
+   "altezza": 15,
+   "profondita": 20,
+   "aggiornato": 1766000000000,
+   "scritta": "Semi"
+  },
+  {
+   "id": "53985822-7eb0-55f9-a48e-e2a210de2258",
+   "numero": 702,
+   "vanoId": "ffe92172-401e-5c30-b65b-7172ec3af037",
+   "forma": "scatola",
+   "materiale": "plastica",
+   "larghezza": 40,
+   "altezza": 25,
+   "profondita": 30,
+   "aggiornato": 1766000000000,
+   "scritta": "Concimi"
+  },
+  {
+   "id": "d1240c8b-f5d2-5c4d-bd47-4972b64c62ee",
+   "numero": 703,
+   "vanoId": "3c52463c-2ed8-5df7-a843-aa47809894a0",
+   "forma": "scatola",
+   "materiale": "cartone",
+   "larghezza": 30,
+   "altezza": 15,
+   "profondita": 20,
+   "aggiornato": 1766000000000,
+   "scritta": "Legature"
   }
  ],
  "oggetti": [
@@ -8018,6 +8178,242 @@
    "aggiornato": 1797642228177
   },
   {
+   "id": "c87ce406-1be1-4908-9bf6-b9876848ab9a",
+   "nome": "Pilastro",
+   "vanoId": "f1000000-0000-4000-8000-000000000011",
+   "modello": "pilastro",
+   "misure": {
+    "l": 30,
+    "p": 30,
+    "h": 320
+   },
+   "aggiornato": 1,
+   "posizione": {
+    "x": 485,
+    "profondita": 525
+   }
+  },
+  {
+   "id": "b04dc883-0b32-42b0-a5a0-f5706b581fca",
+   "nome": "Auto",
+   "vanoId": "f1000000-0000-4000-8000-000000000011",
+   "modello": "auto",
+   "misure": {
+    "l": 180,
+    "p": 420,
+    "h": 150
+   },
+   "aggiornato": 1,
+   "colore": "#5a6b80",
+   "posizione": {
+    "x": 670,
+    "profondita": 30
+   }
+  },
+  {
+   "id": "62a7adcb-3fcb-4b0d-8cd1-b72a1ac0a310",
+   "nome": "Caldaia",
+   "vanoId": "f1000000-0000-4000-8000-000000000011",
+   "modello": "caldaia",
+   "misure": {
+    "l": 45,
+    "p": 35,
+    "h": 75
+   },
+   "aggiornato": 1,
+   "rotazione": 90,
+   "quota": 120,
+   "posizione": {
+    "x": 12,
+    "profondita": 658
+   }
+  },
+  {
+   "id": "20778537-5eb4-45ac-b592-80adf39736a5",
+   "nome": "Lavatrice",
+   "vanoId": "f1000000-0000-4000-8000-000000000011",
+   "modello": "lavatrice",
+   "misure": {
+    "l": 60,
+    "p": 60,
+    "h": 85
+   },
+   "aggiornato": 1,
+   "posizione": {
+    "x": 90,
+    "profondita": 740
+   }
+  },
+  {
+   "id": "ef32a9ad-8cb3-46d9-a742-9c3f6625a580",
+   "nome": "Botte",
+   "vanoId": "f1000000-0000-4000-8000-000000000011",
+   "modello": "botte",
+   "misure": {
+    "l": 70,
+    "p": 90,
+    "h": 70
+   },
+   "aggiornato": 1,
+   "rotazione": 90,
+   "posizione": {
+    "x": 75,
+    "profondita": 0
+   }
+  },
+  {
+   "id": "27ddbd6b-48e0-4fb9-be23-cf5e92615558",
+   "nome": "Damigiana",
+   "vanoId": "f1000000-0000-4000-8000-000000000011",
+   "modello": "damigiana",
+   "misure": {
+    "l": 45,
+    "p": 45,
+    "h": 60
+   },
+   "aggiornato": 1,
+   "posizione": {
+    "x": 168,
+    "profondita": 0
+   }
+  },
+  {
+   "id": "a72f3156-d2e2-45df-9d10-f357b6c84086",
+   "nome": "Bici appesa",
+   "vanoId": "f1000000-0000-4000-8000-000000000011",
+   "modello": "bicicletta",
+   "misure": {
+    "l": 60,
+    "p": 175,
+    "h": 105
+   },
+   "aggiornato": 1,
+   "rotazione": 90,
+   "rotX": 90,
+   "quota": 25,
+   "posizione": {
+    "x": 178,
+    "profondita": 80
+   }
+  },
+  {
+   "id": "05ea4e2c-b316-4ef0-a1eb-faf2eacc1cac",
+   "nome": "Tubo / impianto",
+   "vanoId": "f1000000-0000-4000-8000-000000000011",
+   "modello": "tubo",
+   "misure": {
+    "l": 1000,
+    "p": 10,
+    "h": 10
+   },
+   "aggiornato": 1,
+   "quota": 280,
+   "posizione": {
+    "x": 0,
+    "profondita": 783
+   }
+  },
+  {
+   "id": "51fbf48a-198c-42bb-a4bd-48cc7a57e811",
+   "nome": "Botte",
+   "vanoId": "f1000000-0000-4000-8000-000000000012",
+   "modello": "botte",
+   "misure": {
+    "l": 70,
+    "p": 100,
+    "h": 70
+   },
+   "aggiornato": 1,
+   "rotazione": 90,
+   "posizione": {
+    "x": 250,
+    "profondita": 62
+   }
+  },
+  {
+   "id": "006499b5-8863-4b3a-aabb-acd072b3a794",
+   "nome": "Botte",
+   "vanoId": "f1000000-0000-4000-8000-000000000012",
+   "modello": "botte",
+   "misure": {
+    "l": 60,
+    "p": 80,
+    "h": 60
+   },
+   "aggiornato": 1,
+   "rotazione": 90,
+   "posizione": {
+    "x": 260,
+    "profondita": 150
+   }
+  },
+  {
+   "id": "5e686d2c-0f0e-4f7a-8cc5-6480baf6d1f8",
+   "nome": "Damigiana",
+   "vanoId": "f1000000-0000-4000-8000-000000000012",
+   "modello": "damigiana",
+   "misure": {
+    "l": 45,
+    "p": 45,
+    "h": 60
+   },
+   "aggiornato": 1,
+   "posizione": {
+    "x": 178,
+    "profondita": 18
+   }
+  },
+  {
+   "id": "dfbab4e2-cf33-4e7d-815f-384e130a38d3",
+   "nome": "Damigiana",
+   "vanoId": "f1000000-0000-4000-8000-000000000012",
+   "modello": "damigiana",
+   "misure": {
+    "l": 45,
+    "p": 45,
+    "h": 60
+   },
+   "aggiornato": 1,
+   "posizione": {
+    "x": 228,
+    "profondita": 12
+   }
+  },
+  {
+   "id": "ed056429-6726-4dd7-ab66-5f47bc17e6c0",
+   "nome": "Scala / gradini",
+   "vanoId": "f1000000-0000-4000-8000-000000000012",
+   "modello": "gradini",
+   "misure": {
+    "l": 90,
+    "p": 120,
+    "h": 120
+   },
+   "aggiornato": 1,
+   "posizione": {
+    "x": 0,
+    "profondita": 180
+   }
+  },
+  {
+   "id": "f8f9513f-d720-5534-9280-ae0d8c21f9d5",
+   "nome": "Auto",
+   "vanoId": "f304c006-d444-5d0c-9103-428acad76b16",
+   "modello": "auto",
+   "misure": {
+    "l": 180,
+    "p": 430,
+    "h": 150
+   },
+   "aggiornato": 1766000000000,
+   "colore": "#8a1f1f",
+   "rotazione": 90,
+   "posizione": {
+    "x": 115,
+    "profondita": 85
+   }
+  },
+  {
    "id": "b1cf1539-9bf9-5e00-88ae-eb6d56c71b0f",
    "nome": "Catene neve 9mm",
    "scatolaId": "1d95233a-e7c9-5fc1-bbd6-4afc86f39f0d",
@@ -8116,14 +8512,9 @@
    "id": "0553bcef-e9f1-54ad-8857-174a2bb2ed71",
    "nome": "Gomma invernale",
    "aggiornato": 1766000000000,
-   "colore": "#3a3d44",
+   "modello": "gomma",
+   "rotZ": 90,
    "vanoId": "f304c006-d444-5d0c-9103-428acad76b16",
-   "forma": "cilindro",
-   "misure": {
-    "l": 62,
-    "p": 62,
-    "h": 20
-   },
    "posizione": {
     "x": 30,
     "profondita": 230
@@ -8133,14 +8524,9 @@
    "id": "e2ac2734-a462-5edc-ae8d-5fdb6ba72365",
    "nome": "Gomma invernale",
    "aggiornato": 1766000000000,
-   "colore": "#3a3d44",
+   "modello": "gomma",
+   "rotZ": 90,
    "vanoId": "f304c006-d444-5d0c-9103-428acad76b16",
-   "forma": "cilindro",
-   "misure": {
-    "l": 62,
-    "p": 62,
-    "h": 20
-   },
    "posizione": {
     "sopraId": "0553bcef-e9f1-54ad-8857-174a2bb2ed71"
    }
@@ -8149,14 +8535,9 @@
    "id": "1901cf16-962f-57b0-b2d8-8d7e4574499c",
    "nome": "Gomma invernale",
    "aggiornato": 1766000000000,
-   "colore": "#3a3d44",
+   "modello": "gomma",
+   "rotZ": 90,
    "vanoId": "f304c006-d444-5d0c-9103-428acad76b16",
-   "forma": "cilindro",
-   "misure": {
-    "l": 62,
-    "p": 62,
-    "h": 20
-   },
    "posizione": {
     "sopraId": "e2ac2734-a462-5edc-ae8d-5fdb6ba72365"
    }
@@ -8165,14 +8546,9 @@
    "id": "7243bd0a-cd19-5081-8b2e-8191925a1099",
    "nome": "Gomma invernale",
    "aggiornato": 1766000000000,
-   "colore": "#3a3d44",
+   "modello": "gomma",
+   "rotZ": 90,
    "vanoId": "f304c006-d444-5d0c-9103-428acad76b16",
-   "forma": "cilindro",
-   "misure": {
-    "l": 62,
-    "p": 62,
-    "h": 20
-   },
    "posizione": {
     "sopraId": "1901cf16-962f-57b0-b2d8-8d7e4574499c"
    }
@@ -8200,14 +8576,9 @@
    "id": "7cc53ed3-96dc-5faa-90b6-fce410a8d857",
    "nome": "Casco moto",
    "aggiornato": 1766000000000,
+   "modello": "casco",
    "colore": "#e8e6e0",
    "vanoId": "f304c006-d444-5d0c-9103-428acad76b16",
-   "forma": "sfera",
-   "misure": {
-    "l": 28,
-    "p": 28,
-    "h": 28
-   },
    "posizione": {
     "sopraId": "d9515da5-55a7-5e18-a57a-9feb6a3db660"
    }
@@ -8216,17 +8587,57 @@
    "id": "be6ff1f5-40c6-56c1-be1f-1073742edc6f",
    "nome": "Tanica benzina",
    "aggiornato": 1766000000000,
-   "colore": "#c23a2b",
+   "modello": "tanica",
    "vanoId": "f304c006-d444-5d0c-9103-428acad76b16",
-   "forma": "parallelepipedo",
-   "misure": {
-    "l": 30,
-    "p": 18,
-    "h": 35
-   },
    "posizione": {
     "x": 160,
     "profondita": 45
+   }
+  },
+  {
+   "id": "aad57245-7124-5ea8-adac-501e1c17a2bc",
+   "nome": "Bici da corsa",
+   "aggiornato": 1766000000000,
+   "modello": "bicicletta",
+   "rotazione": 0,
+   "colore": "#c23a2b",
+   "vanoId": "f304c006-d444-5d0c-9103-428acad76b16",
+   "posizione": {
+    "x": 545,
+    "profondita": 170
+   }
+  },
+  {
+   "id": "297d4802-d678-5de1-9c69-1494bed75e15",
+   "nome": "Aspiratutto",
+   "aggiornato": 1766000000000,
+   "modello": "aspirapolvere-bidone",
+   "vanoId": "f304c006-d444-5d0c-9103-428acad76b16",
+   "posizione": {
+    "x": 240,
+    "profondita": 290
+   }
+  },
+  {
+   "id": "a4f31dc4-a3bc-52a5-ab77-349b87deaca0",
+   "nome": "Scopa",
+   "aggiornato": 1766000000000,
+   "modello": "scopa",
+   "vanoId": "f304c006-d444-5d0c-9103-428acad76b16",
+   "posizione": {
+    "x": 300,
+    "profondita": 330
+   }
+  },
+  {
+   "id": "a670dd1c-a8ef-586d-877f-44e4650b8e57",
+   "nome": "Idropulitrice",
+   "aggiornato": 1766000000000,
+   "modello": "idropulitrice",
+   "vanoId": "f304c006-d444-5d0c-9103-428acad76b16",
+   "posizione": {
+    "x": 200,
+    "profondita": 10
    }
   },
   {
@@ -8435,6 +8846,107 @@
    }
   },
   {
+   "id": "152fcf9d-5eeb-58dd-b3a0-643765bdebaf",
+   "nome": "tramezzo",
+   "vanoId": "d23b69f5-fcc1-5c09-b8e2-dfb6c8237965",
+   "modello": "muro",
+   "misure": {
+    "l": 15,
+    "p": 260,
+    "h": 300
+   },
+   "aggiornato": 1766000000000,
+   "posizione": {
+    "x": 392,
+    "profondita": 170
+   }
+  },
+  {
+   "id": "ebcde01e-aa16-5894-83db-2b2db5f11e32",
+   "nome": "Pilastro",
+   "vanoId": "d23b69f5-fcc1-5c09-b8e2-dfb6c8237965",
+   "modello": "pilastro",
+   "misure": {
+    "l": 35,
+    "p": 35,
+    "h": 350
+   },
+   "aggiornato": 1766000000000,
+   "posizione": {
+    "x": 182,
+    "profondita": 282
+   }
+  },
+  {
+   "id": "144fb679-2349-531c-a10c-de76b9237749",
+   "nome": "Pilastro",
+   "vanoId": "d23b69f5-fcc1-5c09-b8e2-dfb6c8237965",
+   "modello": "pilastro",
+   "misure": {
+    "l": 35,
+    "p": 35,
+    "h": 350
+   },
+   "aggiornato": 1766000000000,
+   "posizione": {
+    "x": 582,
+    "profondita": 282
+   }
+  },
+  {
+   "id": "1311c156-5a74-5a54-9a60-2c701fb0c2fe",
+   "nome": "Termosifone",
+   "vanoId": "d23b69f5-fcc1-5c09-b8e2-dfb6c8237965",
+   "modello": "termosifone",
+   "misure": {
+    "l": 100,
+    "p": 10,
+    "h": 60
+   },
+   "aggiornato": 1766000000000,
+   "rotazione": 270,
+   "quota": 15,
+   "posizione": {
+    "x": 7,
+    "profondita": 350
+   }
+  },
+  {
+   "id": "574e7fc4-abc8-5fa6-b99c-526d208a702b",
+   "nome": "Quadro elettrico",
+   "vanoId": "d23b69f5-fcc1-5c09-b8e2-dfb6c8237965",
+   "modello": "quadro-elettrico",
+   "misure": {
+    "l": 40,
+    "p": 12,
+    "h": 50
+   },
+   "aggiornato": 1766000000000,
+   "rotazione": 270,
+   "quota": 150,
+   "posizione": {
+    "x": 6,
+    "profondita": 60
+   }
+  },
+  {
+   "id": "29a680bf-7cc3-5f4d-b6c7-f41447c27f47",
+   "nome": "Scala a pioli",
+   "vanoId": "d23b69f5-fcc1-5c09-b8e2-dfb6c8237965",
+   "modello": "scala-pioli",
+   "misure": {
+    "l": 45,
+    "p": 12,
+    "h": 220
+   },
+   "aggiornato": 1766000000000,
+   "rotazione": 90,
+   "posizione": {
+    "x": 774,
+    "profondita": 458
+   }
+  },
+  {
    "id": "f114b9c6-cdf7-5e11-b7f3-b0eeb2e3c447",
    "nome": "Martello",
    "aggiornato": 1766000000000,
@@ -8624,6 +9136,70 @@
    "scatolaId": "b2eda477-5601-5a1b-87e1-bff93236f233",
    "aggiornato": 1766000000000,
    "quantita": 50
+  },
+  {
+   "id": "46b96933-e006-59df-81fc-51657fdc1c0c",
+   "nome": "Pilastro",
+   "vanoId": "42cfb98d-2fab-5938-92d1-1a82a77af88b",
+   "modello": "pilastro",
+   "misure": {
+    "l": 40,
+    "p": 40,
+    "h": 500
+   },
+   "aggiornato": 1766000000000,
+   "posizione": {
+    "x": 355,
+    "profondita": 480
+   }
+  },
+  {
+   "id": "86bea913-509e-5812-bec5-1012ca394975",
+   "nome": "Pilastro",
+   "vanoId": "42cfb98d-2fab-5938-92d1-1a82a77af88b",
+   "modello": "pilastro",
+   "misure": {
+    "l": 40,
+    "p": 40,
+    "h": 500
+   },
+   "aggiornato": 1766000000000,
+   "posizione": {
+    "x": 605,
+    "profondita": 480
+   }
+  },
+  {
+   "id": "b0b6a376-2fec-50b1-b2ff-5e3ff7a538dd",
+   "nome": "Pilastro",
+   "vanoId": "42cfb98d-2fab-5938-92d1-1a82a77af88b",
+   "modello": "pilastro",
+   "misure": {
+    "l": 40,
+    "p": 40,
+    "h": 500
+   },
+   "aggiornato": 1766000000000,
+   "posizione": {
+    "x": 855,
+    "profondita": 480
+   }
+  },
+  {
+   "id": "865a988b-ae3b-503c-94cb-476c0a7a2d44",
+   "nome": "Pilastro",
+   "vanoId": "42cfb98d-2fab-5938-92d1-1a82a77af88b",
+   "modello": "pilastro",
+   "misure": {
+    "l": 40,
+    "p": 40,
+    "h": 500
+   },
+   "aggiornato": 1766000000000,
+   "posizione": {
+    "x": 1105,
+    "profondita": 480
+   }
   },
   {
    "id": "7f58b453-8ae6-5a41-abb3-34d1c72dce95",
@@ -10399,341 +10975,778 @@
     "x": 1420,
     "profondita": 300
    }
-  }
- ],
- "arredi": [
-  {
-   "id": "c87ce406-1be1-4908-9bf6-b9876848ab9a",
-   "magazzinoId": "ca6c5f45-6085-4b42-b1b5-7669c9afaab6",
-   "tipo": "pilastro",
-   "x": 500,
-   "y": 260,
-   "z": 0,
-   "larghezza": 30,
-   "profondita": 30,
-   "altezza": 320,
-   "rotazione": 0,
-   "creato": 1
   },
   {
-   "id": "b04dc883-0b32-42b0-a5a0-f5706b581fca",
-   "magazzinoId": "ca6c5f45-6085-4b42-b1b5-7669c9afaab6",
-   "tipo": "auto",
-   "x": 760,
-   "y": 560,
-   "z": 0,
-   "larghezza": 180,
-   "profondita": 420,
-   "altezza": 150,
-   "rotazione": 0,
-   "creato": 1,
-   "colore": "#5a6b80"
+   "id": "0832680b-00d3-558a-85b9-16c0ac877eb6",
+   "nome": "Bancale vuoto",
+   "aggiornato": 1766000000000,
+   "modello": "pallet",
+   "vanoId": "42cfb98d-2fab-5938-92d1-1a82a77af88b",
+   "posizione": {
+    "x": 1360,
+    "profondita": 20
+   }
   },
   {
-   "id": "62a7adcb-3fcb-4b0d-8cd1-b72a1ac0a310",
-   "magazzinoId": "ca6c5f45-6085-4b42-b1b5-7669c9afaab6",
-   "tipo": "caldaia",
-   "x": 30,
-   "y": 120,
-   "z": 120,
-   "larghezza": 45,
-   "profondita": 35,
-   "altezza": 75,
-   "rotazione": 90,
-   "creato": 1
+   "id": "9ff6d2eb-f4f7-5645-abde-2163c9aaa1c0",
+   "nome": "Bancale vuoto",
+   "aggiornato": 1766000000000,
+   "modello": "pallet",
+   "vanoId": "42cfb98d-2fab-5938-92d1-1a82a77af88b",
+   "posizione": {
+    "sopraId": "0832680b-00d3-558a-85b9-16c0ac877eb6"
+   }
   },
   {
-   "id": "20778537-5eb4-45ac-b592-80adf39736a5",
-   "magazzinoId": "ca6c5f45-6085-4b42-b1b5-7669c9afaab6",
-   "tipo": "lavatrice",
-   "x": 120,
-   "y": 30,
-   "z": 0,
-   "larghezza": 60,
-   "profondita": 60,
-   "altezza": 85,
-   "rotazione": 0,
-   "creato": 1
-  },
-  {
-   "id": "ef32a9ad-8cb3-46d9-a742-9c3f6625a580",
-   "magazzinoId": "ca6c5f45-6085-4b42-b1b5-7669c9afaab6",
-   "tipo": "botte",
-   "x": 120,
-   "y": 780,
-   "z": 0,
-   "larghezza": 70,
-   "profondita": 90,
-   "altezza": 70,
-   "rotazione": 90,
-   "creato": 1
-  },
-  {
-   "id": "27ddbd6b-48e0-4fb9-be23-cf5e92615558",
-   "magazzinoId": "ca6c5f45-6085-4b42-b1b5-7669c9afaab6",
-   "tipo": "damigiana",
-   "x": 190,
-   "y": 785,
-   "z": 0,
-   "larghezza": 45,
-   "profondita": 45,
-   "altezza": 60,
-   "rotazione": 0,
-   "creato": 1
-  },
-  {
-   "id": "a72f3156-d2e2-45df-9d10-f357b6c84086",
-   "magazzinoId": "ca6c5f45-6085-4b42-b1b5-7669c9afaab6",
-   "tipo": "bicicletta",
-   "x": 230,
-   "y": 690,
-   "z": 25,
-   "larghezza": 60,
-   "profondita": 175,
-   "altezza": 105,
-   "rotazione": 90,
-   "creato": 1,
-   "rotX": 90,
-   "nome": "Bici appesa"
-  },
-  {
-   "id": "05ea4e2c-b316-4ef0-a1eb-faf2eacc1cac",
-   "magazzinoId": "ca6c5f45-6085-4b42-b1b5-7669c9afaab6",
-   "tipo": "tubo",
-   "x": 500,
-   "y": 12,
-   "z": 280,
-   "larghezza": 1000,
-   "profondita": 10,
-   "altezza": 10,
-   "rotazione": 0,
-   "creato": 1
-  },
-  {
-   "id": "51fbf48a-198c-42bb-a4bd-48cc7a57e811",
-   "magazzinoId": "21fbcf88-09ea-4b31-8ae0-f930014fcfe2",
-   "tipo": "botte",
-   "x": 300,
-   "y": 220,
-   "z": 0,
-   "larghezza": 70,
-   "profondita": 100,
-   "altezza": 70,
-   "rotazione": 90,
-   "creato": 1
-  },
-  {
-   "id": "006499b5-8863-4b3a-aabb-acd072b3a794",
-   "magazzinoId": "21fbcf88-09ea-4b31-8ae0-f930014fcfe2",
-   "tipo": "botte",
-   "x": 300,
-   "y": 120,
-   "z": 0,
-   "larghezza": 60,
-   "profondita": 80,
-   "altezza": 60,
-   "rotazione": 90,
-   "creato": 1
-  },
-  {
-   "id": "5e686d2c-0f0e-4f7a-8cc5-6480baf6d1f8",
-   "magazzinoId": "21fbcf88-09ea-4b31-8ae0-f930014fcfe2",
-   "tipo": "damigiana",
-   "x": 200,
-   "y": 260,
-   "z": 0,
-   "larghezza": 45,
-   "profondita": 45,
-   "altezza": 60,
-   "rotazione": 0,
-   "creato": 1
-  },
-  {
-   "id": "dfbab4e2-cf33-4e7d-815f-384e130a38d3",
-   "magazzinoId": "21fbcf88-09ea-4b31-8ae0-f930014fcfe2",
-   "tipo": "damigiana",
-   "x": 250,
-   "y": 265,
-   "z": 0,
-   "larghezza": 45,
-   "profondita": 45,
-   "altezza": 60,
-   "rotazione": 0,
-   "creato": 1
-  },
-  {
-   "id": "ed056429-6726-4dd7-ab66-5f47bc17e6c0",
-   "magazzinoId": "21fbcf88-09ea-4b31-8ae0-f930014fcfe2",
-   "tipo": "gradini",
-   "x": 30,
-   "y": 60,
-   "z": 0,
-   "larghezza": 90,
-   "profondita": 120,
-   "altezza": 120,
-   "rotazione": 0,
-   "creato": 1
-  },
-  {
-   "id": "f8f9513f-d720-5534-9280-ae0d8c21f9d5",
-   "magazzinoId": "89d78311-70c8-548c-a212-2bacfe99894c",
-   "tipo": "auto",
-   "x": 330,
-   "y": 175,
-   "z": 0,
-   "larghezza": 180,
-   "profondita": 430,
-   "altezza": 150,
-   "rotazione": 90,
-   "creato": 1766000000000,
-   "colore": "#8a1f1f"
-  },
-  {
-   "id": "152fcf9d-5eeb-58dd-b3a0-643765bdebaf",
-   "magazzinoId": "7b1f85b3-f93a-5990-80b4-295344de7164",
-   "tipo": "muro",
-   "x": 400,
-   "y": 300,
-   "z": 0,
-   "larghezza": 15,
-   "profondita": 260,
-   "altezza": 300,
-   "rotazione": 0,
-   "creato": 1766000000000,
-   "nome": "tramezzo"
-  },
-  {
-   "id": "ebcde01e-aa16-5894-83db-2b2db5f11e32",
-   "magazzinoId": "7b1f85b3-f93a-5990-80b4-295344de7164",
-   "tipo": "pilastro",
-   "x": 200,
-   "y": 300,
-   "z": 0,
-   "larghezza": 35,
-   "profondita": 35,
-   "altezza": 350,
-   "rotazione": 0,
-   "creato": 1766000000000
-  },
-  {
-   "id": "144fb679-2349-531c-a10c-de76b9237749",
-   "magazzinoId": "7b1f85b3-f93a-5990-80b4-295344de7164",
-   "tipo": "pilastro",
-   "x": 600,
-   "y": 300,
-   "z": 0,
-   "larghezza": 35,
-   "profondita": 35,
-   "altezza": 350,
-   "rotazione": 0,
-   "creato": 1766000000000
-  },
-  {
-   "id": "1311c156-5a74-5a54-9a60-2c701fb0c2fe",
-   "magazzinoId": "7b1f85b3-f93a-5990-80b4-295344de7164",
-   "tipo": "termosifone",
-   "x": 12,
-   "y": 200,
-   "z": 15,
-   "larghezza": 100,
-   "profondita": 10,
-   "altezza": 60,
-   "rotazione": 270,
-   "creato": 1766000000000
-  },
-  {
-   "id": "574e7fc4-abc8-5fa6-b99c-526d208a702b",
-   "magazzinoId": "7b1f85b3-f93a-5990-80b4-295344de7164",
-   "tipo": "quadro-elettrico",
-   "x": 12,
-   "y": 520,
-   "z": 150,
-   "larghezza": 40,
-   "profondita": 12,
-   "altezza": 50,
-   "rotazione": 270,
-   "creato": 1766000000000
-  },
-  {
-   "id": "29a680bf-7cc3-5f4d-b6c7-f41447c27f47",
-   "magazzinoId": "7b1f85b3-f93a-5990-80b4-295344de7164",
-   "tipo": "scala-pioli",
-   "x": 780,
-   "y": 120,
-   "z": 0,
-   "larghezza": 45,
-   "profondita": 12,
-   "altezza": 220,
-   "rotazione": 90,
-   "creato": 1766000000000
-  },
-  {
-   "id": "46b96933-e006-59df-81fc-51657fdc1c0c",
-   "magazzinoId": "f9dbe99b-ab30-5cff-8b89-2ee15be18384",
-   "tipo": "pilastro",
-   "x": 375,
-   "y": 500,
-   "z": 0,
-   "larghezza": 40,
-   "profondita": 40,
-   "altezza": 500,
-   "rotazione": 0,
-   "creato": 1766000000000
-  },
-  {
-   "id": "86bea913-509e-5812-bec5-1012ca394975",
-   "magazzinoId": "f9dbe99b-ab30-5cff-8b89-2ee15be18384",
-   "tipo": "pilastro",
-   "x": 625,
-   "y": 500,
-   "z": 0,
-   "larghezza": 40,
-   "profondita": 40,
-   "altezza": 500,
-   "rotazione": 0,
-   "creato": 1766000000000
-  },
-  {
-   "id": "b0b6a376-2fec-50b1-b2ff-5e3ff7a538dd",
-   "magazzinoId": "f9dbe99b-ab30-5cff-8b89-2ee15be18384",
-   "tipo": "pilastro",
-   "x": 875,
-   "y": 500,
-   "z": 0,
-   "larghezza": 40,
-   "profondita": 40,
-   "altezza": 500,
-   "rotazione": 0,
-   "creato": 1766000000000
-  },
-  {
-   "id": "865a988b-ae3b-503c-94cb-476c0a7a2d44",
-   "magazzinoId": "f9dbe99b-ab30-5cff-8b89-2ee15be18384",
-   "tipo": "pilastro",
-   "x": 1125,
-   "y": 500,
-   "z": 0,
-   "larghezza": 40,
-   "profondita": 40,
-   "altezza": 500,
-   "rotazione": 0,
-   "creato": 1766000000000
+   "id": "3f6b4e7a-9f10-5825-93d0-c58f5f335ca5",
+   "nome": "Bancale vuoto",
+   "aggiornato": 1766000000000,
+   "modello": "pallet",
+   "vanoId": "42cfb98d-2fab-5938-92d1-1a82a77af88b",
+   "posizione": {
+    "sopraId": "9ff6d2eb-f4f7-5645-abde-2163c9aaa1c0"
+   }
   },
   {
    "id": "5e8a8a5c-cf9b-5d30-b24f-307abbd42297",
-   "magazzinoId": "f9dbe99b-ab30-5cff-8b89-2ee15be18384",
-   "tipo": "generico",
-   "x": 1300,
-   "y": 650,
-   "z": 0,
-   "larghezza": 110,
-   "profondita": 220,
-   "altezza": 210,
-   "rotazione": 0,
-   "creato": 1766000000000,
    "nome": "Muletto",
-   "colore": "#e0a81f"
+   "vanoId": "42cfb98d-2fab-5938-92d1-1a82a77af88b",
+   "modello": "generico",
+   "misure": {
+    "l": 110,
+    "p": 220,
+    "h": 210
+   },
+   "aggiornato": 1766000000000,
+   "colore": "#e0a81f",
+   "posizione": {
+    "x": 1245,
+    "profondita": 240
+   }
+  },
+  {
+   "id": "2c6ce1a7-839b-5e49-b22c-bc4355329ae0",
+   "nome": "Vanga",
+   "aggiornato": 1766000000000,
+   "modello": "vanga",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 20,
+    "profondita": 589
+   }
+  },
+  {
+   "id": "6be5cd2f-8c5d-503d-8952-3b5228e27f8c",
+   "nome": "Badile",
+   "aggiornato": 1766000000000,
+   "modello": "badile",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 44,
+    "profondita": 589
+   }
+  },
+  {
+   "id": "02a5e548-e264-5644-9236-5e691597e193",
+   "nome": "Zappa",
+   "aggiornato": 1766000000000,
+   "modello": "zappa",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 68,
+    "profondita": 578
+   }
+  },
+  {
+   "id": "2a110fbe-7af6-5142-8f64-73a2f60094ce",
+   "nome": "Zappa grande",
+   "aggiornato": 1766000000000,
+   "modello": "zappa",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 92,
+    "profondita": 578
+   }
+  },
+  {
+   "id": "0fbb8283-7b04-53f1-a1bd-56ce20d77087",
+   "nome": "Rastrello",
+   "aggiornato": 1766000000000,
+   "modello": "rastrello",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 116,
+    "profondita": 589
+   }
+  },
+  {
+   "id": "2c3cb7ac-a8f6-522e-9228-f54e103ebad1",
+   "nome": "Rastrello foglie",
+   "aggiornato": 1766000000000,
+   "modello": "rastrello-foglie",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 158,
+    "profondita": 589
+   }
+  },
+  {
+   "id": "e1d19d02-2172-5f57-a9b8-367eeef7a05b",
+   "nome": "Forca",
+   "aggiornato": 1766000000000,
+   "modello": "forca",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 211,
+    "profondita": 589
+   }
+  },
+  {
+   "id": "dcf8ba97-8c4a-5264-ba28-c152c080b247",
+   "nome": "Forcone",
+   "aggiornato": 1766000000000,
+   "modello": "tridente",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 235,
+    "profondita": 589
+   }
+  },
+  {
+   "id": "69bf5f93-8441-54db-a557-5674db41096a",
+   "nome": "Piccone",
+   "aggiornato": 1766000000000,
+   "modello": "piccone",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 259,
+    "profondita": 594
+   }
+  },
+  {
+   "id": "674de702-a09a-5fcb-8d7e-693a684d5296",
+   "nome": "Mazza",
+   "aggiornato": 1766000000000,
+   "modello": "mazza",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 340,
+    "profondita": 578
+   }
+  },
+  {
+   "id": "a8f2121c-2004-5429-8f41-60b8995b8c65",
+   "nome": "Scure",
+   "aggiornato": 1766000000000,
+   "modello": "scure",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 355,
+    "profondita": 581
+   }
+  },
+  {
+   "id": "544fddba-a428-583f-83ce-fc3f67de1de0",
+   "nome": "Falce",
+   "aggiornato": 1766000000000,
+   "modello": "falce",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 379,
+    "profondita": 584
+   }
+  },
+  {
+   "id": "45a824b7-8b85-53fc-b352-dac0ed3637e4",
+   "nome": "Scopa di saggina",
+   "aggiornato": 1766000000000,
+   "modello": "scopa-saggina",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 447,
+    "profondita": 589
+   }
+  },
+  {
+   "id": "08b943b3-c744-5565-acf9-27cf47371ca4",
+   "nome": "Svettatoio",
+   "aggiornato": 1766000000000,
+   "modello": "svettatoio",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 483,
+    "profondita": 589
+   }
+  },
+  {
+   "id": "e46acc8c-29ac-5212-8c9d-f4f756fdb500",
+   "nome": "Motozappa Honda",
+   "aggiornato": 1766000000000,
+   "modello": "motozappa",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 40,
+    "profondita": 330
+   }
+  },
+  {
+   "id": "12072a36-c6b1-5ebd-a275-a5be62717714",
+   "nome": "Tosaerba",
+   "aggiornato": 1766000000000,
+   "modello": "tosaerba",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 170,
+    "profondita": 380
+   }
+  },
+  {
+   "id": "abd1c38f-5234-57be-ab57-004fb483ef41",
+   "nome": "Trattorino",
+   "aggiornato": 1766000000000,
+   "modello": "trattorino",
+   "rotazione": 90,
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 620,
+    "profondita": 360
+   }
+  },
+  {
+   "id": "ed810e60-5721-5818-8784-a5ec5a469408",
+   "nome": "Decespugliatore Stihl",
+   "aggiornato": 1766000000000,
+   "modello": "decespugliatore",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 760,
+    "profondita": 568
+   }
+  },
+  {
+   "id": "30904485-8a9c-5fcc-b947-4605d8cc68c4",
+   "nome": "Motosega",
+   "aggiornato": 1766000000000,
+   "modello": "motosega",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 250,
+    "profondita": 300
+   }
+  },
+  {
+   "id": "79ddc7e0-8192-5300-ac65-ff2e2df7cf71",
+   "nome": "Soffiatore",
+   "aggiornato": 1766000000000,
+   "modello": "soffiatore",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 300,
+    "profondita": 300
+   }
+  },
+  {
+   "id": "1239ddc6-c4f9-594f-ade1-a271eafe0fbc",
+   "nome": "Biotrituratore",
+   "aggiornato": 1766000000000,
+   "modello": "biotrituratore",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 820,
+    "profondita": 200
+   }
+  },
+  {
+   "id": "c004c6fc-3d7d-5066-9514-29cf56887a58",
+   "nome": "Generatore",
+   "aggiornato": 1766000000000,
+   "modello": "generatore",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 820,
+    "profondita": 120
+   }
+  },
+  {
+   "id": "d152119d-beb6-561e-a536-be7d7122990e",
+   "nome": "Carriola",
+   "aggiornato": 1766000000000,
+   "modello": "carriola",
+   "rotazione": 90,
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 490,
+    "profondita": 250
+   }
+  },
+  {
+   "id": "cb3b3fc2-1dd2-5382-93f1-2857d0d66ce3",
+   "nome": "Avvolgitubo",
+   "aggiornato": 1766000000000,
+   "modello": "tubo-carrello",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 520,
+    "profondita": 470
+   }
+  },
+  {
+   "id": "a351749b-f26f-570c-900f-75ff61ab011d",
+   "nome": "Pompa a spalla verderame",
+   "aggiornato": 1766000000000,
+   "modello": "pompa-zaino",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 580,
+    "profondita": 520
+   }
+  },
+  {
+   "id": "0fce9c84-67ef-5a47-92b2-62331973bbba",
+   "nome": "Irroratore 5 L",
+   "aggiornato": 1766000000000,
+   "modello": "irroratore",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 650,
+    "profondita": 540
+   }
+  },
+  {
+   "id": "c4090b90-a402-5d75-8a6e-c34929c7c0ab",
+   "nome": "Annaffiatoio",
+   "aggiornato": 1766000000000,
+   "modello": "annaffiatoio",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 700,
+    "profondita": 540
+   }
+  },
+  {
+   "id": "263bc09a-50d8-548d-8d7d-771fd2cf1fe8",
+   "nome": "Annaffiatoio piccolo",
+   "aggiornato": 1766000000000,
+   "modello": "annaffiatoio",
+   "colore": "#2b6cb0",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "misure": {
+    "l": 16,
+    "p": 30,
+    "h": 30
+   },
+   "posizione": {
+    "x": 740,
+    "profondita": 545
+   }
+  },
+  {
+   "id": "2a6cee2d-39d4-5f4e-9e20-18674e57bad1",
+   "nome": "Tubo 25 m",
+   "aggiornato": 1766000000000,
+   "modello": "tubo-rotolo",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 20,
+    "profondita": 230
+   }
+  },
+  {
+   "id": "68b2f1b8-712c-5658-94fe-db29bf60d17f",
+   "nome": "Tubo 15 m",
+   "aggiornato": 1766000000000,
+   "modello": "tubo-rotolo",
+   "colore": "#e0a81f",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "sopraId": "2a6cee2d-39d4-5f4e-9e20-18674e57bad1"
+   }
+  },
+  {
+   "id": "c35d7403-90e7-5e11-997a-ac958176fe2d",
+   "nome": "Tubo gocciolante",
+   "aggiornato": 1766000000000,
+   "modello": "tubo-goccia",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "sopraId": "68b2f1b8-712c-5658-94fe-db29bf60d17f"
+   }
+  },
+  {
+   "id": "4eaee525-20c0-5b89-90aa-316bc2fd6d03",
+   "nome": "Rete recinzione",
+   "aggiornato": 1766000000000,
+   "modello": "rete-rotolo",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 90,
+    "profondita": 240
+   }
+  },
+  {
+   "id": "2b91ef37-4dd3-5488-90a1-b6d13f3fa415",
+   "nome": "Canne per pomodori",
+   "aggiornato": 1766000000000,
+   "modello": "canne",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 130,
+    "profondita": 245
+   }
+  },
+  {
+   "id": "e89207b4-c4a8-57f5-ab92-a0a883bc564a",
+   "nome": "Paletti di castagno",
+   "aggiornato": 1766000000000,
+   "modello": "paletti",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 150,
+    "profondita": 240
+   }
+  },
+  {
+   "id": "8c4f2838-938a-5e9d-abd6-d88bda02e012",
+   "nome": "Telo pacciamatura",
+   "aggiornato": 1766000000000,
+   "modello": "telo-rotolo",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 180,
+    "profondita": 250
+   }
+  },
+  {
+   "id": "fdb9a7b7-2613-59ac-be95-96d1394c4625",
+   "nome": "Damigiana vino",
+   "aggiornato": 1766000000000,
+   "modello": "damigiana",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 20,
+    "profondita": 20
+   }
+  },
+  {
+   "id": "77927e95-e593-569d-8c65-d859a725455b",
+   "nome": "Damigiana vino",
+   "aggiornato": 1766000000000,
+   "modello": "damigiana",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 72,
+    "profondita": 20
+   }
+  },
+  {
+   "id": "6f4c4bba-0353-5906-b189-ef9834679c0a",
+   "nome": "Damigiana olio",
+   "aggiornato": 1766000000000,
+   "modello": "damigiana",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 124,
+    "profondita": 20
+   }
+  },
+  {
+   "id": "7385e5cc-d4c8-5c72-9d93-6fdf22929cd4",
+   "nome": "Botte",
+   "aggiornato": 1766000000000,
+   "modello": "botte",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 190,
+    "profondita": 20
+   }
+  },
+  {
+   "id": "d96e897e-7e8a-5f3e-adbe-1b7221c8e673",
+   "nome": "Tanica miscela",
+   "aggiornato": 1766000000000,
+   "modello": "tanica",
+   "colore": "#3a8a4c",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 280,
+    "profondita": 20
+   }
+  },
+  {
+   "id": "1d2b9a56-824c-5aff-b827-93a138e48e9f",
+   "nome": "Fieno",
+   "aggiornato": 1766000000000,
+   "modello": "balla-fieno",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 340,
+    "profondita": 10
+   }
+  },
+  {
+   "id": "0e3c67b1-74e7-57d5-b43d-ab3bf08522d8",
+   "nome": "Fieno",
+   "aggiornato": 1766000000000,
+   "modello": "balla-fieno",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "sopraId": "1d2b9a56-824c-5aff-b827-93a138e48e9f"
+   }
+  },
+  {
+   "id": "1b43623f-8575-5614-89a6-f1eb61a9f723",
+   "nome": "Mangime galline",
+   "aggiornato": 1766000000000,
+   "modello": "sacco-mangime",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 450,
+    "profondita": 10
+   }
+  },
+  {
+   "id": "b01e75e7-45ed-5ec2-8422-750df2e49e3a",
+   "nome": "Cassette vendemmia",
+   "aggiornato": 1766000000000,
+   "modello": "cassetta-vendemmia",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 530,
+    "profondita": 10
+   }
+  },
+  {
+   "id": "da642310-aa46-5a61-9275-98c57c2f1ce7",
+   "nome": "Cassette vendemmia",
+   "aggiornato": 1766000000000,
+   "modello": "cassetta-vendemmia",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "sopraId": "b01e75e7-45ed-5ec2-8422-750df2e49e3a"
+   }
+  },
+  {
+   "id": "fd5fc595-9233-5c03-8398-df0faf4942f4",
+   "nome": "Cassette vendemmia",
+   "aggiornato": 1766000000000,
+   "modello": "cassetta-vendemmia",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "sopraId": "da642310-aa46-5a61-9275-98c57c2f1ce7"
+   }
+  },
+  {
+   "id": "3a8e2502-c958-5b24-ac8e-060514885660",
+   "nome": "Vasi di terracotta",
+   "aggiornato": 1766000000000,
+   "modello": "vaso",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 600,
+    "profondita": 10
+   }
+  },
+  {
+   "id": "aba44ffa-f488-56e8-9150-6c25ec179cb9",
+   "nome": "Scala per le olive",
+   "aggiornato": 1766000000000,
+   "modello": "scala-frutta",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 850,
+    "profondita": 510
+   }
+  },
+  {
+   "id": "8a6519c7-02d1-541a-add6-0eb26f0494a2",
+   "nome": "Ceppo",
+   "aggiornato": 1766000000000,
+   "modello": "ceppo",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 770,
+    "profondita": 140
+   }
+  },
+  {
+   "id": "b4e2a5ee-3ffc-51d4-8f24-a82967fe4478",
+   "nome": "Accetta",
+   "aggiornato": 1766000000000,
+   "modello": "accetta",
+   "rotZ": 90,
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "sopraId": "8a6519c7-02d1-541a-add6-0eb26f0494a2"
+   }
+  },
+  {
+   "id": "dc0b2343-439e-5b1c-ab2b-71fdfcff2a8f",
+   "nome": "Legna",
+   "aggiornato": 1766000000000,
+   "modello": "legna",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "posizione": {
+    "x": 640,
+    "profondita": 140
+   }
+  },
+  {
+   "id": "07d4eeaf-ea2d-5a60-8cce-3d70c6afcbc2",
+   "nome": "Quadro elettrico",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "modello": "quadro-elettrico",
+   "misure": {
+    "l": 40,
+    "p": 12,
+    "h": 50
+   },
+   "aggiornato": 1766000000000,
+   "rotazione": 270,
+   "quota": 150,
+   "posizione": {
+    "x": 6,
+    "profondita": 250
+   }
+  },
+  {
+   "id": "05bd49fc-f4b2-5659-8cfb-56c2095678d5",
+   "nome": "Caldaia",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "modello": "caldaia",
+   "misure": {
+    "l": 45,
+    "p": 35,
+    "h": 75
+   },
+   "aggiornato": 1766000000000,
+   "rotazione": 270,
+   "quota": 120,
+   "posizione": {
+    "x": 2,
+    "profondita": 358
+   }
+  },
+  {
+   "id": "ef26d25d-4289-5430-8e92-bc88e30376d2",
+   "nome": "Pilastro",
+   "vanoId": "4b307317-07c1-5219-896c-21f99fb5130a",
+   "modello": "pilastro",
+   "misure": {
+    "l": 35,
+    "p": 35,
+    "h": 320
+   },
+   "aggiornato": 1766000000000,
+   "posizione": {
+    "x": 432,
+    "profondita": 262
+   }
+  },
+  {
+   "id": "a1a395d7-fa85-5fe6-9f1a-7a6d9ee29858",
+   "nome": "Semi pomodoro",
+   "scatolaId": "72a618eb-ee5c-5070-8e80-bea3055f9fd5",
+   "aggiornato": 1766000000000
+  },
+  {
+   "id": "c6100248-e29d-5891-9d41-da8e3593a12e",
+   "nome": "Semi zucchine",
+   "scatolaId": "72a618eb-ee5c-5070-8e80-bea3055f9fd5",
+   "aggiornato": 1766000000000
+  },
+  {
+   "id": "16b000cd-1514-58b0-9ca7-f52fbf643a7a",
+   "nome": "Semi insalata",
+   "scatolaId": "72a618eb-ee5c-5070-8e80-bea3055f9fd5",
+   "aggiornato": 1766000000000
+  },
+  {
+   "id": "cab2cf6c-73f0-5e34-b589-c73550139814",
+   "nome": "Semi fagiolini",
+   "scatolaId": "72a618eb-ee5c-5070-8e80-bea3055f9fd5",
+   "aggiornato": 1766000000000
+  },
+  {
+   "id": "09e0ea67-a68b-5cf0-bbc5-4b4d0832689c",
+   "nome": "Concime granulare",
+   "scatolaId": "53985822-7eb0-55f9-a48e-e2a210de2258",
+   "aggiornato": 1766000000000
+  },
+  {
+   "id": "0d3f3048-24ab-58f6-90f5-035c28eb89e1",
+   "nome": "Solfato di rame",
+   "scatolaId": "53985822-7eb0-55f9-a48e-e2a210de2258",
+   "aggiornato": 1766000000000
+  },
+  {
+   "id": "1d56555a-6337-566b-8384-2b67ffba0adc",
+   "nome": "Zolfo",
+   "scatolaId": "53985822-7eb0-55f9-a48e-e2a210de2258",
+   "aggiornato": 1766000000000
+  },
+  {
+   "id": "771ed8b4-9990-5980-adb8-c37a027f06f8",
+   "nome": "Rafia",
+   "scatolaId": "d1240c8b-f5d2-5c4d-bd47-4972b64c62ee",
+   "aggiornato": 1766000000000
+  },
+  {
+   "id": "60139962-dda3-5d58-bdb5-939009c90dc0",
+   "nome": "Spago",
+   "scatolaId": "d1240c8b-f5d2-5c4d-bd47-4972b64c62ee",
+   "aggiornato": 1766000000000
+  },
+  {
+   "id": "5a47a06e-ed78-5c64-aaeb-4a39d9e912d7",
+   "nome": "Fascette",
+   "scatolaId": "d1240c8b-f5d2-5c4d-bd47-4972b64c62ee",
+   "aggiornato": 1766000000000
+  },
+  {
+   "id": "a2a8b077-b4f9-56d4-bdec-de910551e75d",
+   "nome": "Cesoie Felco",
+   "aggiornato": 1766000000000,
+   "modello": "cesoie",
+   "vanoId": "3cefe9c4-9eca-5803-b2bc-d263a9549f8b",
+   "posizione": {
+    "x": 10,
+    "profondita": 5
+   }
+  },
+  {
+   "id": "947bb317-991d-5967-a6d2-39e370245e7c",
+   "nome": "Trapiantatore",
+   "aggiornato": 1766000000000,
+   "modello": "trapiantatore",
+   "vanoId": "3cefe9c4-9eca-5803-b2bc-d263a9549f8b",
+   "posizione": {
+    "x": 30,
+    "profondita": 5
+   }
+  },
+  {
+   "id": "7cbebcb4-e1e5-5415-b28a-699b9ef7ee07",
+   "nome": "Seghetto da potatura",
+   "aggiornato": 1766000000000,
+   "modello": "seghetto-potatura",
+   "vanoId": "3cefe9c4-9eca-5803-b2bc-d263a9549f8b",
+   "posizione": {
+    "x": 45,
+    "profondita": 5
+   }
+  },
+  {
+   "id": "9fe7f379-9431-5a3e-9fbe-0a0f1097b035",
+   "nome": "Falcetto",
+   "aggiornato": 1766000000000,
+   "modello": "falcetto",
+   "vanoId": "3cefe9c4-9eca-5803-b2bc-d263a9549f8b",
+   "posizione": {
+    "x": 60,
+    "profondita": 5
+   }
   }
  ],
+ "arredi": [],
  "foto": []
 }

@@ -1,27 +1,24 @@
 <script lang="ts">
-  // Pianta del magazzino vista dall'alto: muri con porte e finestre, mobili ed elementi.
-  // I mobili sono toccabili; in modalità "modifica" mobili ed elementi si trascinano.
+  // Pianta del magazzino vista dall'alto: muri con porte e finestre, mobili e cose appoggiate a terra.
+  // I mobili sono toccabili; in modalità "modifica" si trascinano. Le cose a terra si spostano nel 3D.
   // Il bordo scuro di ogni mobile è il suo davanti.
-  import { S, mag, impronta, mobiliDi, arrediDi } from '../lib/store.svelte';
-  import { dimArredo, dimMagazzino, dimMobile, improntaDi, segmentoApertura, TIPI_APERTURA, TIPI_ARREDO } from '../lib/geometria';
-  import type { Apertura, Arredo, Lato, Magazzino, Mobile, TipoMobile } from '../lib/types';
+  import { S, mag, impronta, mobiliDi, oggettiATerra } from '../lib/store.svelte';
+  import { dimMagazzino, dimMobile, segmentoApertura, TIPI_APERTURA } from '../lib/geometria';
+  import { CATALOGO } from '../lib/catalogo';
+  import type { Apertura, Lato, Magazzino, Mobile, TipoMobile } from '../lib/types';
 
   let {
-    magazzinoId, magazzino, evidMobile, evidArredo, evidApertura, modifica = false, anteprima, anteprimaArredo,
-    onmobile, onarredo, onsposta, onspostaArredo, altezzaMax = '52vh', onmuro, onapertura, onspostaApertura,
+    magazzinoId, magazzino, evidMobile, evidApertura, modifica = false, anteprima,
+    onmobile, onsposta, altezzaMax = '52vh', onmuro, onapertura, onspostaApertura,
   }: {
     magazzinoId: string;
     magazzino?: Magazzino; // anteprima di un magazzino non ancora salvato
     evidMobile?: string;
-    evidArredo?: string;
     evidApertura?: string;
     modifica?: boolean;
     anteprima?: Mobile; // mobile nuovo o in modifica (sempre trascinabile)
-    anteprimaArredo?: Arredo; // elemento nuovo o in modifica (sempre trascinabile)
     onmobile?: (id: string) => void;
-    onarredo?: (id: string) => void;
     onsposta?: (id: string, x: number, y: number) => void;
-    onspostaArredo?: (id: string, x: number, y: number) => void;
     altezzaMax?: string;
     onmuro?: (lato: Lato, pos: number) => void; // tocco su un muro (per aggiungere porte e finestre)
     onapertura?: (id: string) => void;
@@ -41,14 +38,11 @@
     const lista = mobiliDi(magazzinoId).filter((m) => m.id !== anteprima?.id);
     return anteprima ? [...lista, anteprima] : lista;
   });
-  const arredi = $derived.by(() => {
-    S.rev;
-    const lista = arrediDi(magazzinoId).filter((a) => a.id !== anteprimaArredo?.id);
-    return anteprimaArredo ? [...lista, anteprimaArredo] : lista;
-  });
+  // cose appoggiate a terra (o appese al muro): solo da vedere, si spostano nel 3D
+  const aTerra = $derived.by(() => { S.rev; return oggettiATerra(magazzinoId); });
 
   // ---- trascinamento ------------------------------------------------------
-  type Cosa = { id: string; tipo: 'mobile' | 'arredo'; w: number; h: number; x: number; y: number };
+  type Cosa = { id: string; tipo: 'mobile'; w: number; h: number; x: number; y: number };
   let trascina = $state<{ id: string; dx: number; dy: number; x: number; y: number } | null>(null);
   let partenza = { x: 0, y: 0 };
   let svg: SVGSVGElement;
@@ -56,7 +50,7 @@
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
     return { x: p.x, y: p.y };
   };
-  const trascinabile = (c: Cosa) => modifica || c.id === anteprima?.id || c.id === anteprimaArredo?.id;
+  const trascinabile = (c: Cosa) => modifica || c.id === anteprima?.id;
 
   function giu(e: PointerEvent, c: Cosa) {
     partenza = { x: e.clientX, y: e.clientY };
@@ -78,11 +72,8 @@
     const t = trascina;
     trascina = null;
     if (t && t.id === c.id && mosso) {
-      if (c.tipo === 'mobile') onsposta?.(c.id, t.x, t.y); else onspostaArredo?.(c.id, t.x, t.y);
-    } else if (!mosso && !modifica) {
-      if (c.tipo === 'mobile' && c.id !== anteprima?.id) onmobile?.(c.id);
-      if (c.tipo === 'arredo' && c.id !== anteprimaArredo?.id) onarredo?.(c.id);
-    } else if (!mosso && modifica && c.tipo === 'arredo') onarredo?.(c.id);
+      onsposta?.(c.id, t.x, t.y);
+    } else if (!mosso && !modifica && c.id !== anteprima?.id) onmobile?.(c.id);
   }
   const pos = (id: string, x: number, y: number) => (trascina?.id === id ? { x: trascina.x, y: trascina.y } : { x, y });
 
@@ -117,7 +108,7 @@
 <svg
   bind:this={svg}
   viewBox="{-M} {-M} {dim.l + 2 * M} {dim.p + 2 * M}"
-  style="width:100%;max-height:{altezzaMax};display:block;touch-action:{modifica || anteprima || anteprimaArredo || onspostaApertura ? 'none' : 'auto'}"
+  style="width:100%;max-height:{altezzaMax};display:block;touch-action:{modifica || anteprima || onspostaApertura ? 'none' : 'auto'}"
   role="img"
   aria-label="Pianta del magazzino"
 >
@@ -180,29 +171,19 @@
     </g>
   {/each}
 
-  <!-- elementi d'arredo -->
-  {#each arredi as a (a.id)}
-    {@const da = dimArredo(a)}
-    {@const f = improntaDi(da.l, da.p, a.rotazione)}
-    {@const p = pos(a.id, a.x, a.y)}
-    {@const t = TIPI_ARREDO[a.tipo]}
-    {@const ev = a.id === evidArredo || a.id === anteprimaArredo?.id}
-    {@const c = { id: a.id, tipo: 'arredo' as const, w: f.w, h: f.h, x: a.x, y: a.y }}
-    <g role="button" tabindex="-1" style="cursor:{trascinabile(c) ? 'grab' : 'pointer'}"
-      onpointerdown={(e) => giu(e, c)} onpointermove={(e) => muovi(e, c)} onpointerup={(e) => su(e, c)} onpointercancel={() => (trascina = null)} onkeydown={() => {}}>
-      <g transform="translate({p.x} {p.y}) rotate({a.rotazione})">
-        {#if t.forma === 'cilindro' && a.tipo !== 'tubo'}
-          <ellipse rx={da.l / 2} ry={da.p / 2} fill={a.colore ?? t.colore} stroke={ev ? '#e8951c' : '#00000040'} stroke-width={ev ? 6 : 2} />
-        {:else}
-          <rect x={-da.l / 2} y={-da.p / 2} width={da.l} height={da.p} rx={a.tipo === 'auto' ? 40 : 3}
-            fill={a.colore ?? t.colore} fill-opacity={(a.z ?? 0) > 0 ? 0.55 : 1} stroke={ev ? '#e8951c' : '#00000045'} stroke-width={ev ? 6 : 2} stroke-dasharray={(a.z ?? 0) > 0 ? '8 6' : ''} />
-          {#if a.tipo === 'gradini'}
-            {#each Array.from({ length: Math.max(2, Math.floor(da.p / 28)) }, (_, i) => i) as i}<line x1={-da.l / 2} x2={da.l / 2} y1={-da.p / 2 + (i + 1) * 28} y2={-da.p / 2 + (i + 1) * 28} stroke="#00000040" stroke-width="2" />{/each}
-          {/if}
-        {/if}
-      </g>
-      {#if Math.max(f.w, f.h) >= 50}
-        <text x={p.x} y={p.y + fs * 0.22} text-anchor="middle" font-size={Math.min(fs * 0.6, Math.max(f.w, f.h) / 5)} fill="#1d1f23" opacity="0.8" style="pointer-events:none">{a.nome || t.nome}</text>
+  <!-- cose a terra (auto, bici, pilastri, caldaia…): tratteggiate se appese al muro -->
+  {#each aTerra as a (a.o.id)}
+    {@const mod = a.o.modello ? CATALOGO[a.o.modello] : undefined}
+    {@const appeso = (a.o.quota ?? 0) > 0}
+    <g style="pointer-events:none">
+      {#if a.o.forma === 'cilindro' || a.o.forma === 'sfera' || a.o.forma === 'cono'}
+        <ellipse cx={a.x} cy={a.y} rx={a.w / 2} ry={a.h / 2} fill={a.o.colore ?? mod?.colore ?? '#9aa1a9'} stroke="#00000040" stroke-width="2" />
+      {:else}
+        <rect x={a.x - a.w / 2} y={a.y - a.h / 2} width={a.w} height={a.h} rx={Math.min(a.w, a.h) * 0.12}
+          fill={a.o.colore ?? mod?.colore ?? '#9aa1a9'} fill-opacity={appeso ? 0.55 : 0.9} stroke="#00000045" stroke-width="2" stroke-dasharray={appeso ? '8 6' : ''} />
+      {/if}
+      {#if Math.max(a.w, a.h) >= 50}
+        <text x={a.x} y={a.y + fs * 0.22} text-anchor="middle" font-size={Math.min(fs * 0.6, Math.max(a.w, a.h) / 5)} fill="#1d1f23" opacity="0.8">{a.o.nome}</text>
       {/if}
     </g>
   {/each}

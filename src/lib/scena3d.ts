@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
-  aColonne, haCappello, chiaveVano, dimMagazzino, dimMobile, dimArredo, geometriaMobile, TIPI_ARREDO,
+  aColonne, haCappello, chiaveVano, dimMagazzino, dimMobile, geometriaMobile,
 } from './geometria';
-import type { Apertura, Arredo, Magazzino, Mobile, Oggetto, Scatola, Vano } from './types';
+import type { Apertura, Magazzino, Mobile, Oggetto, Scatola, Vano } from './types';
 import { modelloScatola, modelloOggetto } from './contenitori';
 
 const m = (cm: number) => cm / 100;
@@ -13,13 +13,11 @@ const m = (cm: number) => cm / 100;
 export interface DatiScena {
   magazzino: Magazzino;
   mobili: Mobile[];
-  arredi: Arredo[];
   vani: Vano[];
   scatole: Scatola[];
   /** scatole (s) e oggetti sciolti (o) di un vano, con posizione e misure in cm */
   layout: (vanoId: string, larghezza: number, profondita: number) => { s?: Scatola; o?: Oggetto; x: number; z: number; y: number; w: number; h: number; d: number }[];
   evidMobile?: string;
-  evidArredo?: string;
   evidScatola?: string;
   evidVano?: string;
 }
@@ -291,73 +289,6 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
   return grp;
 }
 
-// ---- elementi d'arredo ----------------------------------------------------------
-function costruisciArredo(a: Arredo, evid: boolean): THREE.Group {
-  const t = TIPI_ARREDO[a.tipo];
-  const grp = new THREE.Group();
-  const L = m(a.larghezza), P = m(a.profondita), H = m(a.altezza);
-  const col = evid ? matEvid : mat(a.colore ?? t.colore, { r: 0.6, met: ['auto', 'moto', 'scala-pioli', 'tubo'].includes(a.tipo) ? 0.4 : 0 });
-  switch (a.tipo) {
-    case 'auto': {
-      grp.add(box(L, H * 0.5, P, col, 0, H * 0.3, 0, true));
-      grp.add(box(L * 0.92, H * 0.38, P * 0.5, mat('#26303c', { r: 0.2, op: 0.85 }), 0, H * 0.72, -P * 0.05, true));
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        const r = new THREE.Mesh(new THREE.CylinderGeometry(H * 0.22, H * 0.22, 0.2, 20), mat('#1d1f23'));
-        r.rotation.z = Math.PI / 2; r.position.set(sx * (L / 2 - 0.08), H * 0.22, sz * P * 0.32); grp.add(r);
-      }
-      break;
-    }
-    case 'bicicletta': case 'moto': {
-      const rr = a.tipo === 'moto' ? 0.3 : 0.34;
-      for (const sz of [-1, 1]) {
-        const r = new THREE.Mesh(new THREE.TorusGeometry(rr, a.tipo === 'moto' ? 0.06 : 0.02, 8, 28), mat('#1d1f23'));
-        r.rotation.y = Math.PI / 2; r.position.set(0, rr, sz * (P / 2 - rr)); grp.add(r);
-      }
-      grp.add(box(0.05, 0.05, P - 2 * rr, col, 0, rr + 0.1, 0));
-      grp.add(box(0.05, H - rr, 0.05, col, 0, rr + (H - rr) / 2, -P / 2 + rr + 0.1));
-      grp.add(box(L, 0.03, 0.03, mat('#2a2c30'), 0, H, -P / 2 + rr + 0.1));
-      if (a.tipo === 'moto') grp.add(box(0.35, 0.35, P * 0.5, col, 0, rr + 0.25, 0, true));
-      break;
-    }
-    case 'gradini': {
-      const n = Math.max(2, Math.round(H / 0.18));
-      for (let i = 0; i < n; i++) grp.add(box(L, H * (i + 1) / n, P / n, col, 0, (H * (i + 1) / n) / 2, -P / 2 + (i + 0.5) * (P / n)));
-      break;
-    }
-    case 'scala-pioli': {
-      for (const sx of [-1, 1]) grp.add(box(0.04, H, 0.06, col, sx * (L / 2 - 0.02), H / 2, 0));
-      for (let y = 0.25; y < H; y += 0.28) grp.add(box(L - 0.04, 0.025, 0.04, col, 0, y, 0));
-      grp.rotation.x = -0.18;
-      break;
-    }
-    case 'tubo': {
-      const c = new THREE.Mesh(new THREE.CylinderGeometry(P / 2, P / 2, L, 14), col);
-      c.rotation.z = Math.PI / 2; c.position.y = H / 2; grp.add(c);
-      break;
-    }
-    case 'botte': {
-      const c = new THREE.Mesh(new THREE.CylinderGeometry(L / 2 * 0.9, L / 2 * 0.9, P, 24), col);
-      c.scale.set(1, 1, 1); c.rotation.x = Math.PI / 2; c.position.y = L / 2 * 0.9; grp.add(c);
-      for (const zz of [-P * 0.3, P * 0.3]) { const anello = new THREE.Mesh(new THREE.TorusGeometry(L / 2 * 0.92, 0.012, 6, 30), mat('#3a3d44', { met: 0.6 })); anello.position.set(0, L / 2 * 0.9, zz); grp.add(anello); }
-      break;
-    }
-    case 'damigiana': {
-      const c = new THREE.Mesh(new THREE.SphereGeometry(L / 2, 20, 16), mat(a.colore ?? t.colore, { r: 0.1, op: 0.75 }));
-      c.scale.y = (H * 0.8) / L; c.position.y = H * 0.4; grp.add(c);
-      const collo = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, H * 0.25, 12), mat('#5c8f5a', { op: 0.8 }));
-      collo.position.y = H * 0.85; grp.add(collo);
-      break;
-    }
-    case 'pilastro': case 'muro':
-      grp.add(box(L, H, P, col, 0, H / 2, 0)); break;
-    default:
-      grp.add(box(L, H, P, col, 0, H / 2, 0, true));
-      if (['lavatrice'].includes(a.tipo)) { const o = new THREE.Mesh(new THREE.CircleGeometry(L * 0.28, 24), mat('#2a3440', { r: 0.2 })); o.position.set(0, H * 0.45, P / 2 + 0.002); grp.add(o); }
-  }
-  grp.traverse((o) => (o.userData.arredoId = a.id));
-  grp.userData.nodoArredo = a.id;
-  return grp;
-}
 
 /** Scena completa del magazzino. Restituisce anche i muri (per renderli trasparenti dal lato della telecamera). */
 export function costruisciScena(dati: DatiScena) {
@@ -389,29 +320,6 @@ export function costruisciScena(dati: DatiScena) {
     nodi.set(mo.id, grp);
     const h = m(dimMobile(mo).h);
     posizioni.set(mo.id, new THREE.Vector3(grp.position.x, grp.position.y + h / 2, grp.position.z));
-  }
-  for (const a of dati.arredi) {
-    const corpo = costruisciArredo(a, a.id === dati.evidArredo);
-    const grp = new THREE.Group();
-    if (a.rotX || a.rotZ) {
-      // inclinato (es. bici appesa): si ruota il corpo e lo si rimette appoggiato e centrato
-      const giro = new THREE.Group();
-      giro.rotation.set(((a.rotX ?? 0) * Math.PI) / 180, 0, ((a.rotZ ?? 0) * Math.PI) / 180);
-      giro.add(corpo);
-      giro.updateMatrixWorld(true);
-      const bb = new THREE.Box3().setFromObject(giro);
-      const c = bb.getCenter(new THREE.Vector3());
-      giro.position.set(-c.x, -bb.min.y, -c.z);
-      grp.add(giro);
-    } else grp.add(corpo);
-    delete corpo.userData.nodoArredo;
-    grp.traverse((o) => (o.userData.arredoId = a.id));
-    grp.userData.nodoArredo = a.id;
-    grp.position.set(m(a.x), m(a.z ?? 0), m(a.y));
-    grp.rotation.y = -(a.rotazione * Math.PI) / 180;
-    radice.add(grp);
-    nodi.set(a.id, grp);
-    posizioni.set(a.id, new THREE.Vector3(grp.position.x, grp.position.y + m(dimArredo(a).h) / 2, grp.position.z));
   }
   // scatole e segnaposto per id
   // i nodi di scatole e oggetti sono quelli con le misure (dim)

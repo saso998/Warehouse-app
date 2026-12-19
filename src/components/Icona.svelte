@@ -36,7 +36,6 @@
     check: 'M5 12l5 5 9-10',
     avviso: 'M12 3l10 18H2zM12 10v5M12 18h.01',
     mensola: 'M3 9h18M6 9v4l3-4M18 9v4l-3-4',
-    arredo: 'M4 20V9l8-5 8 5v11M9 20v-6h6v6',
     porta: 'M6 21V3h12v18M3 21h18M14 12h.01',
     finestra: 'M4 4h16v16H4zM12 4v16M4 12h16',
     saracinesca: 'M3 4h18v16H3zM3 8h18M3 12h18M3 16h18',

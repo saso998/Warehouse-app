@@ -12,7 +12,6 @@
   import Prestito from './fogli/Prestito.svelte';
   import Contenuto from './components/Contenuto.svelte';
   import ElencoVano from './components/ElencoVano.svelte';
-  import FormArredo from './fogli/FormArredo.svelte';
   import { S, carica } from './lib/store.svelte';
   import { esempiAlPrimoAvvio } from './lib/esempi';
   import { nav, vistaCorrente, scheda, chiudi, installaIndietro } from './lib/nav.svelte';
@@ -75,7 +74,6 @@
       {:else if f.k === 'scatola'}<FormScatola id={f.id} vanoId={f.vanoId} dentroScatolaId={f.dentroScatolaId} posizione={f.posizione} daMondo={f.daMondo} />
       {:else if f.k === 'oggetto'}<FormOggetto id={f.id} vanoId={f.vanoId} scatolaId={f.scatolaId} posizione={f.posizione} daMondo={f.daMondo} />
       {:else if f.k === 'prestito'}<Prestito id={f.id} />
-      {:else if f.k === 'arredo'}<FormArredo id={f.id} magazzinoId={f.magazzinoId} daMondo={f.daMondo} />
       {:else if f.k === 'contenuto'}<Contenuto id={f.id} foglio inMondo={f.inMondo} />
       {:else if f.k === 'elenco'}<ElencoVano vanoId={f.vanoId} />
       {/if}

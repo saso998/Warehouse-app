@@ -150,6 +150,12 @@ export interface Oggetto {
   misure?: { l: number; p: number; h: number };
   /** è un sacco: nel 3D ha una superficie morbida e ondulata, qualunque sia la forma */
   sacco?: boolean;
+  /** modello del catalogo (es. 'tosaerba', 'bicicletta'); se manca è una forma base */
+  modello?: string;
+  /** cm da terra, per le cose appese al muro (caldaia, quadro elettrico…) */
+  quota?: number;
+  /** compare nella ricerca? (se manca: sì, tranne impianti e struttura) */
+  cercabile?: boolean;
   /** colore nel 3D (se manca: uno a caso, sempre lo stesso per quell'oggetto) */
   colore?: string;
   /** orientamento: girato (asse verticale), coricato in avanti (rotX) o sul fianco (rotZ) */
@@ -176,7 +182,7 @@ export interface Foto {
   data: string; // data URL JPEG già ridimensionata
 }
 
-/** Elementi che non contengono niente ma servono a riconoscere il posto. */
+/** Vecchi "elementi" (pilastri, caldaia, auto…): ora sono oggetti del catalogo. Restano solo per leggere i backup vecchi. */
 export type TipoArredo =
   | 'pilastro' | 'muro' | 'gradini' | 'scala-pioli' | 'caldaia' | 'quadro-elettrico' | 'termosifone'
   | 'lavatrice' | 'frigorifero' | 'congelatore' | 'lavandino' | 'tubo'

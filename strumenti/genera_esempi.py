@@ -7,9 +7,14 @@
 - Officina    (800×600×350)  muro interno e pilastri (trasparenze), banco a 2 piani con pile miste,
                               pannello forato pieno, scaffale di legno col cappello, zona fusti/bidoni/botte
 - Deposito    (1500×1000×500) prova di carico: 8 scaffaloni pieni (~200 scatole), pallet a terra
+- Rimessa     (900×600×320)  attrezzi dell'orto e della campagna dal catalogo: macchine, attrezzi appoggiati
+                              al muro, tubi, damigiane, fieno; caldaia e quadro elettrico fuori dalla ricerca
+
+Gli "elementi" di una volta (pilastri, auto, caldaia…) sono ora oggetti del catalogo appoggiati a terra: anche quelli
+di Capannone e Cantina vengono convertiti qui (stesso punto, stesse misure).
 
 Gli id sono fissi (uuid5), quindi rilanciare lo script sostituisce questi magazzini senza duplicarli.
-I numeri delle scatole sono unici in tutto l'archivio: Garage 101…, Soffitta 201…, Officina 301…, Deposito 401….
+I numeri delle scatole sono unici in tutto l'archivio: Garage 101…, Soffitta 201…, Officina 301…, Deposito 401…, Rimessa 701….
 """
 import json, uuid, random, pathlib
 
@@ -22,7 +27,7 @@ def uid(*parti):
     return str(uuid.uuid5(NS, '/'.join(str(p) for p in parti)))
 
 d = json.loads(FILE.read_text())
-NOMI = ['Garage', 'Soffitta', 'Officina', 'Deposito']
+NOMI = ['Garage', 'Soffitta', 'Officina', 'Deposito', 'Rimessa']
 # via eventuali versioni precedenti di questi magazzini
 vecchi = {g['id'] for g in d['magazzini'] if g['nome'] in NOMI}
 mob_vecchi = {m['id'] for m in d['mobili'] if m['magazzinoId'] in vecchi}
@@ -35,7 +40,52 @@ d['mobili'] = [m for m in d['mobili'] if m['id'] not in mob_vecchi]
 d['vani'] = [v for v in d['vani'] if v['id'] not in vani_vecchi]
 d['scatole'] = [s for s in d['scatole'] if s['id'] not in sc_vecchie]
 d['oggetti'] = [o for o in d['oggetti'] if o.get('vanoId') not in vani_vecchi and o.get('scatolaId') not in sc_vecchie]
-d['arredi'] = [a for a in d['arredi'] if a['magazzinoId'] not in vecchi]
+d['arredi'] = [a for a in d.get('arredi', []) if a['magazzinoId'] not in vecchi]
+
+def vano_terra(magazzino_id):
+    pav = next(m for m in d['mobili'] if m['magazzinoId'] == magazzino_id and m['tipo'] == 'pavimento')
+    return next(v for v in d['vani'] if v['mobileId'] == pav['id'])['id']
+
+def da_elemento(a, P, vano):
+    """Un vecchio elemento diventa un oggetto del catalogo a terra (come arredoInOggetto nell'app)."""
+    l, p, h = a['larghezza'], a['profondita'], a['altezza']
+    o = {'id': a['id'], 'nome': a.get('nome') or NOMI_CATALOGO.get(a['tipo'], 'Altro'), 'vanoId': vano, 'modello': a['tipo'],
+         'misure': {'l': l, 'p': p, 'h': h}, 'aggiornato': a.get('creato', T0)}
+    for k in ('colore', 'note'):
+        if a.get(k): o[k] = a[k]
+    for k in ('rotazione', 'rotX', 'rotZ'):
+        if a.get(k): o[k] = a[k]
+    if a.get('z'): o['quota'] = a['z']
+    if a.get('rotX', 0) % 180: p, h = h, p
+    if a.get('rotZ', 0) % 180: l, h = h, l
+    if a.get('rotazione', 0) % 180: l, p = p, l
+    o['posizione'] = {'x': round(a['x'] - l / 2), 'profondita': max(0, round(P - a['y'] - p / 2))}
+    return o
+
+NOMI_CATALOGO = {'pilastro': 'Pilastro', 'muro': 'Muro interno', 'gradini': 'Scala / gradini', 'scala-pioli': 'Scala a pioli', 'caldaia': 'Caldaia',
+                 'quadro-elettrico': 'Quadro elettrico', 'termosifone': 'Termosifone', 'lavatrice': 'Lavatrice', 'frigorifero': 'Frigorifero',
+                 'congelatore': 'Congelatore a pozzo', 'lavandino': 'Lavandino', 'tubo': 'Tubo / impianto', 'auto': 'Auto', 'moto': 'Moto',
+                 'bicicletta': 'Bicicletta', 'botte': 'Botte', 'damigiana': 'Damigiana', 'generico': 'Altro (blocco)'}
+# elementi rimasti (Capannone, Cantina): diventano oggetti
+for a in d['arredi']:
+    gg = next(x for x in d['magazzini'] if x['id'] == a['magazzinoId'])
+    d['oggetti'].append(da_elemento(a, gg['profondita'], vano_terra(gg['id'])))
+d['arredi'] = []
+# ritocchi: prima gli elementi non contavano come ingombro e si sovrapponevano a zone e scaffali
+def ritocca(mag, nome, **campi):
+    gid = next(x['id'] for x in d['magazzini'] if x['nome'] == mag)
+    terra_v = vano_terra(gid)
+    for o in d['oggetti']:
+        if o.get('vanoId') == terra_v and o['nome'] == nome:
+            o['posizione'].update(campi); return
+def sposta_mobile(mag, tipo, x0, **campi):
+    gid = next(x['id'] for x in d['magazzini'] if x['nome'] == mag)
+    for m in d['mobili']:
+        if m['magazzinoId'] == gid and m['tipo'] == tipo and m.get('x') == x0: m.update(campi); return
+sposta_mobile('Capannone', 'zona', 260, x=420)
+ritocca('Cantina', 'Scala / gradini', x=0)
+sposta_mobile('Cantina', 'scaffale', 120, x=172)
+for o in [o for o in d['oggetti'] if o['nome'] == 'Botte' and o.get('posizione', {}).get('profondita') == 45]: o['posizione']['profondita'] = 62
 
 # ---------------------------------------------------------------------------------------------------------
 def magazzino(nome, l, p, h, **extra):
@@ -97,10 +147,16 @@ R = lambda h: {'tipo': 'ripiano', 'altezza': h}
 C = lambda h: {'tipo': 'cassetto', 'altezza': h}
 
 def arredo(g, chiave, tipo, x, y, l, p, h, z=0, rot=0, **extra):
+    """Cosa grande del catalogo a terra (pilastro, auto…), dato il centro nella pianta come i vecchi elementi."""
     a = {'id': uid(g['nome'], 'arr', chiave), 'magazzinoId': g['id'], 'tipo': tipo, 'x': x, 'y': y, 'z': z,
          'larghezza': l, 'profondita': p, 'altezza': h, 'rotazione': rot, 'creato': T0, **extra}
-    d['arredi'].append(a)
-    return a
+    o = da_elemento(a, g['profondita'], g['_terra'])
+    d['oggetti'].append(o)
+    return o
+
+def cosa(g, chiave, modello, nome, x, z, misure=None, **extra):
+    """Oggetto del catalogo a terra: x dal muro sinistro, z dal muro davanti (cm)."""
+    return oggetto(chiave, nome, g['_terra'], misure=misure, pos=terra(x, z), modello=modello, **extra)
 
 def scatola(numero, vanoId, scritta=None, l=40, h=30, p=30, forma='scatola', materiale='cartone', pos=None, contenuto=(), **extra):
     s = {'id': uid('scatola', numero), 'numero': numero, 'vanoId': vanoId, 'forma': forma, 'materiale': materiale,
@@ -158,18 +214,22 @@ oggetto('g-spray', 'Spray sbloccante', V(me, 'ripiano', 1, 1), 'cilindro', (6, 6
 # 4 gomme invernali impilate: oggetti sopra oggetti, a terra
 gomme = []
 for i in range(4):
-    gomme.append(oggetto(f'g-gomma{i}', 'Gomma invernale', g['_terra'], 'cilindro', (62, 62, 20), colore='#3a3d44',
+    gomme.append(oggetto(f'g-gomma{i}', 'Gomma invernale', g['_terra'], modello='gomma', rotZ=90,
                          pos=sopra(gomme[-1]) if gomme else terra(30, 230)))
 # pila di 3 scatole a terra + un oggetto in cima alla pila
 p1 = scatola(110, g['_terra'], 'Piastrelle', 50, 30, 40, pos=terra(20, 40), contenuto=[('Piastrelle 20×20', 60)])
 p2 = scatola(111, g['_terra'], 'Fughe', 45, 25, 35, pos=sopra(p1), contenuto=['Stucco', 'Spatola'])
 p3 = scatola(112, g['_terra'], 'Avanzi bagno', 40, 25, 30, materiale='legno', pos=sopra(p2, dx=2))
-oggetto('g-casco', 'Casco moto', g['_terra'], 'sfera', (28, 28, 28), colore='#e8e6e0', pos=sopra(p3))
+oggetto('g-casco', 'Casco moto', g['_terra'], modello='casco', colore='#e8e6e0', pos=sopra(p3))
 scatola(113, g['_terra'], 'Sale', 45, 15, 30, sacco=True, materiale='plastica', pos=terra(110, 40))
 scatola(114, g['_terra'], 'Pellet', 40, 12, 60, sacco=True, materiale='plastica', colore='#3a8a4c', pos=terra(550, 30))
 s115 = scatola(115, g['_terra'], 'Pellet', 40, 12, 60, sacco=True, materiale='plastica', colore='#3a8a4c', pos=terra(550, 95))
 scatola(116, g['_terra'], 'Pellet', 40, 12, 60, sacco=True, materiale='plastica', colore='#3a8a4c', pos=sopra(s115))
-oggetto('g-tanica', 'Tanica benzina', g['_terra'], 'parallelepipedo', (30, 18, 35), colore='#c23a2b', pos=terra(160, 45))
+oggetto('g-tanica', 'Tanica benzina', g['_terra'], modello='tanica', pos=terra(160, 45))
+cosa(g, 'g-bici', 'bicicletta', 'Bici da corsa', 545, 170, rotazione=0, colore='#c23a2b')
+cosa(g, 'g-aspira', 'aspirapolvere-bidone', 'Aspiratutto', 240, 290)
+cosa(g, 'g-scopa', 'scopa', 'Scopa', 300, 330)
+cosa(g, 'g-idro', 'idropulitrice', 'Idropulitrice', 200, 10)
 
 # =========================================================================================================
 # SOFFITTA — soffitto basso: armadio con scatole "sopra" quasi al soffitto, cassetti pieni, valigie
@@ -288,7 +348,79 @@ for pz in range(4):
     for k in range(3):
         sotto = scatola(n, g['_terra'], f'Sacchi {pz + 1}.{k + 1}', 90, 15, 70, sacco=True, materiale=random.choice(['tela', 'plastica']), pos=sopra(sotto)); n += 1
 oggetto('d-transpallet', 'Transpallet', g['_terra'], 'parallelepipedo', (55, 120, 120), colore='#e0a81f', pos=terra(1420, 300))
+banc = None
+for i in range(3):
+    banc = oggetto(f'd-bancale{i}', 'Bancale vuoto', g['_terra'], modello='pallet', pos=sopra(banc) if banc else terra(1360, 20))
 arredo(g, 'muletto', 'generico', 1300, 650, 110, 220, 210, nome='Muletto', colore='#e0a81f')
+
+# =========================================================================================================
+# RIMESSA — orto e campagna: tutto dal catalogo (macchine, attrezzi al muro, tubi, damigiane, fieno)
+g = magazzino('Rimessa', 900, 600, 320, pavimento='terra battuta', materialeMuri='mattoni')
+apertura(g, 'portone', 'sotto', 650, 220, 260)
+apertura(g, 'finestra', 'sopra', 600, 100, 80, quota=180)
+P = 600
+# attrezzi a mano in piedi contro il muro di fondo, uno accanto all'altro
+attrezzi = [('vanga', 'Vanga'), ('badile', 'Badile'), ('zappa', 'Zappa'), ('zappa', 'Zappa grande'), ('rastrello', 'Rastrello'),
+            ('rastrello-foglie', 'Rastrello foglie'), ('forca', 'Forca'), ('tridente', 'Forcone'), ('piccone', 'Piccone'),
+            ('mazza', 'Mazza'), ('scure', 'Scure'), ('falce', 'Falce'), ('scopa-saggina', 'Scopa di saggina'), ('svettatoio', 'Svettatoio')]
+x = 20
+for i, (k, nome) in enumerate(attrezzi):
+    larg = {'rastrello': 36, 'rastrello-foglie': 47, 'piccone': 75, 'falce': 62, 'scopa-saggina': 30, 'forca': 18, 'tridente': 18, 'mazza': 9}.get(k, 18)
+    prof = {'piccone': 4, 'falce': 14, 'mazza': 20, 'zappa': 20, 'scure': 17}.get(k, 9)
+    cosa(g, f'r-att{i}', k, nome, x, P - prof - 2)
+    x += larg + 6
+# macchine
+cosa(g, 'r-motozappa', 'motozappa', 'Motozappa Honda', 40, 330)
+cosa(g, 'r-tosaerba', 'tosaerba', 'Tosaerba', 170, 380)
+cosa(g, 'r-trattorino', 'trattorino', 'Trattorino', 620, 360, rotazione=90)
+cosa(g, 'r-decesp', 'decespugliatore', 'Decespugliatore Stihl', 760, P - 32)
+cosa(g, 'r-motosega', 'motosega', 'Motosega', 250, 300)
+cosa(g, 'r-soffiatore', 'soffiatore', 'Soffiatore', 300, 300)
+cosa(g, 'r-biotrit', 'biotrituratore', 'Biotrituratore', 820, 200)
+cosa(g, 'r-generatore', 'generatore', 'Generatore', 820, 120)
+cosa(g, 'r-carriola', 'carriola', 'Carriola', 490, 250, rotazione=90)
+cosa(g, 'r-carrello', 'tubo-carrello', 'Avvolgitubo', 520, 470)
+cosa(g, 'r-pompa', 'pompa-zaino', 'Pompa a spalla verderame', 580, 520)
+cosa(g, 'r-irroratore', 'irroratore', 'Irroratore 5 L', 650, 540)
+cosa(g, 'r-annaff1', 'annaffiatoio', 'Annaffiatoio', 700, 540)
+cosa(g, 'r-annaff2', 'annaffiatoio', 'Annaffiatoio piccolo', 740, 545, misure=(16, 30, 30), colore='#2b6cb0')
+# tubi arrotolati impilati, rotoli, reti
+t1 = cosa(g, 'r-tubo1', 'tubo-rotolo', 'Tubo 25 m', 20, 230)
+t2 = oggetto('r-tubo2', 'Tubo 15 m', g['_terra'], modello='tubo-rotolo', colore='#e0a81f', pos=sopra(t1))
+oggetto('r-tubo3', 'Tubo gocciolante', g['_terra'], modello='tubo-goccia', pos=sopra(t2))
+cosa(g, 'r-rete', 'rete-rotolo', 'Rete recinzione', 90, 240)
+cosa(g, 'r-canne', 'canne', 'Canne per pomodori', 130, 245)
+cosa(g, 'r-paletti', 'paletti', 'Paletti di castagno', 150, 240)
+cosa(g, 'r-telo', 'telo-rotolo', 'Telo pacciamatura', 180, 250)
+# cantina e campagna
+for i in range(3): cosa(g, f'r-dam{i}', 'damigiana', 'Damigiana vino' if i < 2 else 'Damigiana olio', 20 + i * 52, 20)
+cosa(g, 'r-botte', 'botte', 'Botte', 190, 20)
+cosa(g, 'r-tanica', 'tanica', 'Tanica miscela', 280, 20, colore='#3a8a4c')
+f1 = cosa(g, 'r-fieno1', 'balla-fieno', 'Fieno', 340, 10)
+oggetto('r-fieno2', 'Fieno', g['_terra'], modello='balla-fieno', pos=sopra(f1))
+cosa(g, 'r-mangime', 'sacco-mangime', 'Mangime galline', 450, 10)
+c1 = cosa(g, 'r-cass1', 'cassetta-vendemmia', 'Cassette vendemmia', 530, 10)
+c2 = oggetto('r-cass2', 'Cassette vendemmia', g['_terra'], modello='cassetta-vendemmia', pos=sopra(c1))
+oggetto('r-cass3', 'Cassette vendemmia', g['_terra'], modello='cassetta-vendemmia', pos=sopra(c2))
+cosa(g, 'r-vasi', 'vaso', 'Vasi di terracotta', 600, 10)
+cosa(g, 'r-scala', 'scala-frutta', 'Scala per le olive', 850, P - 90)
+ce = cosa(g, 'r-ceppo', 'ceppo', 'Ceppo', 770, 140)
+oggetto('r-accetta', 'Accetta', g['_terra'], modello='accetta', rotZ=90, pos=sopra(ce))
+cosa(g, 'r-legna', 'legna', 'Legna', 640, 140)
+# impianti: si vedono ma non escono nella ricerca
+arredo(g, 'quadro', 'quadro-elettrico', 12, 330, 40, 12, 50, z=150, rot=270)
+arredo(g, 'caldaia', 'caldaia', 20, 220, 45, 35, 75, z=120, rot=270)
+arredo(g, 'pil', 'pilastro', 450, 320, 35, 35, 320)
+# uno scaffale per le cose piccole
+sr = mobile(g, 'scaffale', 'scaffale', 22, 470, 270, materiale='metallo', profondita=40, fianchi='aperti',
+            colonne=colonne(1, 92, [R(40), R(40), R(40), R(40)]))
+scatola(701, V(sr, 'ripiano', 1, 1), 'Semi', 30, 15, 20, forma='cassetta', materiale='plastica', contenuto=['Semi pomodoro', 'Semi zucchine', 'Semi insalata', 'Semi fagiolini'])
+scatola(702, V(sr, 'ripiano', 1, 1), 'Concimi', 40, 25, 30, materiale='plastica', contenuto=['Concime granulare', 'Solfato di rame', 'Zolfo'])
+scatola(703, V(sr, 'ripiano', 2, 1), 'Legature', 30, 15, 20, contenuto=['Rafia', 'Spago', 'Fascette'])
+oggetto('r-cesoie', 'Cesoie Felco', V(sr, 'ripiano', 3, 1), modello='cesoie', pos={'x': 10, 'profondita': 5})
+oggetto('r-trapiant', 'Trapiantatore', V(sr, 'ripiano', 3, 1), modello='trapiantatore', pos={'x': 30, 'profondita': 5})
+oggetto('r-segh', 'Seghetto da potatura', V(sr, 'ripiano', 3, 1), modello='seghetto-potatura', pos={'x': 45, 'profondita': 5})
+oggetto('r-falcetto', 'Falcetto', V(sr, 'ripiano', 3, 1), modello='falcetto', pos={'x': 60, 'profondita': 5})
 
 # ---------------------------------------------------------------------------------------------------------
 for g in d['magazzini']: g.pop('_terra', None)

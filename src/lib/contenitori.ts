@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { formaOggetto, ingombroOggetto, COLORI_OGGETTO } from './geometria';
+import { CATALOGO, COLORI_PEZZI, type Modello, type Parte } from './catalogo';
 import type { MaterialeScatola, Oggetto, Scatola } from './types';
 
 const ACCENTO = '#e8951c';
@@ -557,14 +558,77 @@ export function modelloScatola(s: Scatola, w: number, h: number, d: number, evid
 }
 // ---- oggetti sciolti: forme base con le misure date dall'utente ------------------------------------
 function hashId(id: string) { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; }
-/** Modello di un oggetto: forma base, colore, sacco o no, girato/coricato. Appoggiato su y = 0, centrato in x/z. */
-export function modelloOggetto(o: Pick<Oggetto, 'id' | 'nome' | 'forma' | 'misure' | 'sacco' | 'colore' | 'rotazione' | 'rotX' | 'rotZ'>, altMax: number): THREE.Group {
+// ---- modelli del catalogo (tosaerba, bici, damigiana…) -----------------------------------------------------
+const geoCache = new Map<string, THREE.BufferGeometry>();
+/** Geometria di un pezzo del catalogo (cm), centrata sul suo centro. */
+function geoPezzo(q: Parte): THREE.BufferGeometry {
+  const [f, , , , w, h, d] = q;
+  const k = `${f}|${w}|${h}|${d}`;
+  const c = geoCache.get(k);
+  if (c) return c;
+  let g: THREE.BufferGeometry;
+  switch (f) {
+    case 'r': g = new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.15); break;
+    case 'c': g = new THREE.CylinderGeometry(0.5, 0.5, 1, 22).scale(w, h, d); break;
+    case 'cx': g = new THREE.CylinderGeometry(0.5, 0.5, 1, 22).rotateZ(Math.PI / 2).scale(w, h, d); break;
+    case 'cz': g = new THREE.CylinderGeometry(0.5, 0.5, 1, 22).rotateX(Math.PI / 2).scale(w, h, d); break;
+    case 's': g = new THREE.SphereGeometry(0.5, 22, 16).scale(w, h, d); break;
+    case 'k': g = new THREE.ConeGeometry(0.5, 1, 22).scale(w, h, d); break;
+    case 'kt': g = new THREE.CylinderGeometry(0.5, 0.38, 1, 22).scale(w, h, d); break;
+    case 'kd': g = new THREE.ConeGeometry(0.5, 1, 22).rotateX(Math.PI).scale(w, h, d); break;
+    case 'kx': g = new THREE.ConeGeometry(0.5, 1, 22).rotateZ(-Math.PI / 2).scale(w, h, d); break;
+    case 'kz': g = new THREE.ConeGeometry(0.5, 1, 22).rotateX(Math.PI / 2).scale(w, h, d); break;
+    case 'tx': g = new THREE.TorusGeometry(Math.max(0.1, (h - w) / 2), w / 2, 10, 28).rotateY(Math.PI / 2); break;
+    case 'ty': g = new THREE.TorusGeometry(Math.max(0.1, (w - h) / 2), h / 2, 10, 28).rotateX(Math.PI / 2); break;
+    case 'tz': g = new THREE.TorusGeometry(Math.max(0.1, (w - d) / 2), d / 2, 10, 28); break;
+    case 'a': case 'az': {
+      // maniglia ad arco: mezzo anello, poi stirato all'altezza voluta
+      const W = f === 'a' ? w : d, t = f === 'a' ? d : w;
+      const R = Math.max(0.1, (W - t) / 2);
+      g = new THREE.TorusGeometry(R, t / 2, 6, 16, Math.PI);
+      g.scale(1, h / (R + t / 2), 1);
+      if (f === 'az') g.rotateY(Math.PI / 2);
+      break;
+    }
+    default: g = new THREE.BoxGeometry(w, h, d);
+  }
+  g.computeBoundingBox(); g.center();
+  geoCache.set(k, g);
+  return g;
+}
+/** Costruisce un modello del catalogo alla sua misura tipica (cm), appoggiato su y = 0 e centrato. */
+function costruisciModello(mod: Modello, colore: string): THREE.Group {
+  const g = new THREE.Group();
+  for (const q of mod.parti) {
+    const [, x, y, z, , , , c = 'P', rx = 0, ry = 0, rz = 0] = q;
+    const cp = COLORI_PEZZI[c];
+    const mt = c === 'P' ? M(colore, 0.55) : c === 'P2' ? M(scuro(colore, 0.7), 0.6) : cp ? M(cp.c, cp.r ?? 0.6, cp.met ?? 0, cp.op ?? 1) : M(c, 0.6);
+    const me = pezzo(geoPezzo(q), mt, x, y, z);
+    if (rx || ry || rz) me.rotation.set((rx * Math.PI) / 180, (ry * Math.PI) / 180, (rz * Math.PI) / 180);
+    g.add(me);
+  }
+  return g;
+}
+
+/** Modello di un oggetto: modello del catalogo o forma base, colore, sacco o no, girato/coricato.
+ *  Appoggiato su y = 0, centrato in x/z, con esattamente le misure scelte. */
+export function modelloOggetto(o: Pick<Oggetto, 'id' | 'nome' | 'forma' | 'modello' | 'misure' | 'sacco' | 'colore' | 'rotazione' | 'rotX' | 'rotZ'>, altMax: number): THREE.Group {
   const g = new THREE.Group();
   const h0 = hashId(o.id);
   const { forma, misure, definita } = formaOggetto(o);
   const w = misure.l / 100, d = misure.p / 100, h = misure.h / 100;
-  let me: THREE.Mesh;
-  if (o.sacco) {
+  let me: THREE.Object3D;
+  const mod = o.modello ? CATALOGO[o.modello] : undefined;
+  if (mod) {
+    // stirato per avere proprio le misure scelte (anche una sola diversa da quella tipica)
+    const corpo = costruisciModello(mod, o.colore ?? mod.colore);
+    corpo.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(corpo), dim = bb.getSize(new THREE.Vector3()), cen = bb.getCenter(new THREE.Vector3());
+    const sc = new THREE.Vector3((misure.l / 100) / Math.max(1e-3, dim.x), (misure.h / 100) / Math.max(1e-3, dim.y), (misure.p / 100) / Math.max(1e-3, dim.z));
+    corpo.position.set(-cen.x * sc.x, -cen.y * sc.y, -cen.z * sc.z);
+    corpo.scale.copy(sc);
+    me = new THREE.Group().add(corpo);
+  } else if (o.sacco) {
     me = pezzo(geoSacco(w, h, d, forma === 'sfera' || forma === 'ovale' ? 'sfera' : forma === 'cilindro' || forma === 'cono' ? 'tondo' : 'squadrato', h0), matSacco('tela', o.colore, h0));
   } else {
     let geo: THREE.BufferGeometry;

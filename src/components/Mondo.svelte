@@ -14,14 +14,14 @@
   import { versiRotazione } from '../lib/orbita';
     import Icona from './Icona.svelte';
   import {
-    S, mag, mob, scat, ogg, vano, arredo, mobiliDi, arrediDi, layoutPezzi, misurePezzo, nomePezzo, sopraA, posizionaPezzo, nomeMobile, nomeScatola,
+    S, mag, mob, scat, ogg, vano, mobiliDi, layoutPezzi, misurePezzo, nomePezzo, sopraA, posizionaPezzo, nomeMobile, nomeScatola,
     oggettiIn, scatoleIn, scatoleDentro, DIM_SCATOLA, posizionaScatola, spostaSoloScatola, salvaPosizioni, posizionaOggetto,
-    salvaMobile, salvaArredo, salvaOggetto, spostaScatola, togliDallaPila, spostaOggetto, impronta, dimMagazzino, magazzinoDi, pavimentoDi, vaniDi,
+    salvaMobile, salvaOggetto, spostaScatola, togliDallaPila, spostaOggetto, impronta, dimMagazzino, magazzinoDi, pavimentoDi, vaniDi,
   } from '../lib/store.svelte';
   import type { Oggetto, Scatola } from '../lib/types';
   import { costruisciScena } from '../lib/scena3d';
   import { cerca } from '../lib/ricerca';
-  import { TIPI_ARREDO, improntaArredo, dimArredo, dimMobile, ingombroOggetto } from '../lib/geometria';
+  import { dimMobile, ingombroOggetto } from '../lib/geometria';
   import { nav, apri, vai, avvisa } from '../lib/nav.svelte';
 
   let { magazzinoId, focus, altezza = '70dvh', pieno = false, comandi }: { magazzinoId: string; focus?: string; altezza?: string; pieno?: boolean; comandi?: import('svelte').Snippet } = $props();
@@ -34,7 +34,7 @@
   /** Punto toccato su un piano (ripiano, piano del tavolo, zona, pavimento): serve per "aggiungi qui". */
   type Qui = { vanoId: string; punto: { x: number; z: number } };
   type Sel =
-    | { tipo: 'scatola' | 'oggetto' | 'arredo'; id: string }
+    | { tipo: 'scatola' | 'oggetto'; id: string }
     | { tipo: 'mobile'; id: string; qui?: Qui }
     | { tipo: 'vano'; id: string }; // cassetto (aperto, con l'elenco)
   let sel = $state<Sel | null>(null);
@@ -73,16 +73,16 @@
     if (!g || !renderer) return;
     if (corrente) { scene.remove(corrente.radice); libera(corrente.radice); }
     corrente = costruisciScena({
-      magazzino: g, mobili: [...mobiliDi(magazzinoId), ...(pavimentoDi(magazzinoId) ? [pavimentoDi(magazzinoId)!] : [])], arredi: arrediDi(magazzinoId), vani: S.vani, scatole: S.scatole,
+      magazzino: g, mobili: [...mobiliDi(magazzinoId), ...(pavimentoDi(magazzinoId) ? [pavimentoDi(magazzinoId)!] : [])], vani: S.vani, scatole: S.scatole,
       layout: (vanoId, larghezza, profondita) => layoutPezzi(vanoId, larghezza, undefined, profondita),
       evidVano: sel?.tipo === 'vano' ? sel.id : undefined, // un cassetto selezionato si apre
     });
     scene.add(corrente.radice);
     corrente.radice.updateMatrixWorld(true); // le misure (Box3) devono vedere le posizioni vere
     nascosti.clear();
-    // mobili ed elementi che possono diventare trasparenti (con tutto quello che contengono)
+    // mobili e cose grandi a terra (auto, frigorifero, pilastri…) che possono diventare trasparenti (con tutto quello che contengono)
     scatole3 = new Map();
-    for (const n of corrente.nodi.values()) if (n.userData.nodoMobile || n.userData.nodoArredo) scatole3.set(n, new THREE.Box3().setFromObject(n));
+    for (const n of corrente.nodi.values()) if (n.userData.nodoMobile || grandeATerra(n)) scatole3.set(n, new THREE.Box3().setFromObject(n));
     if (primaVolta) { primaVolta = false; inquadraTutto(false); }
     if (incolla) annullaIncolla(false); // la scena è nuova: l'anteprima va rifatta
     evidenzia();
@@ -91,6 +91,13 @@
     sporco = true;
   }
 
+  /** Un oggetto grande a terra (o appeso al muro): come i mobili, copre la vista e fa da ostacolo. */
+  function grandeATerra(n: THREE.Object3D) {
+    const id = n.userData.oggettoId as string | undefined, d = n.userData.dim as { w: number; h: number; d: number } | undefined;
+    if (!id || !d || !n.userData.dim) return false;
+    const o = ogg(id);
+    return !!o && !o.posizione?.sopraId && mob(vano(o.vanoId)?.mobileId)?.tipo === 'pavimento' && (d.h >= 0.5 || Math.max(d.w, d.d) >= 1.2);
+  }
   function libera(o: THREE.Object3D) {
     o.traverse((x) => {
       const mesh = x as THREE.Mesh;
@@ -193,7 +200,7 @@
     // la cosa scelta (e ciò che la contiene) resta sempre piena
     for (let a: THREE.Object3D | null = n; a; a = a.parent) {
       const u = a.userData;
-      if (u.nodoMobile === id || u.nodoArredo === id || u.scatolaId === id || u.oggettoId === id) return true;
+      if (u.nodoMobile === id || u.scatolaId === id || u.oggettoId === id) return true;
     }
     let c = false;
     n.traverse((o) => { if (o.userData.scatolaId === id || o.userData.oggettoId === id || o.userData.superficieDi === id || o.userData.vanoId === id) c = true; });
@@ -205,7 +212,7 @@
    *  Quello che si vede di lato, o che sta dietro al punto guardato, resta pieno. */
   function aggiornaOstacoli() {
     if (!corrente || !camera || !controls) return;
-    if (drag && (drag.tipo === 'mobile' || drag.tipo === 'arredo')) return;
+    if (drag && drag.tipo === 'mobile') return;
     if (scatole3.size === 0) return;
     const cp = camera.position, tg = controls.target;
     const dist = cp.distanceTo(tg);
@@ -319,20 +326,9 @@
       vola(punto(centro, diag, dist, dist * 0.85), centro);
     }
   }
-  function presetArredo(id: string) {
-    const a = arredo(id), nodo = corrente?.nodi.get(id);
-    if (!a || !nodo) return;
-    const b = new THREE.Box3().setFromObject(nodo);
-    const c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
-    const q = nodo.getWorldQuaternion(new THREE.Quaternion());
-    const f = new THREE.Vector3(0, 0, 1).applyQuaternion(q), l = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
-    const dist = Math.max(sz.x, sz.z, sz.y) * 1.1 + 0.8;
-    vola(punto(c, [f.clone().add(l), f.clone().sub(l), l.clone().sub(f), l.clone().negate().sub(f)], dist, Math.max(0.4, dist * 0.45)), c);
-  }
   /** Avvicina la telecamera a un elemento: i mobili con il loro preset, scatole e oggetti dal davanti del loro mobile. */
   function inquadra(id: string) {
     if (mob(id)) return presetMobile(id);
-    if (arredo(id)) return presetArredo(id);
     const nodo = corrente?.nodi.get(id);
     if (!nodo || !corrente) return;
     const b = new THREE.Box3().setFromObject(nodo);
@@ -342,7 +338,7 @@
     const q = mobileNodo ? mobileNodo.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
     const f = new THREE.Vector3(0, 0, 1).applyQuaternion(q), l = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
     const tipo = mobileNodo ? mob(mobileNodo.userData.nodoMobile)?.tipo : undefined;
-    const dist = Math.max(2.6, b.getSize(new THREE.Vector3()).length() * 4.2);
+    const dist = Math.max(2.6, b.getSize(new THREE.Vector3()).length() * 1.3 + 0.8);
     // a terra (o su tavoli e zone): dall'alto, di sbieco, dal lato con più spazio
     if (!mobileNodo || (tipo && !TIPI_FRONTALI.has(tipo))) {
       const giro = [f, f.clone().add(l), l, l.clone().sub(f), f.clone().negate(), l.clone().negate().sub(f), l.clone().negate(), f.clone().sub(l)];
@@ -382,7 +378,7 @@
   }
   /** Primo elemento significativo sotto il dito. */
   type Colpo =
-    | { tipo: 'scatola' | 'oggetto' | 'arredo'; id: string }
+    | { tipo: 'scatola' | 'oggetto'; id: string }
     | { tipo: 'mobile'; id: string; qui?: Qui }
     | { tipo: 'vano'; id: string }
     | { tipo: 'pavimento'; punto3d: THREE.Vector3; qui?: Qui };
@@ -414,7 +410,6 @@
       if (u.oggettoId) return { tipo: 'oggetto', id: u.oggettoId };
       if (u.vanoId && vano(u.vanoId)?.tipo === 'cassetto') return { tipo: 'vano', id: u.vanoId }; // frontale di un cassetto
       if (u.mobileId) return { tipo: 'mobile', id: u.mobileId };
-      if (u.arredoId) return { tipo: 'arredo', id: u.arredoId };
       // un muro, una porta…: forse si puntava lo spazio di un ripiano davanti
       const r = ripianoVuoto(h.distance);
       if (r) return r;
@@ -430,7 +425,7 @@
     vecchia: { vanoId: string; x: number; profondita: number } | { vanoId: string; sopraId: string } | null; sopra: Set<string>; pila: boolean;
     meta2: THREE.Vector3; quat: THREE.Quaternion; problema: string | null; ultimo: PointerEvent | null;
   };
-  type DragM = { tipo: 'mobile' | 'arredo'; id: string; nodo: THREE.Object3D; da: THREE.Vector3; offset: THREE.Vector3; w: number; h: number; x: number; y: number };
+  type DragM = { tipo: 'mobile'; id: string; nodo: THREE.Object3D; da: THREE.Vector3; offset: THREE.Vector3; w: number; h: number; x: number; y: number };
   type Drag = DragS | DragM;
   let drag: Drag | null = null;
   const pavimento = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -512,6 +507,7 @@
     const ostacoliTerra: THREE.Box3[] = [];
     for (const [n, bb] of scatole3) {
       if (n.userData.nodoMobile && mob(n.userData.nodoMobile)?.tipo === 'zona') continue;
+      if (esclusi.has(idPezzo(n) ?? '') || sopra.has(idPezzo(n) ?? '')) continue; // ciò che si sta spostando
       ostacoliTerra.push(bb.clone().expandByScalar(-0.01));
     }
     return { tipo, id, w, h, d, ghost, esclusi, meta: null, celati, superfici: superfici(), tetti, ostacoli, ostacoliTerra, corrente: null, vecchia, sopra, pila,
@@ -668,7 +664,7 @@
       const h = scegli(e);
       return !!h && h.tipo === sel.tipo && h.id === sel.id && !!corrente.nodi.get(sel.id);
     }
-    return (sel.tipo === 'mobile' || sel.tipo === 'arredo') && muovendo;
+    return sel.tipo === 'mobile' && muovendo;
   }
   function iniziaTrascina(e: PointerEvent): boolean {
     if (!corrente || !sel) return false;
@@ -677,13 +673,13 @@
       const d = preparaScatola(sel.tipo, sel.id, true);
       if (!d) return false;
       drag = d;
-    } else if ((sel.tipo === 'mobile' || sel.tipo === 'arredo') && muovendo) {
+    } else if (sel.tipo === 'mobile' && muovendo) {
       const nodo = corrente.nodi.get(sel.id);
       if (!nodo) return false;
       ray.setFromCamera(ndc(e), camera);
       const p = ray.ray.intersectPlane(pavimento, new THREE.Vector3());
       if (!p) return false;
-      const f = sel.tipo === 'mobile' ? impronta(mob(sel.id)!) : improntaArredo(arredo(sel.id)!);
+      const f = impronta(mob(sel.id)!);
       drag = { tipo: sel.tipo, id: sel.id, nodo, da: nodo.position.clone(), offset: nodo.position.clone().sub(p).setY(0), w: f.w, h: f.h, x: nodo.position.x * 100, y: nodo.position.z * 100 };
     } else return false;
     trascinando = true;
@@ -884,15 +880,14 @@
     mat.color.set(c); mat.emissive.set(c);
   }
 
-  /** Sposta un mobile o un elemento con il centro in un punto del pavimento. */
-  async function mettiSulPavimento(id: string, tipo: 'mobile' | 'arredo', p: THREE.Vector3) {
+  /** Sposta un mobile con il centro in un punto del pavimento. */
+  async function mettiSulPavimento(id: string, p: THREE.Vector3) {
     const dim = dimMagazzino(mag(magazzinoId));
-    const f = tipo === 'mobile' ? impronta(mob(id)!) : improntaArredo(arredo(id)!);
+    const f = impronta(mob(id)!);
     const snap = (v: number) => Math.round(v / 5) * 5;
     const x = Math.min(dim.l - f.w / 2, Math.max(f.w / 2, snap(p.x * 100)));
     const y = Math.min(dim.p - f.h / 2, Math.max(f.h / 2, snap(p.z * 100)));
-    if (tipo === 'mobile') { const mm = mob(id); if (mm) await salvaMobile({ ...mm, x, y }); }
-    else { const a = arredo(id); if (a) await salvaArredo({ ...a, x, y }); }
+    const mm = mob(id); if (mm) await salvaMobile({ ...mm, x, y });
     avvisa('Spostato');
   }
 
@@ -916,8 +911,7 @@
         } else { for (const o of dd.celati) o.visible = true; for (const c of contorni) c.visible = true; sporco = true; }
       } else if (!annulla) {
         const dm = dd as DragM;
-        if (dm.tipo === 'mobile') { const mm = mob(dm.id); if (mm) await salvaMobile({ ...mm, x: dm.x, y: dm.y }); }
-        else { const a = arredo(dm.id); if (a) await salvaArredo({ ...a, x: dm.x, y: dm.y }); }
+        const mm = mob(dm.id); if (mm) await salvaMobile({ ...mm, x: dm.x, y: dm.y });
       } else { (dd as DragM).nodo.position.copy((dd as DragM).da); for (const c of contorni) (c as THREE.BoxHelper).update?.(); sporco = true; }
     } catch (err) { avvisa((err as Error).message); ricostruisci(); }
   }
@@ -975,9 +969,9 @@
     trovato = null;
     menuPiu = false;
     if (modo === 'nuovaScatola' || modo === 'nuovoOggetto') { aggiungiDove(hit, e); return; }
-    if (muovendo && sel && (sel.tipo === 'mobile' || sel.tipo === 'arredo')) {
+    if (muovendo && sel?.tipo === 'mobile') {
       // in modalità "Muovi" un tocco sul pavimento indica dove metterlo
-      if (hit?.tipo === 'pavimento') mettiSulPavimento(sel.id, sel.tipo, hit.punto3d);
+      if (hit?.tipo === 'pavimento') mettiSulPavimento(sel.id, hit.punto3d);
       else avvisa('Tocca il pavimento, oppure trascina');
       return;
     }
@@ -1168,7 +1162,7 @@
       vola: (id: string) => seleziona(id),
       appunti: () => nav.appunti,
       incolla: () => incolla && { meta: incolla.meta, problema: incolla.problema, sup: incolla.superfici.length },
-      sovrapposte: () => { const l: [THREE.Box3, string][] = []; corrente?.radice.traverse((o) => { if (idPezzo(o) && o.userData.dim && o.visible) l.push([boxDi(o).expandByScalar(-0.005), idPezzo(o)!]); }); const out: string[] = []; for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) if (l[i][0].intersectsBox(l[j][0])) out.push((scat(l[i][1])?.numero ?? '?') + '/' + (scat(l[j][1])?.numero ?? '?')); return out; },
+      sovrapposte: () => { const l: [THREE.Box3, string][] = []; corrente?.radice.traverse((o) => { if (idPezzo(o) && o.userData.dim && o.visible) l.push([boxDi(o).expandByScalar(-0.005), idPezzo(o)!]); }); const out: string[] = []; for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) if (l[i][0].intersectsBox(l[j][0])) out.push((scat(l[i][1])?.numero ?? ogg(l[i][1])?.nome ?? '?') + '/' + (scat(l[j][1])?.numero ?? ogg(l[j][1])?.nome ?? '?')); return out; },
       impilabile: (id: string, sotto: string) => perchéNonImpilabile(id, sotto),
       impilabileSopra: (id: string) => { const x = scat(id); if (!x?.vanoId || !corrente?.nodi.get(id)) return null; const su = x.posizione?.sopraId; if (su) { const p = perchéNonImpilabile(su, su); void p; const mesh = corrente.nodi.get(id)!; return (mesh.userData.cima as number) * 100 > spazioVano(x.vanoId) + 0.5 ? 'pila troppo alta' : null; } return perchéNonSulRipiano(id, x.vanoId); },
       fantasma: () => (drag && 'ghost' in drag ? { x: drag.ghost.position.x, y: drag.ghost.position.y, z: drag.ghost.position.z, meta: drag.meta, problema: drag.problema } : null),
@@ -1177,7 +1171,7 @@
       muriVisibili: (v: boolean) => { corrente?.muri.forEach((w) => { if (!v && w.materiali.some((x) => (x as THREE.MeshStandardMaterial).opacity < ((x.userData.op as number) ?? 1) * 0.5)) w.mesh.visible = false; if (v) w.mesh.visible = true; }); sporco = true; },
       colpiCentro: () => { ray.setFromCamera(new THREE.Vector2(0, -0.2), camera); return ray.intersectObject(scene, true).slice(0, 6).map((h) => { const mt = (h.object as THREE.Mesh).material as THREE.MeshStandardMaterial; return { d: +h.distance.toFixed(2), tipo: h.object.type, op: Array.isArray(mt) ? 'arr' : mt?.opacity, tr: Array.isArray(mt) ? '' : mt?.transparent, col: Array.isArray(mt) ? '' : mt?.color?.getHexString(), u: Object.keys(h.object.userData).join(','), par: h.object.parent?.type, vis: h.object.visible }; }); },
       muriTrasparenti: () => corrente?.muri.filter((w) => w.materiali.some((x) => (x as THREE.MeshStandardMaterial).opacity < ((x.userData.op as number) ?? 1) * 0.5)).map((w) => w.normale.toArray().map(Math.round).join(',')) ?? [],
-      velati: () => [...nascosti.keys()].map((n) => n.userData.nodoMobile ?? n.userData.nodoArredo ?? '?'),
+      velati: () => [...nascosti.keys()].map((n) => n.userData.nodoMobile ?? n.userData.oggettoId ?? '?'),
       pezzi: (vanoId: string) => { const sup = superfici().find((q) => q.vanoId === vanoId); return sup ? layoutPezzi(vanoId, sup.wcm, undefined, sup.dcm).map((b) => ({ id: b.s ? 'S' + b.s.numero : b.o?.nome, x: b.x, z: b.z, y: b.y, w: b.w, d: b.d, h: b.h, pos: (b.s ?? b.o)?.posizione })) : null; },
       scat: (id: string) => { const x = scat(id); return x && JSON.parse(JSON.stringify(x)); },
       ogg: (id: string) => { const x = ogg(id); return x && JSON.parse(JSON.stringify(x)); },
@@ -1218,7 +1212,6 @@
     if (s) sel = { tipo: 'scatola', id: s.id };
     else if (o) sel = { tipo: 'oggetto', id };
     else if (mob(id)) sel = { tipo: 'mobile', id };
-    else if (arredo(id)) sel = { tipo: 'arredo', id };
     else return;
     if (prima?.tipo === 'vano') ricostruisci(); else evidenzia();
     inquadra(sel.id);
@@ -1234,13 +1227,13 @@
     const x = nav.selezione3d;
     if (x && renderer) { nav.selezione3d = null; setTimeout(() => seleziona(x.id), 60); }
   });
-  $effect(() => { if (!sel || (sel.tipo !== 'mobile' && sel.tipo !== 'arredo')) muovendo = false; });
+  $effect(() => { if (sel?.tipo !== 'mobile') muovendo = false; });
   // se la selezione sparisce (eliminata), deselezionala
   $effect(() => {
     S.rev;
     if (!sel) return;
     const c = sel;
-    const esiste = c.tipo === 'scatola' ? scat(c.id) : c.tipo === 'oggetto' ? ogg(c.id) : c.tipo === 'mobile' ? mob(c.id) : c.tipo === 'arredo' ? arredo(c.id) : vano(c.id);
+    const esiste = c.tipo === 'scatola' ? scat(c.id) : c.tipo === 'oggetto' ? ogg(c.id) : c.tipo === 'mobile' ? mob(c.id) : vano(c.id);
     if (!esiste) sel = null;
   });
 
@@ -1294,9 +1287,7 @@
       const d = dimMobile(mm);
       return { titolo: nomeMobile(mm), sotto: `${d.l}×${d.p}×${d.h} cm`, pila: 0, elenco: [], aiuto: c.qui ? 'Puoi aggiungere qualcosa dove hai toccato' : '' };
     }
-    const a = arredo(c.id); if (!a) return null;
-    const d = dimArredo(a);
-    return { titolo: a.nome || TIPI_ARREDO[a.tipo].nome, sotto: `${d.l}×${d.p}×${d.h} cm`, pila: 0, elenco: [], aiuto: '' };
+    return null;
   });
 
   const piu90 = (r?: number) => (((r ?? 0) + 90) % 360) as 0 | 90 | 180 | 270;
@@ -1309,10 +1300,6 @@
     };
     try {
       if (sel.tipo === 'mobile') { const mm = mob(sel.id); if (mm) await salvaMobile({ ...mm, rotazione: piu90(mm.rotazione) }); }
-      if (sel.tipo === 'arredo') {
-        const a = arredo(sel.id); if (!a) return;
-        await salvaArredo(come === 'gira' ? { ...a, rotazione: piu90(a.rotazione) } : (corica(a) as typeof a));
-      }
       if (sel.tipo === 'oggetto') {
         const o = ogg(sel.id); if (!o) return;
         await salvaOggetto(come === 'gira' ? { ...o, rotazione: piu90(o.rotazione) || undefined } : (corica(o) as typeof o));
@@ -1405,7 +1392,6 @@
           <button onclick={() => { modo = 'nuovoOggetto'; menuPiu = false; }}><Icona n="oggetto" s={20} /> Oggetto</button>
           {#if !S.modalitaSemplice}
             <button onclick={() => { menuPiu = false; apri({ k: 'mobile', magazzinoId, daMondo: true }); }}><Icona n="scaffale" s={20} /> Mobile</button>
-            <button onclick={() => { menuPiu = false; apri({ k: 'arredo', magazzinoId, daMondo: true }); }}><Icona n="arredo" s={20} /> Elemento</button>
           {/if}
         </div>
       {/if}
@@ -1457,14 +1443,6 @@
             <button onclick={() => (muovendo = true)}><Icona n="croce" s={17} /> Muovi</button>
             <button onclick={() => ruota('gira')}>↻ Ruota</button>
             <button onclick={() => apri({ k: 'mobile', id })}>Modifica</button>
-          {/if}
-        {:else}
-          {@const id = sel.id}
-          {#if !S.modalitaSemplice}
-            <button onclick={() => (muovendo = true)}><Icona n="croce" s={17} /> Muovi</button>
-            <button onclick={() => ruota('gira')}>↻ Gira</button>
-            <button onclick={() => ruota('corica')}>⤵ Corica</button>
-            <button onclick={() => apri({ k: 'arredo', id })}>Modifica</button>
           {/if}
         {/if}
       </div>

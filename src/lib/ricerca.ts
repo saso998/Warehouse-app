@@ -1,5 +1,6 @@
 import MiniSearch from 'minisearch';
 import { S, nomeMobile, nomeScatola, doveBreve, mag } from './store.svelte';
+import { CATALOGO, inRicerca } from './catalogo';
 import type { ID } from './types';
 
 export type TipoRisultato = 'oggetto' | 'scatola' | 'mobile' | 'magazzino';
@@ -31,8 +32,12 @@ function costruisci() {
     searchOptions: { boost: { titolo: 3 }, fuzzy: 0.2, prefix: true, combineWith: 'AND' },
   });
   const docs: Doc[] = [];
-  for (const o of S.oggetti)
-    docs.push({ id: 'o:' + o.id, tipo: 'oggetto', rid: o.id, titolo: o.nome, testo: [o.paroleChiave, o.note, o.prestito?.a].filter(Boolean).join(' ') });
+  // le cose che non servono nella ricerca (caldaia, pilastri, muri…) restano fuori; il tipo del catalogo aiuta a trovare
+  // (es. "tosaerba" trova anche "Honda HRX")
+  for (const o of S.oggetti.filter(inRicerca)) {
+    const mod = o.modello ? CATALOGO[o.modello] : undefined;
+    docs.push({ id: 'o:' + o.id, tipo: 'oggetto', rid: o.id, titolo: o.nome, testo: [o.paroleChiave, o.note, o.prestito?.a, mod?.nome, mod?.parole].filter(Boolean).join(' ') });
+  }
   for (const s of S.scatole)
     docs.push({ id: 's:' + s.id, tipo: 'scatola', rid: s.id, titolo: `scatola ${s.numero} ${s.scritta ?? ''}`, testo: [s.categoria, s.note].filter(Boolean).join(' ') });
   for (const m of S.mobili.filter((x) => x.tipo !== 'pavimento'))

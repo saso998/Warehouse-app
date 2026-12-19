@@ -1,7 +1,8 @@
 // Geometria condivisa da pianta, vista frontale e vista 3D.
 // Tutte le misure sono in cm. Funzioni pure: non leggono lo stato dell'app.
+import { CATALOGO } from './catalogo';
 import type { MaterialeScatola,
-  Ante, Apertura, Colonna, ElementoColonna, Magazzino, Mobile, TipoApertura, TipoArredo, TipoMobile, TipoVano,
+  Ante, Apertura, Colonna, ElementoColonna, Magazzino, Mobile, TipoApertura, TipoMobile, TipoVano,
 } from './types';
 
 export const A_COLONNE: TipoMobile[] = ['scaffale', 'cassettiera', 'armadio', 'mensola'];
@@ -136,7 +137,10 @@ export const FORME_OGGETTO: Record<string, { nome: string; misure: { l: number; 
   cono: { nome: 'Cono', misure: { l: 20, p: 20, h: 30 } },
 };
 /** Forma e misure di un oggetto: senza indicazioni è un cubetto di 10 cm. */
-export function formaOggetto(o: { forma?: string; misure?: { l: number; p: number; h: number } }) {
+export function formaOggetto(o: { forma?: string; modello?: string; misure?: { l: number; p: number; h: number } }) {
+  // oggetto del catalogo (tosaerba, bici…): misure tipiche del modello, se non ne sono state date altre
+  const mod = o.modello ? CATALOGO[o.modello] : undefined;
+  if (mod) return { forma: 'modello', misure: o.misure ?? { l: mod.l, p: mod.p, h: mod.h }, definita: true };
   const forma = o.forma && FORME_OGGETTO[o.forma] ? o.forma : 'cubo';
   const base = FORME_OGGETTO[forma].misure;
   const mi = o.misure ?? base;
@@ -145,7 +149,7 @@ export function formaOggetto(o: { forma?: string; misure?: { l: number; p: numbe
   return { forma, misure, definita: !!(o.forma && FORME_OGGETTO[o.forma]) };
 }
 /** Ingombro (cm) di un oggetto sciolto com'è appoggiato: tiene conto di come è girato o coricato. */
-export function ingombroOggetto(o: { forma?: string; misure?: { l: number; p: number; h: number }; rotazione?: number; rotX?: number; rotZ?: number }) {
+export function ingombroOggetto(o: { forma?: string; modello?: string; misure?: { l: number; p: number; h: number }; rotazione?: number; rotX?: number; rotZ?: number }) {
   let { l, p, h } = formaOggetto(o).misure;
   if ((o.rotX ?? 0) % 180) [p, h] = [h, p];
   if ((o.rotZ ?? 0) % 180) [l, h] = [h, l];
@@ -207,43 +211,6 @@ export function segmentoApertura(g: Partial<Magazzino>, a: Apertura) {
     case 'sinistra': return { x0: 0, y0: p0, x1: 0, y1: p1, nx: 1, ny: 0 };
     default: return { x0: d.l, y0: p0, x1: d.l, y1: p1, nx: -1, ny: 0 };
   }
-}
-
-// ---------------------------------------------------------------------------
-// Elementi d'arredo (non contengono niente)
-// ---------------------------------------------------------------------------
-export const TIPI_ARREDO: Record<TipoArredo, { nome: string; l: number; p: number; h: number; z?: number; colore: string; forma: 'box' | 'cilindro' }> = {
-  pilastro: { nome: 'Pilastro', l: 30, p: 30, h: 300, colore: '#b9b4ab', forma: 'box' },
-  muro: { nome: 'Muro interno', l: 300, p: 15, h: 300, colore: '#cfc9bf', forma: 'box' },
-  gradini: { nome: 'Scala / gradini', l: 90, p: 200, h: 150, colore: '#9c958a', forma: 'box' },
-  'scala-pioli': { nome: 'Scala a pioli', l: 45, p: 12, h: 200, colore: '#b8bcc2', forma: 'box' },
-  caldaia: { nome: 'Caldaia', l: 45, p: 35, h: 75, z: 120, colore: '#f2f2f0', forma: 'box' },
-  'quadro-elettrico': { nome: 'Quadro elettrico', l: 40, p: 12, h: 50, z: 150, colore: '#e7e5df', forma: 'box' },
-  termosifone: { nome: 'Termosifone', l: 80, p: 10, h: 60, z: 15, colore: '#ecebe7', forma: 'box' },
-  lavatrice: { nome: 'Lavatrice', l: 60, p: 60, h: 85, colore: '#f4f4f2', forma: 'box' },
-  frigorifero: { nome: 'Frigorifero', l: 60, p: 65, h: 180, colore: '#e9e9e7', forma: 'box' },
-  congelatore: { nome: 'Congelatore a pozzo', l: 110, p: 65, h: 85, colore: '#f0f0ee', forma: 'box' },
-  lavandino: { nome: 'Lavandino', l: 60, p: 50, h: 85, colore: '#dfe3e6', forma: 'box' },
-  tubo: { nome: 'Tubo / impianto', l: 300, p: 10, h: 10, z: 250, colore: '#8a9099', forma: 'cilindro' },
-  auto: { nome: 'Auto', l: 180, p: 430, h: 150, colore: '#5a6b80', forma: 'box' },
-  moto: { nome: 'Moto / scooter', l: 75, p: 200, h: 115, colore: '#3d4450', forma: 'box' },
-  bicicletta: { nome: 'Bicicletta', l: 60, p: 175, h: 105, colore: '#2f8a4c', forma: 'box' },
-  botte: { nome: 'Botte', l: 70, p: 90, h: 70, colore: '#8a5a2e', forma: 'cilindro' },
-  damigiana: { nome: 'Damigiana', l: 45, p: 45, h: 60, colore: '#5c8f5a', forma: 'cilindro' },
-  generico: { nome: 'Altro', l: 60, p: 60, h: 60, colore: '#9aa1a9', forma: 'box' },
-};
-/** Ingombro reale di un elemento dopo le inclinazioni (es. bici appesa in verticale): l, p in pianta prima della rotazione, h in altezza. */
-export function dimArredo(a: { larghezza: number; profondita: number; altezza: number; rotX?: number; rotZ?: number }) {
-  const dispari = (r?: number) => r === 90 || r === 270;
-  // prima il fianco (asse z: scambia larghezza e altezza), poi il ribaltamento (asse x: scambia altezza e profondità)
-  let l = a.larghezza, h = a.altezza, p = a.profondita;
-  if (dispari(a.rotZ)) [l, h] = [h, l];
-  if (dispari(a.rotX)) [h, p] = [p, h];
-  return { l, p, h };
-}
-export function improntaArredo(a: { larghezza: number; profondita: number; altezza: number; rotazione: number; rotX?: number; rotZ?: number }) {
-  const d = dimArredo(a);
-  return improntaDi(d.l, d.p, a.rotazione);
 }
 
 export function improntaDi(l: number, p: number, r = 0) {

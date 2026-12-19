@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
+import { CATALOGO } from './catalogo';
 import {
-  DIM_MAGAZZINO, TIPI_APERTURA, aColonne, ingombroOggetto, chiaveVano, dimMagazzino, dimMobile, improntaDi, improntaArredo, strutturaDaVecchio, vaniPrevisti,
+  DIM_MAGAZZINO, TIPI_APERTURA, aColonne, ingombroOggetto, chiaveVano, dimMagazzino, dimMobile, improntaDi, strutturaDaVecchio, vaniPrevisti,
 } from './geometria';
 import type {
   Arredo, Backup, Evento, Foto, ID, Magazzino, Mobile, Oggetto, Scatola, TipoMobile, Vano,
@@ -98,6 +99,12 @@ export async function carica() {
     }
     // ogni magazzino ha il suo "pavimento" (invisibile): scatole e oggetti si possono mettere a terra
     for (const gg of S.magazzini) await allineaPavimento(gg);
+    // Gli "elementi" (pilastri, caldaia, auto…) ora sono oggetti come gli altri, appoggiati a terra
+    if (S.arredi.length) {
+      const nuovi = S.arredi.map(arredoInOggetto).filter((o): o is Oggetto => !!o);
+      await db.oggetti.bulkPut(nuovi); S.oggetti.push(...nuovi);
+      await db.arredi.clear(); S.arredi = [];
+    }
     // Mobili creati prima che esistesse la pianta: diamo loro un posto
     for (const mm of S.mobili.filter((x) => x.tipo !== 'pavimento' && (x.x == null || x.y == null))) {
       const pos = posizioneLibera(mm.magazzinoId, mm);
@@ -109,6 +116,23 @@ export async function carica() {
   } catch (err) {
     S.errore = 'Impossibile aprire il database: ' + (err as Error).message;
   }
+}
+
+/** Un vecchio "elemento" diventa un oggetto del catalogo a terra, nello stesso punto e con le stesse misure. */
+function arredoInOggetto(a: Arredo): Oggetto | null {
+  const g = mag(a.magazzinoId), pav = pavimentoDi(a.magazzinoId);
+  const v = pav && S.vani.find((x) => x.mobileId === pav.id);
+  if (!g || !v) return null;
+  const modello = CATALOGO[a.tipo] ? a.tipo : 'generico';
+  const o: Oggetto = {
+    id: a.id, nome: a.nome?.trim() || CATALOGO[modello].nome, note: a.note, vanoId: v.id, modello,
+    misure: { l: a.larghezza, p: a.profondita, h: a.altezza }, colore: a.colore,
+    rotazione: a.rotazione || undefined, rotX: a.rotX || undefined, rotZ: a.rotZ || undefined,
+    quota: a.z ? a.z : undefined, aggiornato: a.creato,
+  };
+  const f = ingombroOggetto(o), P = dimMagazzino(g).p;
+  o.posizione = { x: Math.round(a.x - f.l / 2), profondita: Math.max(0, Math.round(P - a.y - f.p / 2)) };
+  return plain(o);
 }
 
 export async function setImpostazione(k: 'ultimoBackup' | 'modalitaSemplice' | 'esempi' | 'rotazioneInvertita' | 'verticaleInvertita' | 'tema', v: number | boolean | string) {
@@ -182,11 +206,10 @@ export function doveBreve(id: ID): string {
   return parti.filter(Boolean).join(' · ');
 }
 
-/** Magazzino in cui si trova un elemento (scatola, oggetto, mobile, vano o elemento d'arredo); undefined se non ha un posto. */
+/** Magazzino in cui si trova un elemento (scatola, oggetto, mobile o vano); undefined se non ha un posto. */
 export function magazzinoDi(id?: ID): ID | undefined {
   if (!id) return undefined;
   const m0 = mob(id); if (m0) return m0.magazzinoId;
-  const a = S.arredi.find((x) => x.id === id); if (a) return a.magazzinoId;
   const v0 = vano(id); if (v0) return mob(v0.mobileId)?.magazzinoId;
   const o = ogg(id);
   let s = o ? scat(o.scatolaId) : scat(id);
@@ -237,9 +260,6 @@ export async function eliminaMagazzino(id: ID) {
     await db.vani.bulkDelete(vs.map((v) => v.id)); vs.forEach((v) => remove(S.vani, v.id));
     await db.mobili.delete(pav.id); remove(S.mobili, pav.id);
   }
-  const ar = S.arredi.filter((a) => a.magazzinoId === id);
-  await db.arredi.bulkDelete(ar.map((a) => a.id));
-  ar.forEach((a) => remove(S.arredi, a.id));
   await db.magazzini.delete(id);
   remove(S.magazzini, id);
   S.rev++;
@@ -431,11 +451,11 @@ export async function eliminaFoto(id?: ID) {
 // Backup su file
 // ---------------------------------------------------------------------------
 export async function creaBackup(): Promise<Backup> {
-  const [magazzini, mobili, vani, scatole, oggetti, foto, arredi] = await Promise.all([
+  const [magazzini, mobili, vani, scatole, oggetti, foto] = await Promise.all([
     db.magazzini.toArray(), db.mobili.toArray(), db.vani.toArray(), db.scatole.toArray(),
-    db.oggetti.toArray(), db.foto.toArray(), db.arredi.toArray(),
+    db.oggetti.toArray(), db.foto.toArray(),
   ]);
-  return { app: 'magazzini', versione: 1, creato: new Date().toISOString(), magazzini, mobili, vani, scatole, oggetti, arredi, foto };
+  return { app: 'magazzini', versione: 1, creato: new Date().toISOString(), magazzini, mobili, vani, scatole, oggetti, foto };
 }
 
 export function validaBackup(x: unknown): Backup {
@@ -452,7 +472,7 @@ export async function ripristinaBackup(b: Backup) {
     await db.magazzini.bulkPut(b.magazzini); await db.mobili.bulkPut(b.mobili); await db.vani.bulkPut(b.vani);
     await db.scatole.bulkPut(b.scatole); await db.oggetti.bulkPut(b.oggetti);
     await db.foto.bulkPut(b.foto);
-    await db.arredi.bulkPut(b.arredi ?? []);
+    await db.arredi.bulkPut(b.arredi ?? []); // backup vecchi: diventano oggetti in carica()
   });
   cacheFoto.clear();
   await carica();
@@ -471,13 +491,23 @@ export function impronta(m: Mobile) {
 }
 export { DIM_MAGAZZINO, dimMagazzino, dimMobile, vaniPrevisti };
 
+/** Oggetti appoggiati a terra (o appesi al muro) di un magazzino, con il loro ingombro nella pianta (centro, cm). */
+export function oggettiATerra(magazzinoId: ID) {
+  const g = mag(magazzinoId), pav = pavimentoDi(magazzinoId);
+  if (!g || !pav) return [];
+  const v = S.vani.find((x) => x.mobileId === pav.id);
+  if (!v) return [];
+  const P = dimMagazzino(g).p;
+  return layoutPezzi(v.id, dimMagazzino(g).l, undefined, P).filter((b) => b.o && b.y === (b.o.quota ?? 0))
+    .map((b) => ({ o: b.o!, x: b.x + b.w / 2, y: P - b.z - b.d / 2, w: b.w, h: b.d }));
+}
 /** Primo posto libero nella pianta, scorrendo dall'alto a sinistra (con 40 cm di corridoio). */
 export function posizioneLibera(magazzinoId: ID, m: Mobile | { id: string; w: number; h: number }): { x: number; y: number } {
   const { l: W, p: D } = dimMagazzino(mag(magazzinoId));
   const f = 'w' in m ? m : impronta(m);
   const altri = [
     ...S.mobili.filter((o) => o.magazzinoId === magazzinoId && o.tipo !== 'pavimento' && o.id !== m.id && o.x != null && o.y != null).map((o) => ({ x: o.x!, y: o.y!, ...impronta(o) })),
-    ...S.arredi.filter((a) => a.magazzinoId === magazzinoId && a.id !== m.id).map((a) => ({ x: a.x, y: a.y, ...improntaArredo(a) })),
+    ...oggettiATerra(magazzinoId).filter((x) => x.o.id !== m.id),
   ];
   const margine = 40;
   const libera = (x: number, y: number) => altri.every((o) =>
@@ -533,7 +563,7 @@ export function layoutPezzi(vanoId: ID, larghezzaUtile: number, extra?: Scatola,
   const out = new Map<string, Pezzo>();
   const metti = (v: Voce, x: number, z: number, y: number) => out.set(v.id, { tipo: v.tipo, id: v.id, s: v.s, o: v.o, w: v.w, h: v.h, d: v.d, x, z, y, fuori: false, dietro: false });
   const base = voci.filter((v) => !impilata(v));
-  for (const v of base.filter((q) => q.pos?.x != null)) metti(v, v.pos!.x!, Math.max(0, Math.min(profonditaUtile - v.d, v.pos!.profondita ?? 0)), 0);
+  for (const v of base.filter((q) => q.pos?.x != null)) metti(v, v.pos!.x!, Math.max(0, Math.min(profonditaUtile - v.d, v.pos!.profondita ?? 0)), v.o?.quota ?? 0);
   // chi non ha posizione va nel primo spazio libero: prima fila, poi più dietro; mai sovrapposti
   const rett = [...out.values()].map((b) => ({ x: b.x, z: b.z, w: b.w, d: b.d }));
   const libero = (x: number, z: number, w: number, d: number) => rett.every((r) => x + w <= r.x + 0.5 || r.x + r.w <= x + 0.5 || z + d <= r.z + 0.5 || r.z + r.d <= z + 0.5);
@@ -549,7 +579,7 @@ export function layoutPezzi(vanoId: ID, larghezzaUtile: number, extra?: Scatola,
     if (!p) oltre = Math.max(oltre, ...rett.map((r) => r.x + r.w + 3));
     const [x, z] = p ?? [oltre, 0];
     if (!p) oltre += v.w + 3;
-    metti(v, x, z, 0);
+    metti(v, x, z, v.o?.quota ?? 0);
     rett.push({ x, z, w: v.w, d: v.d });
   }
   // pile: ciascuno sopra chi lo regge (più giri per le pile alte)
@@ -648,20 +678,4 @@ function sopraCatena(id: ID): ID[] {
 export const posizionaOggetto = (id: ID, vanoId: ID, x: number, profondita: number) => posizionaPezzo(id, vanoId, { x, profondita });
 
 // ---------------------------------------------------------------------------
-// Elementi d'arredo (pilastri, caldaia, auto…): servono solo a riconoscere il posto
-// ---------------------------------------------------------------------------
-export const arredo = (id?: ID) => S.arredi.find((x) => x.id === id);
-export const arrediDi = (magazzinoId: ID) => S.arredi.filter((a) => a.magazzinoId === magazzinoId);
-
-export async function salvaArredo(a: Arredo) {
-  a = plain(a);
-  await db.arredi.put(a);
-  upsert(S.arredi, a);
-  S.rev++;
-}
-export async function eliminaArredo(id: ID) {
-  await db.arredi.delete(id);
-  remove(S.arredi, id);
-  S.rev++;
-}
 

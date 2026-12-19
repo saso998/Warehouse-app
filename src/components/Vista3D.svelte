@@ -5,24 +5,21 @@
   import { onMount } from 'svelte';
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-  import { S, mag, mobiliDi, arrediDi, layoutVano } from '../lib/store.svelte';
+  import { S, mag, mobiliDi, pavimentoDi, layoutPezzi } from '../lib/store.svelte';
   import { costruisciScena } from '../lib/scena3d';
-  import type { Arredo, Magazzino, Mobile } from '../lib/types';
+  import type { Magazzino, Mobile } from '../lib/types';
 
   let {
-    magazzinoId, magazzino, evidMobile, evidArredo, evidScatola, evidVano, anteprima, anteprimaArredo,
-    onmobile, onarredo, onscatola, altezza = '56vh',
+    magazzinoId, magazzino, evidMobile, evidScatola, evidVano, anteprima,
+    onmobile, onscatola, altezza = '56vh',
   }: {
     magazzinoId: string;
     magazzino?: Magazzino;
     evidMobile?: string;
-    evidArredo?: string;
     evidScatola?: string;
     evidVano?: string;
     anteprima?: Mobile;
-    anteprimaArredo?: Arredo;
     onmobile?: (id: string) => void;
-    onarredo?: (id: string) => void;
     onscatola?: (id: string) => void;
     altezza?: string;
   } = $props();
@@ -65,18 +62,18 @@
     const g = magazzino ?? mag(magazzinoId);
     if (!g || !renderer) return;
     const mobili = mobiliDi(magazzinoId).filter((m) => m.id !== anteprima?.id).concat(anteprima ? [anteprima] : []);
-    const arredi = arrediDi(magazzinoId).filter((a) => a.id !== anteprimaArredo?.id).concat(anteprimaArredo ? [anteprimaArredo] : []);
+    const pav = pavimentoDi(magazzinoId); // le cose appoggiate a terra (auto, bici, pilastri…)
     if (corrente) { scene.remove(corrente.radice); libera(corrente.radice); }
     corrente = costruisciScena({
-      magazzino: g, mobili, arredi, vani: S.vani, scatole: S.scatole,
-      layout: (vanoId, larghezza, profondita) => layoutVano(vanoId, larghezza, undefined, profondita),
-      evidMobile: evidMobile ?? anteprima?.id, evidArredo: evidArredo ?? anteprimaArredo?.id, evidScatola, evidVano,
+      magazzino: g, mobili: pav ? [...mobili, pav] : mobili, vani: S.vani, scatole: S.scatole,
+      layout: (vanoId, larghezza, profondita) => layoutPezzi(vanoId, larghezza, undefined, profondita),
+      evidMobile: evidMobile ?? anteprima?.id, evidScatola, evidVano,
     });
     scene.add(corrente.radice);
     if (primaVolta) {
       primaVolta = false;
       const { W, P, H } = corrente;
-      const fuoco = (evidMobile && corrente.posizioni.get(evidMobile)) || (evidArredo && corrente.posizioni.get(evidArredo)) || null;
+      const fuoco = (evidMobile && corrente.posizioni.get(evidMobile)) || null;
       if (fuoco) {
         controls.target.copy(fuoco);
         camera.position.set(fuoco.x + 1.6, fuoco.y + 2.2, fuoco.z + 3.2);
@@ -161,7 +158,6 @@
         const u = h.object.userData;
         if (u.scatolaId && onscatola) { onscatola(u.scatolaId); return; }
         if (u.mobileId && onmobile) { onmobile(u.mobileId); return; }
-        if (u.arredoId && onarredo) { onarredo(u.arredoId); return; }
       }
     };
     renderer.domElement.addEventListener('pointerdown', down);
@@ -179,9 +175,9 @@
 
   // ricostruisce la scena quando cambiano i dati o l'anteprima
   $effect(() => {
-    S.rev; magazzino; anteprima; anteprimaArredo; evidMobile; evidArredo; evidScatola; evidVano;
+    S.rev; magazzino; anteprima; evidMobile; evidScatola; evidVano;
     // legge in profondità le anteprime (sono oggetti che cambiano a ogni modifica del modulo)
-    JSON.stringify(magazzino); JSON.stringify(anteprima); JSON.stringify(anteprimaArredo);
+    JSON.stringify(magazzino); JSON.stringify(anteprima);
     if (renderer) ricostruisci();
   });
 </script>

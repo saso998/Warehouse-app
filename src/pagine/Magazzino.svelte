@@ -3,16 +3,12 @@
   import Icona from '../components/Icona.svelte';
   import Pianta from '../components/Pianta.svelte';
   import Mondo from '../components/MondoPigro.svelte';
-  import { S, mag, mob, salvaMobile, arredo, salvaArredo } from '../lib/store.svelte';
+  import { S, mag, mob, salvaMobile } from '../lib/store.svelte';
   import { apri, avvisa, indietro, nav } from '../lib/nav.svelte';
   let { id, focus }: { id: string; focus?: string } = $props();
   const g = $derived(mag(id));
   let disponi = $state(false);
   let vista = $state<'pianta' | '3d'>('3d');
-  async function spostaArredo(aid: string, x: number, y: number) {
-    const a = arredo(aid); if (a) await salvaArredo({ ...a, x, y });
-  }
-  const apriArredo = (aid: string) => !S.modalitaSemplice && apri({ k: 'arredo', id: aid });
   async function sposta(mid: string, x: number, y: number) {
     const m = mob(mid); if (!m) return;
     try { await salvaMobile({ ...m, x, y }); } catch (e) { avvisa((e as Error).message); }
@@ -35,7 +31,7 @@
   {#if vista === 'pianta'}
     <!-- la pianta, in un riquadro sopra la mappa -->
     <div class="pannello2d vetro">
-      <Pianta magazzinoId={id} modifica={disponi} onmobile={(mid) => { vista = '3d'; nav.selezione3d = { id: mid }; }} onsposta={sposta} onarredo={apriArredo} onspostaArredo={spostaArredo} altezzaMax="52dvh" />
+      <Pianta magazzinoId={id} modifica={disponi} onmobile={(mid) => { vista = '3d'; nav.selezione3d = { id: mid }; }} onsposta={sposta} altezzaMax="52dvh" />
       <div class="piede2d">
         <span>{disponi ? 'Trascina mobili ed elementi dove sono davvero.' : 'Tocca un mobile per vederlo nel 3D.'}</span>
         {#if !S.modalitaSemplice}<button class="btn piccolo {disponi ? 'scuro' : ''}" onclick={() => (disponi = !disponi)}>{disponi ? 'Fatto' : 'Sposta mobili'}</button>{/if}
