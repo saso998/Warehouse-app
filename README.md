@@ -4,6 +4,13 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Tutto si fa 
 
 ## Cosa fa già
 
+### Esempi per il debug
+Oltre a Capannone e Cantina ci sono quattro magazzini (si rigenerano con `python3 strumenti/genera_esempi.py`):
+- **Garage** (6×3,5 m): auto, basculante, 4 gomme impilate (oggetti su oggetti), pila di 3 scatole a terra con un casco in cima, sacchi di pellet impilati.
+- **Soffitta** (soffitto a 1,90 m): armadio con scatole "sopra" quasi al soffitto, cassettiera con i cassetti pieni (elenco), valigie, scatola dentro scatola, file di scatole a terra.
+- **Officina** (8×6 m): muro interno e pilastri (trasparenze), banco a 2 piani con pile miste (scatola su oggetto, oggetto su scatola), pannello forato pieno, scaffale di legno col cappello e sacchi sopra, cassettiera alta con 8 cassetti, zona con fusti, bidoni, botte e barattolo, cassette impilate a terra.
+- **Deposito** (15×10 m): prova di carico, 8 scaffaloni pieni (~250 scatole di ogni tipo) e 4 pallet con sacchi.
+
 ### Correzioni: muri e scaffali
 - **Muri da fuori**: ora si vede davvero attraverso. Prima il muro risultava trasparente "nei dati" ma il motore grafico lo disegnava ancora pieno (bisognava ricompilare il materiale quando passa da pieno a trasparente). C'è una prova automatica che confronta l'immagine con e senza il muro, da tutti e quattro i lati.
 - **Toccando un mobile** la telecamera torna a portarsi davanti a lui (come prima).

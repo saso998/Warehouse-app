@@ -1,4 +1,5 @@
-// Dati di esempio (un capannone e una cantina) per provare l'app senza inserire niente.
+// Dati di esempio (capannone, cantina, garage, soffitta, officina, deposito) per provare l'app senza inserire niente.
+// I quattro magazzini aggiunti per il debug si rigenerano con: python3 strumenti/genera_esempi.py
 import esempi from './esempi.json';
 import { ripristinaBackup, validaBackup, setImpostazione, S } from './store.svelte';
 
