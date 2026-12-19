@@ -1,6 +1,6 @@
 // Geometria condivisa da pianta, vista frontale e vista 3D.
 // Tutte le misure sono in cm. Funzioni pure: non leggono lo stato dell'app.
-import type {
+import type { MaterialeScatola,
   Ante, Apertura, Colonna, ElementoColonna, Magazzino, Mobile, TipoApertura, TipoArredo, TipoMobile, TipoVano,
 } from './types';
 
@@ -249,3 +249,23 @@ export function improntaArredo(a: { larghezza: number; profondita: number; altez
 export function improntaDi(l: number, p: number, r = 0) {
   return r === 90 || r === 270 ? { w: p, h: l } : { w: l, h: p };
 }
+
+/** Materiali adatti a ogni forma (per il modulo della scatola). */
+export const MATERIALI_PER_FORMA: Record<string, MaterialeScatola[]> = {
+  scatola: ['cartone', 'plastica', 'plastica trasparente', 'legno', 'metallo'],
+  cassetta: ['plastica', 'legno', 'metallo', 'cartone'],
+  cilindro: ['cartone', 'plastica', 'plastica trasparente', 'metallo', 'legno'],
+  valigetta: ['plastica', 'metallo', 'legno'],
+  sacco: ['carta', 'tela', 'plastica'],
+};
+export const NOME_MATERIALE: Record<string, Partial<Record<MaterialeScatola, string>>> = {
+  scatola: { cartone: 'Cartone', plastica: 'Plastica con coperchio', 'plastica trasparente': 'Plastica trasparente', legno: 'Legno', metallo: 'Metallo' },
+  cassetta: { plastica: 'Plastica (a griglia)', legno: 'Legno (a listelli)', metallo: 'Rete metallica', cartone: 'Cartone (vassoio)' },
+  cilindro: { cartone: 'Fusto di cartone', plastica: 'Secchio / bidone', 'plastica trasparente': 'Barattolo trasparente', metallo: 'Fusto di metallo', legno: 'Botte di legno' },
+  valigetta: { plastica: 'Plastica rigida', metallo: 'Alluminio', legno: 'Legno' },
+  sacco: { carta: 'Carta', tela: 'Tela / juta', plastica: 'Rafia di plastica' },
+};
+
+
+/** Colori tra cui scegliere per gli oggetti (nel 3D). */
+export const COLORI_OGGETTO = ['#c23a2b', '#2b6cb0', '#e0a81f', '#3a8a4c', '#6b4bb0', '#d4572a', '#2a8a8a', '#3a3d44', '#e8e6e0', '#8a5a3a'];

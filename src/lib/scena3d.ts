@@ -3,9 +3,10 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
-  aColonne, formaOggetto, ingombroOggetto, haCappello, chiaveVano, dimMagazzino, dimMobile, dimArredo, geometriaMobile, TIPI_ARREDO,
+  aColonne, haCappello, chiaveVano, dimMagazzino, dimMobile, dimArredo, geometriaMobile, TIPI_ARREDO,
 } from './geometria';
-import type { Apertura, Arredo, Magazzino, Mobile, Scatola, Vano } from './types';
+import type { Apertura, Arredo, Magazzino, Mobile, Oggetto, Scatola, Vano } from './types';
+import { modelloScatola, modelloOggetto } from './contenitori';
 
 const m = (cm: number) => cm / 100;
 
@@ -15,9 +16,8 @@ export interface DatiScena {
   arredi: Arredo[];
   vani: Vano[];
   scatole: Scatola[];
-  layout: (vanoId: string, larghezza: number, profondita: number) => { s: Scatola; x: number; z: number; y: number; w: number; h: number; d: number }[];
-  /** oggetti sciolti di un vano con la posizione (cm) */
-  oggetti?: (vanoId: string, larghezza: number, dopo: number) => { o: { id: string; nome: string; forma?: string; misure?: { l: number; p: number; h: number }; sacco?: boolean; rotazione?: number; rotX?: number; rotZ?: number }; x: number; z: number }[];
+  /** scatole (s) e oggetti sciolti (o) di un vano, con posizione e misure in cm */
+  layout: (vanoId: string, larghezza: number, profondita: number) => { s?: Scatola; o?: Oggetto; x: number; z: number; y: number; w: number; h: number; d: number }[];
   evidMobile?: string;
   evidArredo?: string;
   evidScatola?: string;
@@ -49,225 +49,7 @@ function box(w: number, h: number, d: number, materiale: THREE.Material, x = 0, 
   return mesh;
 }
 
-// ---- scatole realistiche: cartone con fibre, bordi consumati, nastro, scritte a stencil ----------------
-const FONT_STENCIL = '"Allerta Stencil", "Arial Black", sans-serif';
-function casuale(seme: number) { let x = (seme * 9301 + 49297) % 233280 || 1; return () => ((x = (x * 16807) % 2147483647) / 2147483647); }
-function puntini(g: CanvasRenderingContext2D, w: number, h: number, n: number, colori: string[], r0: number, r1: number, a: number, rnd: () => number) {
-  for (let i = 0; i < n; i++) { g.globalAlpha = a * rnd(); g.fillStyle = colori[Math.floor(rnd() * colori.length)]; g.beginPath(); g.arc(rnd() * w, rnd() * h, r0 + rnd() * (r1 - r0), 0, Math.PI * 2); g.fill(); }
-  g.globalAlpha = 1;
-}
-/** Superficie di cartone (o del materiale della scatola), con eventuale nastro e scritta a stencil. */
-function facciaScatola(w: number, h: number, base: string, rnd: () => number, cartone: boolean, opz: { nastroGiu?: boolean; nastroOriz?: boolean; numero?: number; scritta?: string; piccolo?: boolean }) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d')!;
-  g.fillStyle = base; g.fillRect(0, 0, w, h);
-  if (cartone) {
-    puntini(g, w, h, Math.round(w * h / 22), ['#7a5128', '#b98a55', '#8c5f33', '#a8794a'], 0.4, 1.4, 0.35, rnd);
-    for (let i = 0; i < w / 2; i++) { g.strokeStyle = rnd() > 0.5 ? '#6b4524' : '#d2a874'; g.globalAlpha = 0.06 + rnd() * 0.08; g.lineWidth = 0.6; const y = rnd() * h; g.beginPath(); g.moveTo(rnd() * w, y); g.lineTo(rnd() * w, y + (rnd() - 0.5) * 3); g.stroke(); }
-    g.globalAlpha = 1;
-    puntini(g, w, h, 6, ['#5e3c1f'], w * 0.02, w * 0.07, 0.1, rnd);
-  } else puntini(g, w, h, Math.round(w * h / 40), ['#00000020', '#ffffff20'], 0.4, 1.2, 0.6, rnd);
-  // bordi consumati
-  const v = g.createLinearGradient(0, 0, 0, h); v.addColorStop(0, '#00000030'); v.addColorStop(0.07, '#0000'); v.addColorStop(0.93, '#0000'); v.addColorStop(1, '#00000038');
-  g.fillStyle = v; g.fillRect(0, 0, w, h);
-  const o = g.createLinearGradient(0, 0, w, 0); o.addColorStop(0, '#00000028'); o.addColorStop(0.05, '#0000'); o.addColorStop(0.95, '#0000'); o.addColorStop(1, '#00000028');
-  g.fillStyle = o; g.fillRect(0, 0, w, h);
-  if (cartone && opz.nastroGiu) {
-    g.fillStyle = '#d8b27a'; g.globalAlpha = 0.92; g.beginPath(); g.moveTo(w * 0.42, 0); g.lineTo(w * 0.58, 0); g.lineTo(w * 0.575, h * 0.19); g.lineTo(w * 0.59, h * 0.22); g.lineTo(w * 0.43, h * 0.215); g.closePath(); g.fill();
-    g.fillStyle = '#fff'; g.globalAlpha = 0.2; g.fillRect(w * 0.435, 0, w * 0.02, h * 0.2); g.globalAlpha = 1;
-  }
-  if (opz.nastroOriz) {
-    g.fillStyle = '#3d2612'; g.globalAlpha = 0.7; g.fillRect(0, h * 0.497, w, Math.max(2, h * 0.008));
-    if (cartone) { g.fillStyle = '#d8b27a'; g.globalAlpha = 0.9; g.fillRect(0, h * 0.42, w, h * 0.16); g.fillStyle = '#fff'; g.globalAlpha = 0.2; g.fillRect(0, h * 0.43, w, h * 0.022); }
-    g.globalAlpha = 1;
-  }
-  if (opz.numero != null) {
-    // vernice spray con mascherina: bordi appena sfumati e qualche spruzzo
-    const chiaro = !cartone && (() => { const n = parseInt(base.slice(1, 7), 16); return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 110; })();
-    const ink = chiaro ? '#f2f2ee' : '#141416';
-    g.save(); g.translate(w / 2, h / 2); g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = ink; g.shadowColor = ink; g.shadowBlur = Math.max(1, w / 180); g.globalAlpha = 0.9;
-    const sc = opz.piccolo ? 0.6 : 1;
-    const testo = (opz.scritta ?? '').toUpperCase().slice(0, 20);
-    const fn = Math.min(h * 0.42 * sc, w * 0.5);
-    g.font = `${Math.round(fn)}px ${FONT_STENCIL}`;
-    g.fillText(String(opz.numero), 0, testo && !opz.piccolo ? -h * 0.12 : 0);
-    if (testo && !opz.piccolo) {
-      let fs = Math.round(h * 0.15);
-      g.font = `${fs}px ${FONT_STENCIL}`;
-      while (g.measureText(testo).width > w * 0.86 && fs > 8) { fs--; g.font = `${fs}px ${FONT_STENCIL}`; }
-      g.fillText(testo, 0, h * 0.24);
-    }
-    g.restore();
-    puntini(g, w, h, Math.round(w / 3), [ink], 0.3, 1, 0.22, rnd);
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
-}
-let ruvidita: THREE.Texture | null = null;
-function ruviditaCartone() {
-  if (ruvidita) return ruvidita;
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d')!; g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, 128, 128);
-  puntini(g, 128, 128, 1500, ['#ffffff', '#9a9a9a'], 0.5, 1.4, 0.5, casuale(3));
-  ruvidita = new THREE.CanvasTexture(c);
-  return ruvidita;
-}
-/** I sei materiali di una scatola (ordine di BoxGeometry: +x, -x, +y, -y, +z davanti, -z). */
-function materialiScatola(s: Scatola, w: number, h: number, d: number, tondo = false): THREE.Material[] {
-  const cartone = (s.materiale ?? 'cartone') === 'cartone';
-  const base = cartone ? (s.colore && s.colore !== '#c09564' ? s.colore : ['#9a6a3c', '#a37445', '#8e6033', '#9d6e40'][s.numero % 4]) : coloreScatola(s);
-  const rnd = casuale(s.numero * 7 + 1);
-  const px = (lato: number) => Math.max(64, Math.min(384, Math.round(lato * 560)));
-  const nastro = cartone && s.numero % 3 !== 0;
-  const fr = facciaScatola(px(w), px(h), base, rnd, cartone, { nastroGiu: nastro, numero: s.numero, scritta: s.scritta });
-  const la = facciaScatola(px(d), px(h), base, rnd, cartone, { numero: s.numero, piccolo: true });
-  const so = facciaScatola(px(w), px(d), base, rnd, cartone, { nastroOriz: true });
-  const trasp = s.materiale === 'plastica trasparente';
-  const mk = (map: THREE.Texture) => {
-    const mt = new THREE.MeshStandardMaterial({ map, roughness: cartone ? 0.9 : 0.5, roughnessMap: cartone ? ruviditaCartone() : null, bumpMap: cartone ? ruviditaCartone() : null, bumpScale: 1, transparent: trasp, opacity: trasp ? 0.7 : 1 });
-    mt.userData.temp = true;
-    return mt;
-  };
-  if (tondo) {
-    // fianco unico che gira tutto intorno, con la scritta davanti (u = 0 sul davanti)
-    const giro = facciaScatola(px(Math.PI * (w + d) / 2), px(h), base, rnd, cartone, { numero: s.numero, scritta: s.scritta });
-    giro.wrapS = THREE.RepeatWrapping; giro.offset.x = 0.5;
-    const coperchio = facciaScatola(px(w), px(d), base, rnd, cartone, {});
-    return [mk(giro), mk(coperchio), mk(coperchio)];
-  }
-  const mLato = mk(la), mSopra = mk(so), mFronte = mk(fr);
-  return [mLato, mLato, mSopra, mSopra, mFronte, mLato];
-}
-
-// ---- sacchi: superficie morbida e ondulata, per qualunque forma ---------------------------------------
-/** Geometria di un sacco largo w, alto h, profondo d (m), centrato. `tipo`: 'squadrato' (rettangolare),
- *  'tondo' (cilindrico) o 'sfera' (sfera/ovale). Un'unica superficie, così le onde non aprono fessure. */
-function geoSacco(w: number, h: number, d: number, tipo: 'squadrato' | 'tondo' | 'sfera', seme: number) {
-  const geo = new THREE.SphereGeometry(0.5, 48, 32);
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  const n = new THREE.Vector3();
-  const rnd = casuale(seme);
-  const f = [3 + rnd() * 3, 4 + rnd() * 3, 2 + rnd() * 3], ph = [rnd() * 6, rnd() * 6, rnd() * 6];
-  const e = tipo === 'sfera' ? 1 : 0.5; // esponente: più è basso, più la forma è squadrata (0.5 = cuscino)
-  const sp = (v: number) => Math.sign(v) * Math.abs(v) ** e;
-  const amp = Math.min(w, h, d) * 0.09;
-  for (let i = 0; i < pos.count; i++) {
-    n.fromBufferAttribute(pos, i).normalize();
-    let x: number, y: number, z: number;
-    if (tipo === 'tondo') {
-      const r = Math.hypot(n.x, n.z) || 1e-6, rr = Math.abs(r) ** e;
-      x = (n.x / r) * rr; z = (n.z / r) * rr; y = sp(n.y);
-    } else { x = sp(n.x); y = sp(n.y); z = sp(n.z); }
-    // grinze: onde morbide in più direzioni
-    const onda = 0.7 * Math.sin(f[0] * n.x * 3 + ph[0]) * Math.sin(f[1] * n.y * 3 + ph[1]) + 0.5 * Math.sin(f[2] * n.z * 3 + ph[2] + n.x * 4)
-      + 0.3 * Math.sin(n.x * 17 + n.z * 11 + ph[1]) * Math.sin(n.y * 13 + ph[2]); // pieghe piccole
-    // il sacco si "siede": più largo in basso, un po' stretto in cima
-    const t = (y + 1) / 2;
-    const largo = 1 + 0.07 * (1 - t) - 0.1 * Math.max(0, t - 0.75) ** 2 * 4;
-    x = x * (w / 2) * largo + n.x * amp * onda;
-    z = z * (d / 2) * largo + n.z * amp * onda;
-    y = Math.max(-h / 2, y * (h / 2) + n.y * amp * 0.5 * onda);
-    pos.setXYZ(i, x, y, z);
-  }
-  // le onde non devono uscire dall'ingombro dichiarato (altrimenti "tocca" le scatole vicine)
-  geo.computeBoundingBox();
-  const bb = geo.boundingBox!, c = bb.getCenter(new THREE.Vector3()), dim = bb.getSize(new THREE.Vector3());
-  geo.translate(-c.x, -c.y, -c.z);
-  geo.scale(w / dim.x, h / dim.y, d / dim.z);
-  geo.computeVertexNormals();
-  return geo;
-}
-/** Tela di un sacco: colore pieno con una trama appena accennata (niente righe scure che da lontano sembrano una rete). */
-function telaSacco(base: string, seme: number) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
-  const g = c.getContext('2d')!; const rnd = casuale(seme);
-  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
-  // fibre: tanti trattini chiari e scuri molto leggeri, in due direzioni
-  for (let i = 0; i < 1400; i++) {
-    const x = rnd() * 256, y = rnd() * 256, oriz = rnd() > 0.5;
-    g.globalAlpha = 0.05 + rnd() * 0.05; g.fillStyle = rnd() > 0.5 ? '#ffffff' : '#000000';
-    g.fillRect(x, y, oriz ? 4 + rnd() * 6 : 1, oriz ? 1 : 4 + rnd() * 6);
-  }
-  g.globalAlpha = 1;
-  // macchie morbide (polvere, pieghe)
-  puntini(g, 256, 256, 14, ['#00000014', '#ffffff14'], 10, 30, 0.6, rnd);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 1);
-  return t;
-}
-function matSacco(map: THREE.Texture) {
-  const mt = new THREE.MeshStandardMaterial({ map, roughness: 0.95 });
-  mt.userData.temp = true;
-  return mt;
-}
-/** Cartellino di carta appoggiato sopra il sacco, inclinato verso chi guarda: numero e scritta a stencil. */
-function cartellino(numero: number, scritta: string | undefined, w: number, d: number) {
-  const lw = Math.min(0.2, Math.max(0.09, Math.min(w, d) * 0.62)), lh = lw * 0.68;
-  const c = document.createElement('canvas'); c.width = 300; c.height = 204;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#f4f1e8'; g.fillRect(0, 0, 300, 204);
-  g.strokeStyle = '#00000022'; g.lineWidth = 6; g.strokeRect(3, 3, 294, 198);
-  g.fillStyle = '#c9c3b5'; g.beginPath(); g.arc(28, 28, 9, 0, Math.PI * 2); g.fill(); // occhiello
-  g.fillStyle = '#18181a'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const testo = (scritta ?? '').toUpperCase().slice(0, 16);
-  g.font = `${testo ? 104 : 130}px ${FONT_STENCIL}`; g.fillText(String(numero), 150, testo ? 82 : 104);
-  if (testo) { let fs = 34; g.font = `${fs}px ${FONT_STENCIL}`; while (g.measureText(testo).width > 270 && fs > 14) { fs--; g.font = `${fs}px ${FONT_STENCIL}`; } g.fillText(testo, 150, 160); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  const fronte = new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }); fronte.userData.temp = true;
-  const bordo = mat('#e8e4da', { r: 0.9 });
-  const card = new THREE.Mesh(new THREE.BoxGeometry(lw, lh, 0.003), [bordo, bordo, bordo, bordo, fronte, bordo]);
-  card.castShadow = true;
-  return card;
-}
-
-// ---- oggetti sciolti: forme base con le misure date dall'utente ------------------------------------
-const COLORI_SACCO = ['#b89a6a', '#d6c6a0', '#8f9a6a', '#9fb0c0'];
-const tinte = ['#c23a2b', '#2b6cb0', '#e0a81f', '#3a8a4c', '#6b4bb0', '#d4572a', '#2a8a8a', '#3a3d44'];
-function hashId(id: string) { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; }
-type OggettoScena = { id: string; nome: string; forma?: string; misure?: { l: number; p: number; h: number }; sacco?: boolean; rotazione?: number; rotX?: number; rotZ?: number };
-function modelloOggetto(o: OggettoScena, altMax: number): THREE.Group {
-  const g = new THREE.Group();
-  const h0 = hashId(o.id);
-  const { forma, misure, definita } = formaOggetto(o);
-  const w = m(misure.l), d = m(misure.p), h = m(misure.h);
-  let geo: THREE.BufferGeometry;
-  let mt: THREE.Material;
-  if (o.sacco) {
-    geo = geoSacco(w, h, d, forma === 'sfera' || forma === 'ovale' ? 'sfera' : forma === 'cilindro' || forma === 'cono' ? 'tondo' : 'squadrato', h0);
-    mt = matSacco(telaSacco(COLORI_SACCO[h0 % COLORI_SACCO.length], h0));
-  } else {
-    switch (forma) {
-      case 'cilindro': geo = new THREE.CylinderGeometry(0.5, 0.5, 1, 32); geo.scale(w, h, d); break;
-      case 'sfera': case 'ovale': geo = new THREE.SphereGeometry(0.5, 28, 20); geo.scale(w, h, d); break;
-      case 'cono': geo = new THREE.ConeGeometry(0.5, 1, 32); geo.scale(w, h, d); break;
-      default: geo = new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.08);
-    }
-    // forma non ancora indicata: cubetto grigio chiaro, così si capisce che va completato
-    mt = new THREE.MeshStandardMaterial({ color: definita ? tinte[h0 % tinte.length] : '#d9d6cf', roughness: 0.55 });
-    mt.userData.temp = true;
-  }
-  const me = new THREE.Mesh(geo, mt);
-  // girato e/o coricato: si ruota e poi lo si rimette appoggiato, centrato sul suo ingombro
-  const giro = new THREE.Group();
-  giro.rotation.set(((o.rotX ?? 0) * Math.PI) / 180, -((o.rotazione ?? 0) * Math.PI) / 180, ((o.rotZ ?? 0) * Math.PI) / 180, 'YXZ');
-  giro.add(me);
-  giro.updateMatrixWorld(true);
-  const bb = new THREE.Box3().setFromObject(giro);
-  const c = bb.getCenter(new THREE.Vector3());
-  giro.position.set(-c.x, -bb.min.y, -c.z);
-  g.add(giro);
-  // mai più alto dello spazio disponibile
-  const alto = bb.max.y - bb.min.y;
-  if (alto > altMax) g.scale.setScalar(altMax / alto);
-  return g;
-}
-
-const coloreScatola = (s: Scatola) => {
-  if (s.materiale === 'plastica trasparente') return '#cfe3ee';
-  if (s.colore && s.colore !== '#c09564') return s.colore;
-  return { cartone: '#c9a06a', plastica: '#4f86c6', legno: '#a8753f', metallo: '#9aa0a6', 'plastica trasparente': '#cfe3ee' }[s.materiale];
-};
-
+// scatole, sacchi e oggetti: vedi contenitori.ts
 // ---- muri con aperture ------------------------------------------------------
 function muro(g: Magazzino, lato: Apertura['lato'], aperture: Apertura[]): Muro {
   const d = dimMagazzino(g);
@@ -389,53 +171,28 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
     surf.add(piano);
     surf.userData.superficieDi = vanoId;
     grp.add(surf);
-    let destra = 0;
     for (const b of dati.layout(vanoId, larghezzaCm, profMax * 100)) {
       // misure vere: una scatola non si "schiaccia" mai per entrare nello spazio
       const w = m(b.w), h = m(b.h), d = Math.min(m(b.d), profMax);
-      const evS = b.s.id === dati.evidScatola;
-      let mesh: THREE.Mesh;
-      const sacco = b.s.sacco || b.s.forma === 'sacco';
-      if (sacco) {
-        // sacco: superficie ondulata; il numero a stencil sta davanti
-        const base = b.s.colore && b.s.colore !== '#c09564' ? b.s.colore : COLORI_SACCO[b.s.numero % COLORI_SACCO.length];
-        mesh = new THREE.Mesh(geoSacco(w, h, d, b.s.forma === 'cilindro' ? 'tondo' : 'squadrato', b.s.numero * 13 + 5), evS ? matEvid : matSacco(telaSacco(base, b.s.numero)));
-        // il numero non si scrive sul sacco: c'è un cartellino appoggiato sopra, inclinato verso il davanti
-        const card = cartellino(b.s.numero, b.s.scritta, w, d);
-        const lh = (card.geometry as THREE.BoxGeometry).parameters.height;
-        card.position.set(0, h / 2 + lh * 0.3 + 0.004, d * 0.12); // inclinato: il bordo basso non affonda nel sacco
-        card.rotation.x = -Math.PI / 2 + 0.6;
-        card.rotation.z = ((b.s.numero % 5) - 2) * 0.06;
-        card.userData.scatolaId = b.s.id;
-        card.userData.cartellino = true;
-        mesh.add(card);
-      } else if (b.s.forma === 'cilindro') {
-        // contenitore tondo (anche ovale se larghezza e profondità sono diverse)
-        const mr = materialiScatola(b.s, w, h, d, true);
-        const geo = new THREE.CylinderGeometry(0.5, 0.5, 1, 40); geo.scale(w, h, d);
-        mesh = new THREE.Mesh(geo, evS ? [mr[0], matEvid, matEvid] : mr.slice(0, 3));
-      } else {
-        const mr = materialiScatola(b.s, w, h, d);
-        const mats = evS ? [matEvid, matEvid, matEvid, matEvid, mr[4], matEvid] : mr;
-        mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.03), mats);
-      }
-      mesh.position.set(X(x0cm + b.x) + w / 2, yBase + m(b.y) + h / 2, P / 2 - m(b.z) - d / 2 - 0.01 + (evS ? 0.06 : 0));
-      mesh.castShadow = true; mesh.receiveShadow = true;
-      mesh.userData.scatolaId = b.s.id;
-      mesh.userData.vanoId = vanoId;
-      mesh.userData.cima = m(b.y) + h; // altezza della faccia di sopra rispetto al piano
-      mesh.userData.wcm = b.w; mesh.userData.dcm = b.d;
-      mesh.userData.dim = { w, h, d };
-      grp.add(mesh);
-      if (b.z < 10) destra = Math.max(destra, b.x + b.w);
-    }
-    // oggetti sciolti: una forma che ricorda cosa sono (bottiglia, barattolo, cavo, attrezzo…)
-    for (const q of dati.oggetti?.(vanoId, larghezzaCm, destra) ?? []) {
-      const seg = modelloOggetto(q.o, Math.max(0.05, altMax - 0.01));
-      const mo2 = ingombroOggetto(q.o);
-      seg.position.set(m(q.x + mo2.l / 2), 0, -m(q.z + mo2.p / 2));
-      seg.traverse((x) => { x.userData = { oggettoId: q.o.id, vanoId }; if ((x as THREE.Mesh).isMesh) x.castShadow = true; });
-      surf.add(seg);
+      let nodo: THREE.Object3D;
+      let hh = h;
+      if (b.s) {
+        const evS = b.s.id === dati.evidScatola;
+        nodo = modelloScatola(b.s, w, h, d, evS);
+        nodo.traverse((x) => { x.userData.scatolaId = b.s!.id; x.userData.vanoId = vanoId; });
+      } else if (b.o) {
+        // oggetto: il modello è appoggiato su y = 0; il nodo sta al centro, come per le scatole
+        const seg = modelloOggetto(b.o, Math.max(0.05, altMax - m(b.y) - 0.01));
+        hh = new THREE.Box3().setFromObject(seg).getSize(new THREE.Vector3()).y || h;
+        seg.position.y = -hh / 2;
+        nodo = new THREE.Group().add(seg);
+        nodo.traverse((x) => { x.userData.oggettoId = b.o!.id; x.userData.vanoId = vanoId; if ((x as THREE.Mesh).isMesh) x.castShadow = true; });
+      } else continue;
+      nodo.position.set(X(x0cm + b.x) + w / 2, yBase + m(b.y) + hh / 2, P / 2 - m(b.z) - d / 2 - 0.01);
+      nodo.userData.cima = m(b.y) + hh; // altezza della faccia di sopra rispetto al piano
+      nodo.userData.wcm = b.w; nodo.userData.dcm = b.d;
+      nodo.userData.dim = { w, h: hh, d };
+      grp.add(nodo);
     }
   };
 
@@ -657,6 +414,7 @@ export function costruisciScena(dati: DatiScena) {
     posizioni.set(a.id, new THREE.Vector3(grp.position.x, grp.position.y + m(dimArredo(a).h) / 2, grp.position.z));
   }
   // scatole e segnaposto per id
-  radice.traverse((o) => { if (o.userData.scatolaId && (o as THREE.Mesh).isMesh && o.userData.dim) nodi.set(o.userData.scatolaId, o); if (o.userData.oggettoId && !nodi.has(o.userData.oggettoId)) nodi.set(o.userData.oggettoId, o); });
+  // i nodi di scatole e oggetti sono quelli con le misure (dim)
+  radice.traverse((o) => { if (o.userData.dim && o.userData.scatolaId) nodi.set(o.userData.scatolaId, o); if (o.userData.dim && o.userData.oggettoId) nodi.set(o.userData.oggettoId, o); });
   return { radice, muri, posizioni, nodi, W, P, H: m(d.h) };
 }

@@ -14,11 +14,11 @@
   import { versiRotazione } from '../lib/orbita';
     import Icona from './Icona.svelte';
   import {
-    S, mag, mob, scat, ogg, vano, arredo, mobiliDi, arrediDi, layoutVano, layoutOggetti, nomeMobile, nomeScatola,
+    S, mag, mob, scat, ogg, vano, arredo, mobiliDi, arrediDi, layoutPezzi, misurePezzo, nomePezzo, sopraA, posizionaPezzo, nomeMobile, nomeScatola,
     oggettiIn, scatoleIn, scatoleDentro, DIM_SCATOLA, posizionaScatola, spostaSoloScatola, salvaPosizioni, posizionaOggetto,
     salvaMobile, salvaArredo, salvaOggetto, spostaScatola, togliDallaPila, spostaOggetto, impronta, dimMagazzino, magazzinoDi, pavimentoDi, vaniDi,
   } from '../lib/store.svelte';
-  import type { Scatola } from '../lib/types';
+  import type { Oggetto, Scatola } from '../lib/types';
   import { costruisciScena } from '../lib/scena3d';
   import { cerca } from '../lib/ricerca';
   import { TIPI_ARREDO, improntaArredo, dimArredo, dimMobile, ingombroOggetto } from '../lib/geometria';
@@ -71,8 +71,7 @@
     if (corrente) { scene.remove(corrente.radice); libera(corrente.radice); }
     corrente = costruisciScena({
       magazzino: g, mobili: [...mobiliDi(magazzinoId), ...(pavimentoDi(magazzinoId) ? [pavimentoDi(magazzinoId)!] : [])], arredi: arrediDi(magazzinoId), vani: S.vani, scatole: S.scatole,
-      layout: (vanoId, larghezza, profondita) => layoutVano(vanoId, larghezza, undefined, profondita),
-      oggetti: (vanoId, larghezza, dopo) => layoutOggetti(vanoId, larghezza, dopo),
+      layout: (vanoId, larghezza, profondita) => layoutPezzi(vanoId, larghezza, undefined, profondita),
       evidVano: sel?.tipo === 'vano' ? sel.id : undefined, // un cassetto selezionato si apre
     });
     scene.add(corrente.radice);
@@ -208,9 +207,13 @@
     const dist = cp.distanceTo(tg);
     const destra = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
     const su = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
-    const r = 0.25;
-    const mete = [tg.clone(), tg.clone().addScaledVector(destra, r), tg.clone().addScaledVector(destra, -r), tg.clone().addScaledVector(su, r), tg.clone().addScaledVector(su, -r)];
+    // da vicino: pochi raggi attorno al punto guardato; guardando tutto: un ventaglio largo (3×3) su gran parte della scena
+    const r = panoramica ? Math.max(0.5, dist * 0.14) : 0.25;
+    const mete = panoramica
+      ? [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => tg.clone().addScaledVector(destra, a * r * 1.6).addScaledVector(su, b * r)))
+      : [tg.clone(), tg.clone().addScaledVector(destra, r), tg.clone().addScaledVector(destra, -r), tg.clone().addScaledVector(su, r), tg.clone().addScaledVector(su, -r)];
     const raggi = mete.map((p) => new THREE.Ray(cp.clone(), p.clone().sub(cp).normalize()));
+    const fino = panoramica ? 0.85 : 0.6;
     const voglio = new Set<THREE.Object3D>();
     const hit = new THREE.Vector3();
     for (const [n, bb] of scatole3) {
@@ -218,10 +221,12 @@
       if (bb.containsPoint(cp)) { voglio.add(n); continue; } // la telecamera ci è dentro
       // ciò che sta vicino al punto guardato è quello che si vuole vedere: mai trasparente
       // (prima uno scaffale col punto guardato appena dietro, sul muro, spariva tutto)
-      if (bb.distanceToPoint(tg) < 0.9) continue;
+      if (bb.distanceToPoint(tg) < (panoramica ? 0.05 : 0.9)) continue;
+      // in panoramica conta ciò che è alto (copre la vista); un tappeto o una zona a terra non danno fastidio
+      if (panoramica && bb.max.y < 0.35) continue;
       for (const ry of raggi) {
-        // solo ciò che sta nella metà della linea verso la telecamera: davvero "davanti"
-        if (ry.intersectBox(bb, hit) && hit.distanceTo(cp) < dist * 0.6) { voglio.add(n); break; }
+        // solo ciò che sta tra la telecamera e il punto guardato: davvero "davanti"
+        if (ry.intersectBox(bb, hit) && hit.distanceTo(cp) < dist * fino) { voglio.add(n); break; }
       }
     }
     let cambiato = false;
@@ -260,8 +265,11 @@
   }
   /** Vista d'insieme dall'alto, da un lato (ogni tocco passa al lato successivo). */
   let angolo = 0;
+  /** true quando si guarda tutto il magazzino (non una cosa precisa): le trasparenze sono più generose */
+  let panoramica = true;
   function inquadraTutto(anima = true) {
     if (!corrente) return;
+    panoramica = true;
     const { W, P, H } = corrente;
     const t = new THREE.Vector3(W / 2, 0.5, P / 2);
     const dist = Math.max(W, P) * 0.95 + H;
@@ -328,6 +336,7 @@
   }
   /** Avvicina la telecamera a un elemento: i mobili con il loro preset, scatole e oggetti dal davanti del loro mobile. */
   function inquadra(id: string) {
+    panoramica = false;
     if (mob(id)) return presetMobile(id);
     if (arredo(id)) return presetArredo(id);
     const nodo = corrente?.nodi.get(id);
@@ -422,7 +431,7 @@
   type Meta = null | { vanoId: string; x: number; z: number } | { vanoId: string; sopraId: string; dx: number; dz: number };
   type DragS = {
     tipo: 'scatola' | 'oggetto'; id: string; w: number; h: number; d: number; ghost: THREE.Mesh; esclusi: Set<string>; celati: THREE.Object3D[]; meta: Meta;
-    superfici: Superficie[]; tetti: THREE.Mesh[]; ostacoli: [THREE.Box3, string][]; ostacoliTerra: THREE.Box3[]; corrente: Superficie | null;
+    superfici: Superficie[]; tetti: THREE.Object3D[]; ostacoli: [THREE.Box3, string][]; ostacoliTerra: THREE.Box3[]; corrente: Superficie | null;
     vecchia: { vanoId: string; x: number; profondita: number } | { vanoId: string; sopraId: string } | null; sopra: Set<string>; pila: boolean;
     meta2: THREE.Vector3; quat: THREE.Quaternion; problema: string | null; ultimo: PointerEvent | null;
   };
@@ -431,13 +440,21 @@
   let drag: Drag | null = null;
   const pavimento = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-  /** La scatola e tutte quelle impilate sopra (non si può impilare su sé stessi). */
+  /** Ingombro (nel mondo) di una scatola o di un oggetto secondo le sue misure: etichette e maniglie non contano. */
+  function boxDi(o: THREE.Object3D) {
+    const d = o.userData.dim as { w: number; h: number; d: number };
+    const v = new THREE.Vector3(d.w, d.h, d.d).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion()));
+    return new THREE.Box3().setFromCenterAndSize(o.getWorldPosition(new THREE.Vector3()), new THREE.Vector3(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)));
+  }
+  /** Id della scatola o dell'oggetto a cui appartiene un nodo della scena. */
+  const idPezzo = (o: THREE.Object3D): string | undefined => o.userData.scatolaId ?? o.userData.oggettoId;
+  /** La scatola (o l'oggetto) e tutto ciò che le sta impilato sopra (non si può impilare su sé stessi). */
   function sopraDi(id: string): Set<string> {
     const out = new Set([id]);
     let cambiato = true;
     while (cambiato) {
       cambiato = false;
-      for (const s of S.scatole) if (s.posizione?.sopraId && out.has(s.posizione.sopraId) && !out.has(s.id)) { out.add(s.id); cambiato = true; }
+      for (const s of [...S.scatole, ...S.oggetti]) if (s.posizione?.sopraId && out.has(s.posizione.sopraId) && !out.has(s.id)) { out.add(s.id); cambiato = true; }
     }
     return out;
   }
@@ -447,14 +464,15 @@
    *  spostando o aggiungendo una scatola le vicine non si ridispongono da sole. */
   function fissaVicine() {
     if (!corrente) return;
-    const fisse: Scatola[] = [];
+    const fisse: Scatola[] = [], fissi: Oggetto[] = [];
     for (const sup of superfici()) {
-      for (const b of layoutVano(sup.vanoId, sup.wcm, undefined, sup.dcm)) {
-        if (b.s.posizione || b.s.dentroScatolaId) continue;
-        fisse.push({ ...b.s, posizione: { x: Math.round(b.x), profondita: Math.round(b.z) } });
+      for (const b of layoutPezzi(sup.vanoId, sup.wcm, undefined, sup.dcm)) {
+        const posizione = { x: Math.round(b.x), profondita: Math.round(b.z) };
+        if (b.s && !b.s.posizione && !b.s.dentroScatolaId) fisse.push({ ...b.s, posizione });
+        if (b.o && !b.o.posizione) fissi.push({ ...b.o, posizione });
       }
     }
-    if (fisse.length) salvaPosizioni(fisse);
+    if (fisse.length || fissi.length) salvaPosizioni(fisse, fissi);
   }
 
   /** Prepara la "sagoma" per spostare una scatola (con la sua pila, se c'è) o un oggetto, trascinando o con taglia e incolla.
@@ -462,12 +480,9 @@
   function preparaScatola(tipo: 'scatola' | 'oggetto', id: string, nascondi: boolean): DragS | null {
     if (!corrente) return null;
     const nodo = corrente.nodi.get(id);
-    const s = tipo === 'scatola' ? scat(id) : undefined;
-    if (tipo === 'scatola' && !s) return null;
-    const pila = tipo === 'scatola' && conPila && quanteSopra(id) > 0;
-    const mo = tipo === 'oggetto' ? ingombroOggetto(ogg(id) ?? {}) : null;
-    const w = s?.larghezza || mo?.l || DIM_SCATOLA.l, d = s?.profondita || mo?.p || DIM_SCATOLA.p;
-    const h1 = s?.altezza || mo?.h || DIM_SCATOLA.h;
+    if (tipo === 'scatola' ? !scat(id) : !ogg(id)) return null;
+    const pila = conPila && quanteSopra(id) > 0;
+    const { w, h: h1, d } = misurePezzo(id);
     const h = pila ? altezzaTorre(id) : h1;
     // il "fantasma" si disegna sempre sopra a tutto: non sparisce mai dietro altri mobili
     const ghost = new THREE.Mesh(new THREE.BoxGeometry(m(w), m(h), m(d)), new THREE.MeshStandardMaterial({ color: '#e8951c', transparent: true, opacity: 0.6, emissive: new THREE.Color('#e8951c'), emissiveIntensity: 0.35, depthTest: false, depthWrite: false }));
@@ -481,22 +496,22 @@
     scene.add(ghost);
     // con la pila si spostano tutte; altrimenti quelle sopra restano e cadono nel posto che si libera
     const esclusi = pila ? sopraDi(id) : new Set([id]);
-    const sopra = tipo === 'scatola' && !pila ? sopraDi(id) : new Set<string>();
+    const sopra = !pila ? sopraDi(id) : new Set<string>();
     sopra.delete(id);
-    const vecchia = tipo === 'scatola' ? posizioneAttuale(id) : null;
+    const vecchia = posizioneAttuale(id);
     const celati: THREE.Object3D[] = [];
     if (nascondi) {
-      corrente.radice.traverse((o) => { if (esclusi.has(o.userData.scatolaId) || o.userData.oggettoId === id) { o.visible = false; celati.push(o); } });
+      corrente.radice.traverse((o) => { if (esclusi.has(o.userData.scatolaId) || esclusi.has(o.userData.oggettoId)) { o.visible = false; celati.push(o); } });
       for (const c of contorni) c.visible = false;
     }
     // bersagli calcolati una volta sola: piani dei ripiani e scatole su cui impilare
-    const tetti: THREE.Mesh[] = [];
-    corrente.radice.traverse((o) => { if (o.userData.scatolaId && o.userData.dim && !esclusi.has(o.userData.scatolaId) && (o as THREE.Mesh).isMesh) tetti.push(o as THREE.Mesh); });
+    const tetti: THREE.Object3D[] = [];
+    corrente.radice.traverse((o) => { const pid = idPezzo(o); if (pid && o.userData.dim && !esclusi.has(pid)) tetti.push(o); });
     // ingombri delle altre scatole: la sagoma non può sovrapporsi a nessuna
     const ostacoli = tetti.map((t) => {
-      const b = new THREE.Box3().setFromObject(t).expandByScalar(-0.004);
-      if (sopra.has(t.userData.scatolaId)) b.translate(new THREE.Vector3(0, -m(h1), 0)); // dove cadranno
-      return [b, t.userData.scatolaId as string] as [THREE.Box3, string];
+      const b = boxDi(t).expandByScalar(-0.004);
+      if (sopra.has(idPezzo(t)!)) b.translate(new THREE.Vector3(0, -m(h1), 0)); // dove cadranno
+      return [b, idPezzo(t)!] as [THREE.Box3, string];
     });
     // a terra non si può finire dentro un mobile o un elemento (le zone a terra invece sì: sono solo un'area)
     const ostacoliTerra: THREE.Box3[] = [];
@@ -504,7 +519,7 @@
       if (n.userData.nodoMobile && mob(n.userData.nodoMobile)?.tipo === 'zona') continue;
       ostacoliTerra.push(bb.clone().expandByScalar(-0.01));
     }
-    return { tipo, id, w, h, d, ghost, esclusi, meta: null, celati, superfici: superfici(), tetti: tipo === 'scatola' ? tetti : [], ostacoli, ostacoliTerra, corrente: null, vecchia, sopra, pila,
+    return { tipo, id, w, h, d, ghost, esclusi, meta: null, celati, superfici: superfici(), tetti, ostacoli, ostacoliTerra, corrente: null, vecchia, sopra, pila,
       meta2: ghost.position.clone(), quat: ghost.quaternion.clone(), problema: null, ultimo: null };
   }
 
@@ -537,22 +552,20 @@
     const hit = scegli(e);
     // dentro un cassetto o appeso a un pannello: nessun punto da scegliere, va nell'elenco
     const vElenco = hit?.tipo === 'vano' ? hit.id : hit?.tipo === 'mobile' && mob(hit.id)?.tipo === 'pannello' ? vaniDi(hit.id)[0]?.id : undefined;
-    // un oggetto toccando una scatola: ci va dentro
-    const scatolaDentro = ap.tipo === 'oggetto' && hit?.tipo === 'scatola' ? scat(hit.id) : undefined;
     incollaAlt = null;
-    if (vElenco || scatolaDentro) {
-      incollaAlt = vElenco ? { vanoId: vElenco } : { scatolaId: scatolaDentro!.id };
+    if (vElenco) {
+      incollaAlt = { vanoId: vElenco };
       incolla.ghost.visible = false;
       const v = vano(vElenco);
-      incollaStato = { pronta: true, problema: null, testo: scatolaDentro ? `Dentro la scatola ${scatolaDentro.numero}` : v?.tipo === 'cassetto' ? 'Nel cassetto' : 'Sul pannello', dentro: null };
+      incollaStato = { pronta: true, problema: null, testo: v?.tipo === 'cassetto' ? 'Nel cassetto' : 'Sul pannello', dentro: null };
       sporco = true;
       return;
     }
     calcolaTrascina(e, incolla, true);
     if (incolla.meta) { incolla.ghost.visible = true; incolla.ghost.position.copy(incolla.meta2); incolla.ghost.quaternion.copy(incolla.quat); }
-    // una scatola toccando un'altra scatola: si può anche mettere dentro invece che sopra
-    const sotto = ap.tipo === 'scatola' && hit?.tipo === 'scatola' && hit.id !== ap.id && !sopraDi(ap.id).has(hit.id) && !contieneScatolaQui(ap.id, hit.id) ? scat(hit.id) : undefined;
-    incollaStato = { pronta: !!incolla.meta, problema: incolla.problema, testo: incolla.meta && 'sopraId' in incolla.meta ? `Sopra la scatola ${scat(incolla.meta.sopraId)?.numero ?? ''}` : null, dentro: sotto ? { id: sotto.id, numero: sotto.numero } : null };
+    // toccando una scatola: si può anche mettere dentro invece che sopra
+    const sotto = hit?.tipo === 'scatola' && hit.id !== ap.id && !sopraDi(ap.id).has(hit.id) && !(ap.tipo === 'scatola' && contieneScatolaQui(ap.id, hit.id)) ? scat(hit.id) : undefined;
+    incollaStato = { pronta: !!incolla.meta, problema: incolla.problema, testo: incolla.meta && 'sopraId' in incolla.meta ? `Sopra ${nomePezzo(incolla.meta.sopraId)}` : null, dentro: sotto ? { id: sotto.id, numero: sotto.numero } : null };
     sporco = true;
   }
   /** `dentroId` sta dentro `id` (o è lei)? Una scatola non può finire dentro sé stessa. */
@@ -569,7 +582,6 @@
       if (alt) {
         if (ap.tipo === 'scatola') {
           // le scatole che aveva sopra restano qui e cadono al suo posto
-          await togliDallaPila(ap.id, posizioneAttuale(ap.id));
           await spostaScatola(ap.id, 'scatolaId' in alt ? { dentroScatolaId: alt.scatolaId } : { vanoId: alt.vanoId });
         } else await spostaOggetto(ap.id, 'scatolaId' in alt ? { scatolaId: alt.scatolaId } : { vanoId: alt.vanoId });
         annullaIncolla();
@@ -585,11 +597,11 @@
 
   /** Dove sta ora una scatola (anche se è stata messa in automatico, senza posizione salvata). */
   function posizioneAttuale(id: string) {
-    const x = scat(id);
-    if (!x?.vanoId) return null;
+    const x = scat(id) ?? ogg(id);
+    if (!x?.vanoId || ('scatolaId' in x && x.scatolaId)) return null;
     if (x.posizione?.sopraId) return { vanoId: x.vanoId, sopraId: x.posizione.sopraId };
     const sup = superfici().find((q) => q.vanoId === x.vanoId);
-    const b = sup ? layoutVano(x.vanoId, sup.wcm, undefined, sup.dcm).find((q) => q.s.id === id) : undefined;
+    const b = sup ? layoutPezzi(x.vanoId, sup.wcm, undefined, sup.dcm).find((q) => q.id === id) : undefined;
     return { vanoId: x.vanoId, x: b?.x ?? x.posizione?.x ?? 0, profondita: b?.z ?? x.posizione?.profondita ?? 0 };
   }
   // scatole che cadono: posizione di prima (nel mondo) → animazione dopo la ricostruzione della scena
@@ -618,10 +630,10 @@
     corrente?.radice.traverse((o) => { const u = o.userData; if (u.superficie) out.push({ mesh: o as THREE.Mesh, rif: u.rif, vanoId: u.vanoId, wcm: u.wcm, dcm: u.dcm, altcm: u.altcm, terra: !!u.terra }); });
     return out;
   }
-  const dimS = (id: string) => { const s = scat(id); return { w: s?.larghezza || DIM_SCATOLA.l, h: s?.altezza || DIM_SCATOLA.h, d: s?.profondita || DIM_SCATOLA.p }; };
+  const dimS = misurePezzo;
   /** Altezza (cm) di una scatola con tutte quelle impilate sopra. */
   function altezzaTorre(id: string, g = 0): number {
-    const su = S.scatole.filter((q) => q.posizione?.sopraId === id);
+    const su = sopraA(id);
     return dimS(id).h + (su.length && g < 20 ? Math.max(...su.map((q) => altezzaTorre(q.id, g + 1))) : 0);
   }
   /** Quanto spazio serve in altezza per spostare `id`: con la pila conta tutta la torre. */
@@ -631,12 +643,14 @@
   /** null se la scatola `id` (con la sua pila) può stare sopra `sottoId`, altrimenti il motivo. */
   function perchéNonImpilabile(id: string, sottoId: string, lista = superfici()): string | null {
     if (sottoId === id) return 'Non si può mettere sopra sé stessa';
-    if (sopraDi(id).has(sottoId)) return 'È una scatola della sua pila';
+    if (sopraDi(id).has(sottoId)) return 'Fa parte della sua pila';
+    const og = ogg(sottoId);
+    if (og && !og.sacco && ['sfera', 'ovale', 'cono'].includes(og.forma ?? '') && !og.rotX && !og.rotZ) return `Sopra ${nomePezzo(sottoId)} non sta niente: non è piatto`;
     const a = dimS(id), b = dimS(sottoId);
     const sta = (w: number, d: number) => w <= b.w + 10 && d <= b.d + 10; // al massimo 5 cm di sporgenza per lato
-    if (!sta(a.w, a.d) && !sta(a.d, a.w)) return `È più grande della scatola ${scat(sottoId)?.numero ?? ''} (${a.w}×${a.d} su ${b.w}×${b.d} cm)`;
+    if (!sta(a.w, a.d) && !sta(a.d, a.w)) return `È più grande di ${nomePezzo(sottoId)} (${a.w}×${a.d} su ${b.w}×${b.d} cm)`;
     const mesh = corrente?.nodi.get(sottoId);
-    const vanoId = scat(sottoId)?.vanoId;
+    const vanoId = scat(sottoId)?.vanoId ?? og?.vanoId;
     if (!mesh || !vanoId) return null;
     const cima = (mesh.userData.cima as number) * 100;
     const resta = spazioVano(vanoId, lista) - cima;
@@ -722,8 +736,8 @@
     // impilare: si guarda dove il raggio incontra il PIANO DI SOPRA di ogni scatola. Se cade dentro la sua faccia
     // la sagoma va lì sopra, nel punto indicato (così scorre sopra la scatola). Il margine è piccolo: basta
     // spostare il dito oltre il bordo per scendere dalla pila.
-    if (dd.tipo === 'scatola') {
-      let migliore: { sotto: THREE.Mesh; t: number; lx: number; lz: number; hs: number; w: number; d: number } | null = null;
+    {
+      let migliore: { sotto: THREE.Object3D; t: number; lx: number; lz: number; hs: number; w: number; d: number } | null = null;
       const pl = new THREE.Plane(), hit = new THREE.Vector3(), cen = new THREE.Vector3();
       for (const sotto of dd.tetti) {
         const g = misure(sotto);
@@ -733,15 +747,17 @@
         const t = hit.distanceTo(ray.ray.origin);
         if (t < 0.3) continue;
         const lp = sotto.worldToLocal(hit.clone());
-        const sopraQui = !!(dd.meta && 'sopraId' in dd.meta && dd.meta.sopraId === sotto.userData.scatolaId);
+        const sopraQui = !!(dd.meta && 'sopraId' in dd.meta && dd.meta.sopraId === idPezzo(sotto));
         const marg = sopraQui ? 0.03 : 0;
         if (Math.abs(lp.x) > g.width / 2 + marg || Math.abs(lp.z) > g.depth / 2 + marg) continue;
         if (!migliore || t < migliore.t) migliore = { sotto, t, lx: lp.x, lz: lp.z, hs: g.height, w: g.width, d: g.depth };
       }
       // con un tocco (senza trascinare) basta toccare la scatola, anche sul davanti
       if (!migliore && tocco) {
-        const h = ray.intersectObjects(dd.tetti, false)[0];
-        if (h) { const sotto = h.object as THREE.Mesh; const g = misure(sotto); migliore = { sotto, t: h.distance, lx: 0, lz: 0, hs: g.height, w: g.width, d: g.depth }; }
+        const h = ray.intersectObjects(dd.tetti, true)[0];
+        let sotto: THREE.Object3D | null = h?.object ?? null;
+        while (sotto && !dd.tetti.includes(sotto)) sotto = sotto.parent;
+        if (h && sotto) { const g = misure(sotto); migliore = { sotto, t: h.distance, lx: 0, lz: 0, hs: g.height, w: g.width, d: g.depth }; }
       }
       if (migliore && (!scelto || migliore.sotto.userData.vanoId === scelto.s.vanoId || migliore.t < scelto.t)) {
         const { sotto, hs } = migliore;
@@ -753,11 +769,12 @@
         if (!visibile(pos)) return;
         dd.meta2.copy(pos);
         dd.quat.copy(sotto.getWorldQuaternion(new THREE.Quaternion()));
-        dd.meta = { vanoId: sotto.userData.vanoId, sopraId: sotto.userData.scatolaId, dx, dz };
-        dd.problema = perchéNonImpilabile(dd.id, sotto.userData.scatolaId, dd.superfici);
+        const sid = idPezzo(sotto)!;
+        dd.meta = { vanoId: sotto.userData.vanoId, sopraId: sid, dx, dz };
+        dd.problema = perchéNonImpilabile(dd.id, sid, dd.superfici);
         if (!dd.problema) {
-          const urto = urtoPila(dd, pos, sotto.userData.scatolaId);
-          if (urto) dd.problema = `Toccherebbe la scatola ${scat(urto)?.numero ?? ''}`;
+          const urto = urtoPila(dd, pos, sid);
+          if (urto) dd.problema = `Toccherebbe ${nomePezzo(urto)}`;
         }
         colora(dd, dd.problema ? '#c23a2b' : '#2f8a4c');
         sporco = true;
@@ -780,7 +797,7 @@
     dd.meta2.copy(dove);
     dd.quat.copy(s.rif.getWorldQuaternion(new THREE.Quaternion()));
     dd.meta = { vanoId: s.vanoId, x, z };
-    dd.problema = !libero ? (s.terra ? 'Qui non c\'è spazio libero a terra' : 'Qui non c\'è spazio libero: sposta prima le altre scatole') : dd.tipo === 'scatola' ? perchéNonSulRipiano(dd.id, s.vanoId, dd.superfici) : null;
+    dd.problema = !libero ? (s.terra ? 'Qui non c\'è spazio libero a terra' : 'Qui non c\'è spazio libero: sposta prima le altre scatole') : perchéNonSulRipiano(dd.id, s.vanoId, dd.superfici);
     colora(dd, dd.problema ? '#c23a2b' : '#e8951c');
     sporco = true;
   }
@@ -832,10 +849,10 @@
     return null;
   }
   /** Misure vere (m) di una scatola nella scena: le geometrie arrotondate non le riportano. */
-  function misure(mesh: THREE.Mesh) {
+  function misure(mesh: THREE.Object3D) {
     const d = mesh.userData.dim as { w: number; h: number; d: number } | undefined;
     if (d) return { width: d.w, height: d.h, depth: d.d };
-    return (mesh.geometry as THREE.BoxGeometry).parameters;
+    return ((mesh as THREE.Mesh).geometry as THREE.BoxGeometry).parameters;
   }
   /** Il punto si vede sullo schermo (davanti alla telecamera, dentro l'inquadratura)? */
   function visibile(p: THREE.Vector3) {
@@ -894,14 +911,12 @@
         if (!annulla && dd.meta && dd.problema) { avvisa(dd.problema); annulla = true; }
         if (!annulla && dd.meta) {
           const pos = 'sopraId' in dd.meta ? { sopraId: dd.meta.sopraId, dx: dd.meta.dx, dz: dd.meta.dz } : { x: dd.meta.x, profondita: dd.meta.z };
-          if (dd.tipo === 'scatola') {
-            if (dd.pila) await posizionaScatola(dd.id, dd.meta.vanoId, pos); // la pila si sposta tutta insieme
-            else {
-              // le scatole che stavano sopra cadono (con una breve animazione) nel posto lasciato libero
-              for (const id of dd.sopra) { const n = corrente?.nodi.get(id); if (n) cadute.set(id, n.getWorldPosition(new THREE.Vector3())); }
-              await spostaSoloScatola(dd.id, dd.meta.vanoId, pos, dd.vecchia);
-            }
-          } else if (!('sopraId' in dd.meta)) await posizionaOggetto(dd.id, dd.meta.vanoId, dd.meta.x, dd.meta.z);
+          if (dd.pila || !dd.sopra.size) await posizionaPezzo(dd.id, dd.meta.vanoId, pos); // la pila si sposta tutta insieme
+          else {
+            // ciò che stava sopra cade (con una breve animazione) nel posto lasciato libero
+            for (const id of dd.sopra) { const n = corrente?.nodi.get(id); if (n) cadute.set(id, n.getWorldPosition(new THREE.Vector3())); }
+            await spostaSoloScatola(dd.id, dd.meta.vanoId, pos, dd.vecchia);
+          }
         } else { for (const o of dd.celati) o.visible = true; for (const c of contorni) c.visible = true; sporco = true; }
       } else if (!annulla) {
         const dm = dd as DragM;
@@ -1149,12 +1164,13 @@
       vola: (id: string) => seleziona(id),
       appunti: () => nav.appunti,
       incolla: () => incolla && { meta: incolla.meta, problema: incolla.problema, sup: incolla.superfici.length },
-      sovrapposte: () => { const l: [THREE.Box3, string][] = []; corrente?.radice.traverse((o) => { if (o.userData.scatolaId && o.userData.dim && (o as THREE.Mesh).isMesh && o.visible) l.push([new THREE.Box3().setFromObject(o).expandByScalar(-0.005), o.userData.scatolaId]); }); const out: string[] = []; for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) if (l[i][0].intersectsBox(l[j][0])) out.push((scat(l[i][1])?.numero ?? '?') + '/' + (scat(l[j][1])?.numero ?? '?')); return out; },
+      sovrapposte: () => { const l: [THREE.Box3, string][] = []; corrente?.radice.traverse((o) => { if (idPezzo(o) && o.userData.dim && o.visible) l.push([boxDi(o).expandByScalar(-0.005), idPezzo(o)!]); }); const out: string[] = []; for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) if (l[i][0].intersectsBox(l[j][0])) out.push((scat(l[i][1])?.numero ?? '?') + '/' + (scat(l[j][1])?.numero ?? '?')); return out; },
       impilabile: (id: string, sotto: string) => perchéNonImpilabile(id, sotto),
       impilabileSopra: (id: string) => { const x = scat(id); if (!x?.vanoId || !corrente?.nodi.get(id)) return null; const su = x.posizione?.sopraId; if (su) { const p = perchéNonImpilabile(su, su); void p; const mesh = corrente.nodi.get(id)!; return (mesh.userData.cima as number) * 100 > spazioVano(x.vanoId) + 0.5 ? 'pila troppo alta' : null; } return perchéNonSulRipiano(id, x.vanoId); },
       fantasma: () => (drag && 'ghost' in drag ? { x: drag.ghost.position.x, y: drag.ghost.position.y, z: drag.ghost.position.z, meta: drag.meta, problema: drag.problema } : null),
       pos: (id: string) => { const n = corrente?.nodi.get(id); if (!n) return null; const c = new THREE.Box3().setFromObject(n).getCenter(new THREE.Vector3()); return { x: c.x, y: c.y, z: c.z }; },
       seleziona: (id: string) => seleziona(id),
+      pezzi: (vanoId: string) => { const sup = superfici().find((q) => q.vanoId === vanoId); return sup ? layoutPezzi(vanoId, sup.wcm, undefined, sup.dcm).map((b) => ({ id: b.s ? 'S' + b.s.numero : b.o?.nome, x: b.x, z: b.z, y: b.y, w: b.w, d: b.d, h: b.h, pos: (b.s ?? b.o)?.posizione })) : null; },
       scat: (id: string) => { const x = scat(id); return x && JSON.parse(JSON.stringify(x)); },
       ogg: (id: string) => { const x = ogg(id); return x && JSON.parse(JSON.stringify(x)); },
       posa: (x: number, y: number, z: number, tx: number, ty: number, tz: number) => { animazione = null; camera.position.set(x, y, z); controls.target.set(tx, ty, tz); controls.update(); sporco = true; },
@@ -1253,7 +1269,7 @@
     }
     if (c.tipo === 'oggetto') {
       const o = ogg(c.id); if (!o) return null;
-      return { titolo: o.nome + qta(o), sotto: o.prestito ? `Prestato a ${o.prestito.a}` : '', pila: 0, elenco: [], aiuto: 'Trascinalo col dito per spostarlo' };
+      return { titolo: o.nome + qta(o), sotto: o.prestito ? `Prestato a ${o.prestito.a}` : '', pila: quanteSopra(o.id), elenco: [], aiuto: 'Trascinalo col dito: anche sopra una scatola o un altro oggetto' };
     }
     if (c.tipo === 'vano') {
       const v = vano(c.id); if (!v) return null;
@@ -1404,14 +1420,14 @@
         {#if sel.tipo === 'scatola'}
           {@const id = sel.id}
           <button class="primo" onclick={() => apri({ k: 'contenuto', id, inMondo: true })}>Apri</button>
-          <button onclick={taglia}><Icona n="forbici" s={17} /> Taglia</button>
+          <button onclick={taglia}><Icona n="forbici" s={17} /> Sposta</button>
           <button onclick={() => apri({ k: 'scatola', id })}>Modifica</button>
         {:else if sel.tipo === 'oggetto'}
           {@const id = sel.id}
           <button class="primo" onclick={() => apri({ k: 'oggetto', id })}>Apri</button>
           <button onclick={() => ruota('gira')}>↻ Gira</button>
           <button onclick={() => ruota('corica')}>⤵ Corica</button>
-          <button onclick={taglia}><Icona n="forbici" s={17} /> Taglia</button>
+          <button onclick={taglia}><Icona n="forbici" s={17} /> Sposta</button>
         {:else if sel.tipo === 'vano'}
           {@const vid = sel.id}
           <button class="primo" onclick={() => apri({ k: 'elenco', vanoId: vid })}>Apri</button>

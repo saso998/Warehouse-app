@@ -7,6 +7,7 @@
   } from '../lib/store.svelte';
   import { chiudi, chiudiTutto, avvisa, chiedi, nav } from '../lib/nav.svelte';
   import { leggiQuantita } from '../lib/testo';
+  import { MATERIALI_PER_FORMA, NOME_MATERIALE } from '../lib/geometria';
   import type { FormaScatola, MaterialeScatola, PosizioneScatola } from '../lib/types';
   let { id, vanoId, dentroScatolaId, posizione, daMondo = false }: { id?: string; vanoId?: string; dentroScatolaId?: string; posizione?: PosizioneScatola; daMondo?: boolean } = $props();
   const es = scat(id);
@@ -38,7 +39,10 @@
   let cosa = $state('');
   function aggiungiCosa() { const t = cosa.trim(); if (t) cose = [...cose, t]; cosa = ''; }
   const FORME: [FormaScatola, string][] = [['scatola', 'Squadrata'], ['cilindro', 'Tonda (cilindro)'], ['cassetta', 'Cassetta'], ['valigetta', 'Valigetta']];
-  const MATERIALI: MaterialeScatola[] = ['cartone', 'plastica', 'plastica trasparente', 'legno', 'metallo'];
+  // i materiali dipendono dalla forma: un sacco è di carta, tela o rafia; una botte è di legno…
+  const chiaveMat = $derived(sacco ? 'sacco' : forma);
+  const MATERIALI = $derived(MATERIALI_PER_FORMA[chiaveMat] ?? MATERIALI_PER_FORMA.scatola);
+  $effect(() => { if (!MATERIALI.includes(materiale)) materiale = MATERIALI[0]; });
   const categorie = $derived([...new Set(S.scatole.map((s) => s.categoria).filter(Boolean))] as string[]);
 
   async function salva(e: SubmitEvent) {
@@ -112,7 +116,7 @@
         <label style="display:flex;align-items:center;gap:10px;margin-top:10px;font-weight:600"><input type="checkbox" bind:checked={sacco} style="width:22px;height:22px;accent-color:var(--accent)" /> È un sacco (morbido, di qualunque forma)</label>
     </div>
     <div class="campo"><span>Materiale</span>
-      <div class="scelte">{#each MATERIALI as m}<button type="button" class:on={materiale === m} onclick={() => (materiale = m)}>{m}</button>{/each}</div>
+      <div class="scelte">{#each MATERIALI as m}<button type="button" class:on={materiale === m} onclick={() => (materiale = m)}>{NOME_MATERIALE[chiaveMat]?.[m] ?? m}</button>{/each}</div>
     </div>
     <div class="riga-campi">
       <label class="campo"><span>Categoria</span><input bind:value={categoria} list="categorie" placeholder="es. Elettrico" /></label>

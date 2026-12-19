@@ -3,7 +3,7 @@
   import FotoInput from '../components/FotoInput.svelte';
   import { ogg, scat, uid, salvaOggetto, eliminaOggetto, eliminaFoto, soloElenco, magazzinoDi } from '../lib/store.svelte';
   import { chiudi, avvisa, chiedi, apriSopra, nav, tagliaPer } from '../lib/nav.svelte';
-  import { FORME_OGGETTO, formaOggetto } from '../lib/geometria';
+  import { FORME_OGGETTO, formaOggetto, COLORI_OGGETTO } from '../lib/geometria';
   import type { Oggetto } from '../lib/types';
   let { id, vanoId, scatolaId, posizione, daMondo = false }: { id?: string; vanoId?: string; scatolaId?: string; posizione?: { x: number; profondita: number }; daMondo?: boolean } = $props();
   const es = ogg(id);
@@ -15,6 +15,7 @@
   const mis0 = es?.misure ?? (forma ? FORME_OGGETTO[forma].misure : undefined);
   let mL = $state<number | undefined>(mis0?.l), mP = $state<number | undefined>(mis0?.p), mH = $state<number | undefined>(mis0?.h);
   let sacco = $state(!!es?.sacco);
+  let colore = $state<string | undefined>(es?.colore);
   // nei cassetti, sui pannelli e nelle scatole le cose non si disegnano: forma e misure non servono
   const sciolto = !(es ? es.scatolaId : scatolaId) && !soloElenco(es ? es.vanoId : vanoId);
   const fm = $derived(formaOggetto({ forma: forma ?? 'cubo', misure: mL && mP && mH ? { l: mL, p: mP, h: mH } : undefined }));
@@ -42,7 +43,7 @@
     await salvaOggetto({
       id: idOgg, nome: nome.trim(), quantita: quantita && quantita > 0 ? Math.round(quantita) : undefined, forma: (forma || undefined) as Oggetto['forma'],
       misure: forma && mL && mL > 0 ? (unaMisura ? { l: Math.round(mL), p: Math.round(mL), h: Math.round(mL) } : { l: Math.round(mL), p: Math.round(tondo ? mL : mP || mL), h: Math.round(mH || mL) }) : undefined,
-      sacco: sacco || undefined, paroleChiave: paroleChiave.trim() || undefined,
+      sacco: sacco || undefined, colore: colore || undefined, paroleChiave: paroleChiave.trim() || undefined,
       note: note.trim() || undefined, fotoId,
       scatolaId: es ? es.scatolaId : scatolaId, vanoId: es ? es.vanoId : scatolaId ? undefined : vanoId,
       prestito: es?.prestito, posizione: es?.posizione ?? (scatolaId ? undefined : posizione), aggiornato: Date.now(),
@@ -113,6 +114,11 @@
         <small class="nota">{fm.misure.l} × {fm.misure.p} × {fm.misure.h} cm</small>
       {/if}
       <label class="interruttore-riga"><input type="checkbox" bind:checked={sacco} /> È un sacco (morbido)</label>
+      <span class="sottotitolo">Colore</span>
+      <div class="colori">
+        <button type="button" class="auto" class:on={!colore} onclick={() => (colore = undefined)}>Auto</button>
+        {#each COLORI_OGGETTO as c}<button type="button" class="col" class:on={colore === c} style="background:{c}" onclick={() => (colore = c)} aria-label="Colore {c}"></button>{/each}
+      </div>
     </div>
   {/if}
   <!-- cose che servono di rado: chiuse, a meno che non ci sia già scritto qualcosa -->
@@ -142,6 +148,11 @@
   .misure label { flex: 1; display: flex; align-items: center; gap: 6px; background: var(--fill); border-radius: 12px; padding: 6px 10px; }
   .misure input { width: 100%; min-width: 0; border: 0; background: transparent; font: inherit; color: var(--ink); padding: 6px 0; }
   .misure small, .nota { color: var(--ink2); font-size: 12px; }
+  .sottotitolo { display: block; margin-top: 14px; font-size: 14px; font-weight: 650; color: var(--ink2); }
+  .colori { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .colori button { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--line); padding: 0; }
+  .colori button.on { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .colori .auto { width: auto; border-radius: 18px; padding: 0 12px; background: var(--fill); color: var(--ink); font-weight: 650; font-size: 13px; }
   .interruttore-riga { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-weight: 600; }
   .interruttore-riga input { width: 22px; height: 22px; accent-color: var(--accent); }
 </style>

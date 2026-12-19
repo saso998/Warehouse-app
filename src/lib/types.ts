@@ -95,7 +95,8 @@ export interface Vano {
 
 export type FormaScatola = 'scatola' | 'cassetta' | 'cilindro' | 'sacco' | 'valigetta';
 /* nota: la vecchia forma 'sacco' ora equivale a forma 'scatola' + sacco: true */
-export type MaterialeScatola = 'cartone' | 'plastica' | 'plastica trasparente' | 'legno' | 'metallo';
+/** carta e tela sono per i sacchi (un sacco "di cartone" non esiste) */
+export type MaterialeScatola = 'cartone' | 'plastica' | 'plastica trasparente' | 'legno' | 'metallo' | 'carta' | 'tela';
 
 /** Posizione sul ripiano (cm). Senza posizione la scatola va in prima fila, da sinistra. */
 export interface PosizioneScatola {
@@ -143,12 +144,14 @@ export interface Oggetto {
   scatolaId?: ID; // dentro una scatola…
   vanoId?: ID; // …oppure direttamente in un vano (cassetto, pannello, zona)
   prestito?: Prestito;
-  posizione?: { x?: number; profondita?: number }; // oggetti sciolti su un ripiano/piano/zona (cm)
+  posizione?: PosizioneScatola; // oggetti sciolti: su un piano (cm) o sopra una scatola/un altro oggetto
   /** forma base nel 3D (se manca: un cubetto di 10 cm) e misure in cm */
   forma?: FormaOggetto;
   misure?: { l: number; p: number; h: number };
   /** è un sacco: nel 3D ha una superficie morbida e ondulata, qualunque sia la forma */
   sacco?: boolean;
+  /** colore nel 3D (se manca: uno a caso, sempre lo stesso per quell'oggetto) */
+  colore?: string;
   /** orientamento: girato (asse verticale), coricato in avanti (rotX) o sul fianco (rotZ) */
   rotazione?: 0 | 90 | 180 | 270;
   rotX?: 0 | 90 | 180 | 270;

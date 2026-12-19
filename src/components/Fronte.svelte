@@ -50,7 +50,7 @@
   const coloreScatola = (s: Scatola) => {
     if (s.materiale === 'plastica trasparente') return '#d6e8f0';
     if (s.colore && s.colore !== '#c09564') return s.colore;
-    return { cartone: '#c9a06a', plastica: '#4f86c6', legno: '#a8753f', metallo: '#9aa0a6', 'plastica trasparente': '#d6e8f0' }[s.materiale];
+    return { cartone: '#c9a06a', plastica: '#4f86c6', legno: '#a8753f', metallo: '#9aa0a6', 'plastica trasparente': '#d6e8f0', carta: '#c4a06a', tela: '#a6865a' }[s.materiale];
   };
   const testoSu = (hex: string) => {
     const n = parseInt(hex.replace('#', '').slice(0, 6), 16);
@@ -213,7 +213,7 @@
   {#each bande as b (b.tipo + b.colonna + ':' + b.indice)}
     {@const id = vid(b.tipo, b.indice, b.colonna)}
     {@const bs = boxes(id, b.x1 - b.x0)}
-    {@const og = id && !quote ? layoutOggetti(id, b.x1 - b.x0, bs.filter((q) => !q.dietro).reduce((a, q) => Math.max(a, q.x + q.w), 0)) : []}
+    {@const og = id && !quote ? layoutOggetti(id, b.x1 - b.x0) : []}
     {@const consentito = geo && mobile.fianchi !== 'chiusi' && multi ? W - geo.fianco - b.x0 : b.x1 - b.x0}
     {@const sel = scelto(b.colonna, b.pos)}
     <g role="button" tabindex="-1" onclick={(e) => toccaElemento(e, b.colonna, b.pos, id)} onkeydown={() => {}} style="cursor:pointer">

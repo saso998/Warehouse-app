@@ -1293,13 +1293,14 @@
    "id": "4bcb57ae-a794-4248-b0b0-fe6e88eaf50c",
    "numero": 6,
    "vanoId": "9baedaae-29bb-4211-9bd2-31fc53790ab3",
-   "forma": "scatola",
+   "forma": "valigetta",
    "materiale": "plastica",
    "aggiornato": 1,
    "larghezza": 40,
-   "altezza": 25,
+   "altezza": 30,
    "scritta": "Cavi",
-   "colore": "#d0a020"
+   "colore": "#d0a020",
+   "profondita": 18
   },
   {
    "id": "1c8df385-08bf-40e9-81b0-dfd588ea995d",
@@ -1363,12 +1364,13 @@
    "id": "bb0c7edd-775a-4d01-83a1-5979d1e05791",
    "numero": 12,
    "vanoId": "060864c1-e476-4653-b4f6-3aebc00f2c46",
-   "forma": "scatola",
+   "forma": "cilindro",
    "materiale": "cartone",
    "aggiornato": 1,
-   "larghezza": 50,
+   "larghezza": 30,
    "altezza": 30,
-   "scritta": "Natale 2"
+   "scritta": "Natale 2",
+   "profondita": 30
   },
   {
    "id": "63fbfe89-ca4c-4b0c-9aa9-5bbb918cea39",
@@ -1388,7 +1390,7 @@
    "numero": 14,
    "vanoId": "246cb767-530d-44da-b686-5ab8dd7e9568",
    "forma": "scatola",
-   "materiale": "cartone",
+   "materiale": "tela",
    "aggiornato": 1,
    "larghezza": 50,
    "altezza": 35,
@@ -1410,13 +1412,14 @@
    "id": "1b5b3f47-15c3-44f8-ba07-f2f1199df421",
    "numero": 16,
    "vanoId": "00ffa491-a561-4c81-8acd-5e41bd650c8a",
-   "forma": "scatola",
+   "forma": "valigetta",
    "materiale": "metallo",
    "aggiornato": 1,
    "larghezza": 50,
    "altezza": 22,
    "scritta": "Cassetta attrezzi",
-   "colore": "#b8312a"
+   "colore": "#b8312a",
+   "profondita": 15
   },
   {
    "id": "26cc13a0-3897-4de4-a30b-ca1df19b9b50",
@@ -1497,7 +1500,7 @@
    "id": "5ce9c8bb-2bf4-4f20-acb2-24ef716fcdfa",
    "numero": 23,
    "vanoId": "b9eb8b97-58da-497d-8c5f-b4e4bd0c7503",
-   "forma": "scatola",
+   "forma": "cassetta",
    "materiale": "legno",
    "aggiornato": 1,
    "larghezza": 50,
@@ -1508,8 +1511,8 @@
    "id": "f2dcad15-1548-4a2b-8073-4acc3f9bd893",
    "numero": 24,
    "vanoId": "4ca0a2cd-feef-4a51-8de3-610f1998b749",
-   "forma": "scatola",
-   "materiale": "legno",
+   "forma": "cassetta",
+   "materiale": "plastica",
    "aggiornato": 1,
    "larghezza": 50,
    "altezza": 22,
@@ -1519,8 +1522,8 @@
    "id": "7c50b9b1-b955-49c6-8939-a56d48c15519",
    "numero": 25,
    "vanoId": "b70716fc-318c-4734-b909-98d18e113bb7",
-   "forma": "scatola",
-   "materiale": "legno",
+   "forma": "cassetta",
+   "materiale": "metallo",
    "aggiornato": 1,
    "larghezza": 50,
    "altezza": 22,
@@ -1541,19 +1544,20 @@
    "id": "724be8b5-b12d-4054-8bba-e73d887b43bd",
    "numero": 27,
    "vanoId": "d07beb46-8da9-4e12-82a7-91089d86d55a",
-   "forma": "scatola",
-   "materiale": "cartone",
+   "forma": "cilindro",
+   "materiale": "metallo",
    "aggiornato": 1,
    "larghezza": 30,
-   "altezza": 30,
-   "scritta": "Marmellate"
+   "altezza": 40,
+   "scritta": "Marmellate",
+   "profondita": 30
   },
   {
    "id": "91da72f7-717c-4326-8f63-5d07ddb4c96f",
    "numero": 28,
    "vanoId": "d07beb46-8da9-4e12-82a7-91089d86d55a",
    "forma": "scatola",
-   "materiale": "cartone",
+   "materiale": "plastica",
    "aggiornato": 1,
    "larghezza": 35,
    "altezza": 25,
@@ -1561,7 +1565,8 @@
    "posizione": {
     "x": 5,
     "profondita": 12
-   }
+   },
+   "sacco": true
   },
   {
    "id": "073ea636-a5b9-4502-9b17-4915db4307fe",
@@ -1623,7 +1628,7 @@
    "vanoId": "f1000000-0000-4000-8000-000000000011",
    "forma": "scatola",
    "sacco": true,
-   "materiale": "cartone",
+   "materiale": "carta",
    "larghezza": 50,
    "profondita": 35,
    "altezza": 18,
@@ -1794,7 +1799,8 @@
     "p": 22,
     "h": 22
    },
-   "aggiornato": 1
+   "aggiornato": 1,
+   "colore": "#c23a2b"
   },
   {
    "id": "f3000000-0000-4000-8000-000000000001",
@@ -1808,6 +1814,22 @@
    "nome": "Stucco grigio",
    "scatolaId": "f2000000-0000-4000-8000-000000000032",
    "aggiornato": 1797633529709
+  },
+  {
+   "id": "f3000000-0000-4000-8000-000000000009",
+   "nome": "Casco da lavoro",
+   "vanoId": "1b90278a-9f35-4b4e-af18-50fd06811274",
+   "forma": "sfera",
+   "misure": {
+    "l": 26,
+    "p": 26,
+    "h": 26
+   },
+   "colore": "#e0a81f",
+   "posizione": {
+    "sopraId": "26cc13a0-3897-4de4-a30b-ca1df19b9b50"
+   },
+   "aggiornato": 1797642228177
   }
  ],
  "arredi": [

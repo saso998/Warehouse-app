@@ -4,6 +4,14 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Tutto si fa 
 
 ## Cosa fa già
 
+### Novità: materiali veri, cartellini ovunque, oggetti impilabili
+- **Ogni forma col suo materiale** (a grandi linee): scatola di cartone (nastro), di plastica con coperchio, trasparente, di legno a tavole, di metallo con angolari; **cassetta** aperta a listelli di legno, a griglia di plastica, a rete metallica o vassoio di cartone; **cilindro** come fusto di cartone, secchio/bidone, barattolo trasparente, fusto di metallo con nervature o botte di legno; **valigetta** con maniglia, chiusure e giunto (plastica, alluminio, legno).
+- **Sacchi**: di carta, tela/juta o rafia di plastica (un sacco "di cartone" non esiste: il modulo propone solo i materiali adatti alla forma). Forme tonde lisce, legate in cima, senza punte.
+- **Cartellino di carta ovunque**: numero e scritta stanno sempre su un cartellino davanti, uguale per tutti i contenitori; niente più numeri dipinti su alcune scatole.
+- **Oggetti**: si sceglie il colore; si possono impilare sopra scatole e altri oggetti (e le scatole sopra gli oggetti, se piatti), e mettere a terra. Sopra una sfera o un cono non si impila niente.
+- **Trasparenze** guardando tutto il magazzino: diventa trasparente ciò che copre una larga parte della vista, non solo il centro.
+- Corretto: due scatole senza posto su un ripiano pieno potevano finire una dentro l'altra.
+
 ### Come si usa (dopo la revisione completa)
 - **Tre sezioni**: *Cerca* (scrivi o detta cosa cerchi: un tocco e lo vedi nel 3D), *Magazzini* (entri nella mappa 3D di ognuno), *Altro* (backup, aspetto, esempi).
 - **Niente più "Scaffale A, 3° ripiano"**: esiste solo il posto nel 3D. La ricerca dice al massimo "Capannone · nella scatola 12" (o "in un cassetto") e porta lì.
