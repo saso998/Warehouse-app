@@ -7,6 +7,7 @@
   } from '../lib/store.svelte';
   import { chiudi, chiudiTutto, avvisa, chiedi, nav } from '../lib/nav.svelte';
   import { leggiQuantita } from '../lib/testo';
+  import SceltaColore from '../components/SceltaColore.svelte';
   import { MATERIALI_PER_FORMA, NOME_MATERIALE } from '../lib/geometria';
   import type { FormaScatola, MaterialeScatola, PosizioneScatola } from '../lib/types';
   let { id, vanoId, dentroScatolaId, posizione, daMondo = false }: { id?: string; vanoId?: string; dentroScatolaId?: string; posizione?: PosizioneScatola; daMondo?: boolean } = $props();
@@ -18,7 +19,7 @@
   let forma = $state<FormaScatola>(es?.forma === 'sacco' ? 'scatola' : es?.forma ?? 'scatola');
   let sacco = $state(!!es?.sacco || es?.forma === 'sacco');
   let materiale = $state<MaterialeScatola>(es?.materiale ?? 'cartone');
-  let colore = $state(es?.colore ?? '#c09564');
+  let colore = $state<string | undefined>(es?.colore && es.colore !== '#c09564' ? es.colore : undefined); // undefined = colore tipico del materiale
   let larghezza = $state<number | undefined>(es?.larghezza);
   let profondita = $state<number | undefined>(es?.profondita);
   let altezza = $state<number | undefined>(es?.altezza);
@@ -120,8 +121,8 @@
     </div>
     <div class="riga-campi">
       <label class="campo"><span>Categoria</span><input bind:value={categoria} list="categorie" placeholder="es. Elettrico" /></label>
-      <label class="campo" style="flex:0 0 96px"><span>Colore</span><input type="color" bind:value={colore} style="height:50px;padding:4px" /></label>
     </div>
+    <SceltaColore bind:valore={colore} />
     <datalist id="categorie">{#each categorie as c}<option value={c}></option>{/each}</datalist>
     <label class="campo"><span>Note</span><textarea bind:value={note}></textarea></label>
   </details>

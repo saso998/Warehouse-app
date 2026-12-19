@@ -514,13 +514,14 @@ function matSacco(tipo: 'carta' | 'tela' | 'plastica', colore: string | undefine
   const t = tex(c, true); t.repeat.set(2, 1);
   return MT(t, tipo === 'plastica' ? 0.5 : tipo === 'carta' ? 0.85 : 0.95);
 }
-const tipoSacco = (m?: MaterialeScatola): 'carta' | 'tela' | 'plastica' => (m === 'tela' || m === 'legno' ? 'tela' : m === 'plastica' || m === 'plastica trasparente' || m === 'metallo' ? 'plastica' : 'carta');
+/** Un sacco è di tela o di plastica (i vecchi "cartone"/"carta" diventano tela). */
+const tipoSacco = (m?: MaterialeScatola): 'tela' | 'plastica' => (m === 'plastica' || m === 'plastica trasparente' || m === 'metallo' ? 'plastica' : 'tela');
 function sacco(s: Scatola, w: number, h: number, d: number) {
   const g = new THREE.Group();
   const tipo = tipoSacco(s.materiale);
   const forma: FormaSacco = s.forma === 'cilindro' ? 'tondo' : 'squadrato';
   const colore = s.colore && s.colore !== '#c09564' ? s.colore : undefined;
-  g.add(pezzo(geoSacco(w, h, d, forma, s.numero * 13 + 5, tipo === 'carta'), matSacco(tipo, colore, s.numero)));
+  g.add(pezzo(geoSacco(w, h, d, forma, s.numero * 13 + 5), matSacco(tipo, colore, s.numero)));
   // cartellino appeso davanti (non sopra: da davanti si legge e non "affonda" nel sacco)
   const lw = Math.min(0.15, Math.max(0.08, w * 0.42));
   const et = targa(s.numero, s.scritta, lw, 'carta');

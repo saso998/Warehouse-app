@@ -4,6 +4,13 @@ App web installabile (PWA) per ritrovare oggetti in più magazzini. Tutto si fa 
 
 ## Cosa fa già
 
+### Novità: trasparenze chiare, interruttore dello spostamento, colori unici
+- **Muri**: diventano trasparenti quando la telecamera è fuori dalla stanza da quel lato (a qualunque altezza, anche dagli angoli). Da dentro restano pieni.
+- **Mobili ed elementi**: diventano un "fantasma" leggero solo se stanno proprio tra la telecamera e il punto guardato. Quelli in primo piano che non coprono niente restano pieni.
+- **Interruttore ✥ "Spostamento"** a destra: solo quando è acceso (arancione) scatole e oggetti si trascinano col dito. Spento, il dito gira soltanto la vista.
+- **Colori**: una sola tavolozza (con "Auto") uguale per scatole, oggetti, mobili ed elementi.
+- **Sacchi**: materiali semplificati, solo "Tela" e "Plastica".
+
 ### Novità: materiali veri, cartellini ovunque, oggetti impilabili
 - **Ogni forma col suo materiale** (a grandi linee): scatola di cartone (nastro), di plastica con coperchio, trasparente, di legno a tavole, di metallo con angolari; **cassetta** aperta a listelli di legno, a griglia di plastica, a rete metallica o vassoio di cartone; **cilindro** come fusto di cartone, secchio/bidone, barattolo trasparente, fusto di metallo con nervature o botte di legno; **valigetta** con maniglia, chiusure e giunto (plastica, alluminio, legno).
 - **Sacchi**: di carta, tela/juta o rafia di plastica (un sacco "di cartone" non esiste: il modulo propone solo i materiali adatti alla forma). Forme tonde lisce, legate in cima, senza punte.

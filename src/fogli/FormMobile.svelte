@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SceltaColore from '../components/SceltaColore.svelte';
   // Editor completo di un mobile: modello di partenza, colonne, ripiani e cassetti con le loro
   // altezze, ante, zoccolo, quota da terra, misure, posizione in pianta e anteprima 3D.
   import Icona from '../components/Icona.svelte';
@@ -28,7 +29,7 @@
   let fianchi = $state<'aperti' | 'chiusi'>(es?.fianchi ?? base.fianchi ?? 'aperti');
   let schienale = $state<boolean>(es?.schienale ?? base.schienale ?? false);
   let materiale = $state(es?.materiale ?? base.materiale ?? '');
-  let colore = $state(es?.colore ?? base.colore ?? '#8a8f98');
+  let colore = $state<string | undefined>(es?.colore && es.colore !== '#8a8f98' ? es.colore : undefined); // undefined = colore tipico
   // tavolo, pannello, zona
   let nRipiani = $state(es?.nRipiani ?? 1);
   let larghezza = $state<number | undefined>(es?.larghezza);
@@ -67,7 +68,7 @@
     colonne = v.colonne ?? [];
     profondita = v.profondita; zoccolo = v.zoccolo; spessore = v.spessore; z = v.z ?? 0;
     fianchi = v.fianchi ?? 'aperti'; schienale = v.schienale ?? false;
-    materiale = v.materiale ?? ''; colore = v.colore ?? '#8a8f98';
+    materiale = v.materiale ?? ''; colore = v.colore;
     nRipiani = v.nRipiani ?? 1; larghezza = v.larghezza; altezza = v.altezza;
     colSel = 0; elSel = null;
   }
@@ -277,8 +278,8 @@
       <label class="campo"><span>Materiale</span>
         <select bind:value={materiale}><option value="">—</option><option>metallo</option><option>legno</option><option>truciolato</option><option>plastica</option></select>
       </label>
-      <label class="campo" style="flex:0 0 96px"><span>Colore</span><input type="color" bind:value={colore} style="height:50px;padding:4px" /></label>
     </div>
+    <SceltaColore bind:valore={colore} />
   {:else if passo === 2 && colonneTipo}
     <!-- ===== 3. interno, una colonna alla volta ===== -->
     <p class="guida">Tocca un ripiano nel disegno o nell'elenco per cambiarlo. L'altezza di un ripiano è lo spazio libero sopra il piano.</p>

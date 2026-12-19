@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SceltaColore from '../components/SceltaColore.svelte';
   // Elementi che non contengono niente ma servono a riconoscere il posto:
   // pilastri, muri interni, caldaia, auto, botti…
   import Pianta from '../components/Pianta.svelte';
@@ -21,7 +22,7 @@
   let rotX = $state<0 | 90 | 180 | 270>(es?.rotX ?? 0);
   let rotZ = $state<0 | 90 | 180 | 270>(es?.rotZ ?? 0);
   const piu90 = (r: number) => ((r + 90) % 360) as 0 | 90 | 180 | 270;
-  let colore = $state(es?.colore ?? TIPI_ARREDO.pilastro.colore);
+  let colore = $state<string | undefined>(es?.colore); // undefined = colore tipico dell'elemento
   let note = $state(es?.note ?? '');
   let x = $state<number | undefined>(es?.x);
   let y = $state<number | undefined>(es?.y);
@@ -33,7 +34,7 @@
   function scegli(t: TipoArredo) {
     tipo = t;
     const d = TIPI_ARREDO[t];
-    larghezza = d.l; profondita = d.p; altezza = d.h; z = d.z ?? 0; colore = d.colore;
+    larghezza = d.l; profondita = d.p; altezza = d.h; z = d.z ?? 0; colore = undefined;
   }
 
   const anteprima = $derived.by((): Arredo => {
@@ -72,8 +73,8 @@
   </div>
   <div class="riga-campi">
     <label class="campo"><span>Da terra cm</span><input type="number" inputmode="numeric" bind:value={z} /></label>
-    <label class="campo" style="flex:0 0 96px"><span>Colore</span><input type="color" bind:value={colore} style="height:50px;padding:4px" /></label>
   </div>
+  <SceltaColore bind:valore={colore} />
 
   <div class="campo">
     <span>Dove si trova (trascinalo)</span>
