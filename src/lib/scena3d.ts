@@ -214,9 +214,11 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
       } else {
         for (const xx of [-L * 0.35, L * 0.35]) grp.add(box(0.03, 0.15, P * 0.8, mat('#5f6470', { met: 0.6 }), xx, -0.08, -P * 0.1));
       }
-      if (mo.schienale) grp.add(box(L - 2 * fi, Hm - zo, 0.01, mat(coloreCorpo, { r: 0.8 }), 0, zo + (Hm - zo) / 2, -P / 2 + 0.005));
+      // cassettiere, armadi e mobili con cassetti sono sempre chiusi dietro (i cassetti sono solo i frontali)
+      const chiusoDietro = mo.schienale || mo.tipo === 'cassettiera' || mo.tipo === 'armadio' || geo.colonne.some((c) => c.elementi.some((q) => q.tipo === 'cassetto'));
+      if (chiusoDietro) grp.add(box(L - 2 * fi, Hm - zo, 0.01, mat(coloreCorpo, { r: 0.8 }), 0, zo + (Hm - zo) / 2, -P / 2 + 0.005));
       for (const c of geo.colonne) for (const e of c.elementi.filter((q) => q.tipo === 'ripiano'))
-        grp.add(box(m(c.x1 - c.x0), sp, P - (mo.schienale ? 0.01 : 0), corpo, X((c.x0 + c.x1) / 2), m(e.y0) - sp / 2, 0.005, true));
+        grp.add(box(m(c.x1 - c.x0), sp, P - (chiusoDietro ? 0.01 : 0), corpo, X((c.x0 + c.x1) / 2), m(e.y0) - sp / 2, 0.005, true));
     }
     // cassetti
     for (const c of geo.colonne) for (const e of c.elementi.filter((q) => q.tipo === 'cassetto')) {
@@ -230,6 +232,8 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
       grp.add(f);
       grp.add(box(Math.min(0.2, w * 0.4), 0.015, 0.02, mat('#d6d9de', { met: 1, r: 0.25 }), X((c.x0 + c.x1) / 2), m(e.y1) - Math.min(0.05, h * 0.3), P / 2 + 0.01 + dz));
       if (aperto) grp.add(box(w - 0.02, h * 0.8, P * 0.6, mat('#e9e2d6'), X((c.x0 + c.x1) / 2), m(e.y0) + h * 0.4, P / 2 - P * 0.3 + dz - 0.01));
+      // corpo del cassetto chiuso: da dietro o di lato non si vede il vuoto
+      else grp.add(box(w - 0.01, h - 0.01, P - 0.04, mat(legno ? '#c9a87c' : '#9aa0a8', { r: 0.8 }), X((c.x0 + c.x1) / 2), m(e.y0) + h / 2 + 0.003, -0.01));
     }
     // scatole sui ripiani; l'ultimo ripiano di uno scaffale aperto (senza cappello) ha spazio fino al soffitto
     const libero = soffitto - m(mo.z ?? 0); // spazio dal piede del mobile al soffitto
