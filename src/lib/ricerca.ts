@@ -36,7 +36,7 @@ function costruisci() {
   // (es. "tosaerba" trova anche "Honda HRX")
   for (const o of S.oggetti.filter(inRicerca)) {
     const mod = o.modello ? CATALOGO[o.modello] : undefined;
-    docs.push({ id: 'o:' + o.id, tipo: 'oggetto', rid: o.id, titolo: o.nome, testo: [o.paroleChiave, o.note, o.prestito?.a, mod?.nome, mod?.parole].filter(Boolean).join(' ') });
+    docs.push({ id: 'o:' + o.id, tipo: 'oggetto', rid: o.id, titolo: o.nome, testo: [o.paroleChiave, o.note, mod?.nome, mod?.parole].filter(Boolean).join(' ') });
   }
   for (const s of S.scatole)
     docs.push({ id: 's:' + s.id, tipo: 'scatola', rid: s.id, titolo: `scatola ${s.numero} ${s.scritta ?? ''}`, testo: [s.categoria, s.note].filter(Boolean).join(' ') });
@@ -80,7 +80,7 @@ function daOggetto(id: ID): Risultato | undefined {
   const o = S.oggetti.find((x) => x.id === id); if (!o) return;
   return {
     chiave: 'o:' + id, tipo: 'oggetto', id, titolo: o.quantita ? `${o.nome} (${o.quantita})` : o.nome,
-    dove: doveBreve(id), fotoId: o.fotoId, nota: o.prestito ? `Prestato a ${o.prestito.a}` : undefined,
+    dove: doveBreve(id), fotoId: o.fotoId,
   };
 }
 function daScatola(id: ID): Risultato | undefined {

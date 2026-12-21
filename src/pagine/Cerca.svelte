@@ -8,7 +8,6 @@
   import { nav, vai, scheda, apri } from '../lib/nav.svelte';
 
   const risultati = $derived((S.rev, cerca(nav.q)));
-  const prestiti = $derived(S.oggetti.filter((o) => o.prestito));
   const backupVecchio = $derived(import.meta.env.MODE !== 'anteprima' && S.scatole.length + S.oggetti.length > 0 && Date.now() - S.ultimoBackup > 7 * 864e5);
 
   // Ricerca vocale (Chrome su Android la supporta)
@@ -106,18 +105,6 @@
       {/each}
     </div>
 
-    {#if prestiti.length}
-      <div class="card">
-        <h2>In prestito</h2>
-        {#each prestiti as o (o.id)}
-          <button class="riga" onclick={() => apri({ k: 'oggetto', id: o.id })}>
-            {#if o.fotoId}<Foto id={o.fotoId} />{:else}<span class="ico-tondo"><Icona n="prestito" /></span>{/if}
-            <span class="testo"><div class="t1">{o.nome}</div><div class="t2" style="color:var(--accent-text)">a {o.prestito?.a} · dal {new Date(o.prestito?.data ?? '').toLocaleDateString('it-IT')}</div></span>
-            <span class="chev"><Icona n="avanti" s={20} /></span>
-          </button>
-        {/each}
-      </div>
-    {/if}
   {/if}
 </div>
 

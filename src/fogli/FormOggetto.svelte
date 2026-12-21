@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
   import FotoInput from '../components/FotoInput.svelte';
-  import { ogg, scat, uid, salvaOggetto, eliminaOggetto, eliminaFoto, soloElenco, magazzinoDi, vano, mob } from '../lib/store.svelte';
+  import { ogg, scat, uid, salvaOggetto, eliminaOggetto, eliminaFoto, soloElenco, magazzinoDi, vano, mob, doveBreve } from '../lib/store.svelte';
   import { chiudi, avvisa, chiedi, apriSopra, nav, tagliaPer } from '../lib/nav.svelte';
   import { FORME_OGGETTO, formaOggetto } from '../lib/geometria';
   import SceltaColore from '../components/SceltaColore.svelte';
@@ -63,6 +63,8 @@
   let campoNome: HTMLInputElement;
 
   const sc0 = scat(es ? es.scatolaId : scatolaId);
+  // "Aspetto nel 3D" aperto solo per un oggetto nuovo: dopo resta come l'utente lo lascia
+  const aspettoAperto = !es;
   // a terra (o appeso al muro): si può dire a che altezza sta (caldaia, quadro elettrico…)
   const aTerra = !(es ? es.scatolaId : scatolaId) && mob(vano(es ? es.vanoId : vanoId)?.mobileId)?.tipo === 'pavimento';
   let quota = $state<number | undefined>(es?.quota);
@@ -81,7 +83,7 @@
       sacco: !modello && sacco ? true : undefined, colore: colore || undefined, paroleChiave: paroleChiave.trim() || undefined,
       note: note.trim() || undefined, fotoId,
       scatolaId: es ? es.scatolaId : scatolaId, vanoId: es ? es.vanoId : scatolaId ? undefined : vanoId,
-      prestito: es?.prestito, posizione: es?.posizione ?? (scatolaId ? undefined : posizione), aggiornato: Date.now(),
+      posizione: es?.posizione ?? (scatolaId ? undefined : posizione), aggiornato: Date.now(),
     });
     if (fotoIniziale && fotoIniziale !== fotoId) await eliminaFoto(fotoIniziale);
     return idOgg;
@@ -105,10 +107,6 @@
       await tick(); campoNome?.focus();
     } catch (err) { errore = (err as Error).message; }
   }
-  async function restituito() {
-    if (!es) return;
-    await salvaOggetto({ ...es, prestito: undefined }); salvato = true; chiudi(); avvisa('Segnato come restituito');
-  }
   async function elimina() {
     if (!es || !(await chiedi(`Eliminare "${es.nome}"?`, 'Elimina'))) return;
     try { await eliminaOggetto(es.id); salvato = true; chiudi(); avvisa('Oggetto eliminato'); }
@@ -118,20 +116,38 @@
 </script>
 
 <form onsubmit={salva}>
-  <h2 class="titolo">{es ? 'Modifica oggetto' : 'Nuovo oggetto'}</h2>
+  <h2 class="titolo">{es ? 'Oggetto' : 'Nuovo oggetto'}</h2>
   {#if errore}<div class="errore">{errore}</div>{/if}
-  {#if sc0}<p style="margin:-6px 0 12px;color:var(--ink2);font-size:15px">Nella scatola <b>{sc0.numero}</b>{sc0.scritta ? ` · ${sc0.scritta}` : ''}</p>{/if}
-  {#if es?.prestito}
-    <div class="banner" style="margin-bottom:12px"><div class="testo">Prestato a <b>{es.prestito.a}</b></div>
-      <button type="button" class="btn piccolo scuro" onclick={restituito}>Restituito</button></div>
-  {/if}
   {#if aggiunti}<p style="margin:-6px 0 12px;color:var(--ok);font-weight:600">{aggiunti} {aggiunti === 1 ? 'oggetto aggiunto' : 'oggetti aggiunti'} qui</p>{/if}
 
-  <label class="campo"><span>Nome</span><input bind:this={campoNome} bind:value={nome} placeholder="es. Trapano Bosch" autocapitalize="sentences" /></label>
-  <label class="campo"><span>Quantità (facoltativa)</span><input type="number" inputmode="numeric" min="1" bind:value={quantita} placeholder="—" style="max-width:140px" /></label>
-  <FotoInput bind:fotoId />
+  <!-- quello che conta: foto, nome, quantità -->
+  <div class="testa-ogg">
+    <FotoInput bind:fotoId compatta />
+    <div class="nome-qta">
+      <input class="nome" bind:this={campoNome} bind:value={nome} placeholder="es. Trapano Bosch" autocapitalize="sentences" aria-label="Nome" />
+      <div class="qta"><span>Quantità</span>
+        <button type="button" aria-label="Meno" onclick={() => (quantita = quantita && quantita > 2 ? quantita - 1 : undefined)}>−</button>
+        <b>{quantita ?? 1}</b>
+        <button type="button" aria-label="Più" onclick={() => (quantita = (quantita ?? 1) + 1)}>+</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- dove sta: si legge, non si compila -->
+  {#if es || sc0}
+    <div class="riga-dove">
+      <div class="dove-t"><small>DOVE</small><span>{es ? doveBreve(es.id) : `Nella scatola ${sc0!.numero}${sc0!.scritta ? ` · ${sc0!.scritta}` : ''}`}</span></div>
+      {#if es}<button type="button" class="btn piccolo" onclick={() => tagliaPer('oggetto', es.id, magazzinoDi(es.id))}>Sposta</button>{/if}
+    </div>
+  {/if}
+
+  <label class="campo"><span>Note</span><textarea bind:value={note} placeholder="es. olio cambiato a marzo"></textarea></label>
+
+  <!-- aspetto nel 3D: si sceglie una volta, poi resta chiuso -->
   {#if sciolto}
-    <div class="campo"><span>Cos'è (nel 3D)</span>
+    <details class="extra" open={aspettoAperto}>
+      <summary>Aspetto nel 3D <span class="riass">{mod ? mod.nome : forma ? FORME_OGGETTO[forma].nome : 'cubetto di 10 cm'}</span></summary>
+    <div class="campo"><span>Cos'è</span>
       {#if mod}
         <div class="scelto"><b>{mod.nome}</b><button type="button" class="btn piccolo" onclick={togliModello}>Cambia</button></div>
         <div class="misure">
@@ -141,7 +157,7 @@
         </div>
         <small class="nota">Misure tipiche {mod.l} × {mod.p} × {mod.h} cm: cambiale come vuoi, anche una sola (es. solo la lunghezza).</small>
       {:else}
-        {#if !forma}<p class="suggerisci">Per ora è un cubetto di 10 cm. Cerca cos'è (tosaerba, gomma, scopa…) o scegli una forma: nel 3D lo riconosci al volo.</p>{/if}
+        {#if !forma}<p class="suggerisci">Cerca cos'è (tosaerba, gomma, scopa…) o scegli una forma: nel 3D lo riconosci al volo.</p>{/if}
         <input class="cerca-cat" type="search" bind:value={cercaCat} placeholder="Cerca: zappa, tubo, damigiana, gomma…" aria-label="Cerca nel catalogo" />
         {#if !cercaCat.trim()}
           <div class="scelte scorri cat">
@@ -179,14 +195,15 @@
       {/if}
       <SceltaColore bind:valore={colore} />
     </div>
+    </details>
   {/if}
-  <label class="interruttore-riga cerca"><input type="checkbox" bind:checked={cercabile} onchange={() => (cercaToccato = true)} />
-    <span>Compare nella ricerca<small>{cercabile ? '' : 'Si vede nel 3D ma non esce cercando (es. caldaia, pilastri)'}</small></span></label>
-  <!-- cose che servono di rado: chiuse, a meno che non ci sia già scritto qualcosa -->
-  <details class="extra" open={!!(es?.paroleChiave || es?.note)}>
-    <summary>Parole chiave e note</summary>
-    <label class="campo"><span>Parole chiave (aiutano la ricerca)</span><input bind:value={paroleChiave} placeholder="es. avvitatore, utensile, batteria" /></label>
-    <label class="campo"><span>Note</span><textarea bind:value={note}></textarea></label>
+
+  <!-- ricerca: di rado -->
+  <details class="extra" open={!!es?.paroleChiave}>
+    <summary>Ricerca <span class="riass">{cercabile ? (paroleChiave.trim() ? paroleChiave.trim() : 'compare') : 'non compare'}</span></summary>
+    <label class="interruttore-riga cerca"><input type="checkbox" bind:checked={cercabile} onchange={() => (cercaToccato = true)} />
+      <span>Compare nella ricerca<small>{cercabile ? '' : 'Si vede nel 3D ma non esce cercando (es. caldaia, pilastri)'}</small></span></label>
+    <label class="campo"><span>Altre parole per trovarlo</span><input bind:value={paroleChiave} placeholder="es. avvitatore, utensile, batteria" /></label>
   </details>
 
   <div class="azioni">
@@ -194,16 +211,22 @@
     {#if !es}<button type="button" class="btn scuro" disabled={!nome.trim()} onclick={salvaEAltro}>Salva e aggiungi altro</button>{/if}
   </div>
   <button type="button" class="btn largo" style="margin-top:10px" onclick={chiudi}>{aggiunti ? 'Fatto' : 'Annulla'}</button>
-  {#if es}
-    <div class="azioni" style="margin-top:8px">
-      <button type="button" class="btn" onclick={() => tagliaPer('oggetto', es.id, magazzinoDi(es.id))}>Sposta</button>
-      {#if !es.prestito}<button type="button" class="btn" onclick={() => apriSopra({ k: 'prestito', id: es.id })}>Presta</button>{/if}
-    </div>
-    <button type="button" class="btn pericolo largo" style="margin-top:8px" onclick={elimina}>Elimina oggetto</button>
-  {/if}
+  {#if es}<button type="button" class="link-pericolo" onclick={elimina}>Elimina oggetto</button>{/if}
 </form>
 
 <style>
+  .testa-ogg { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px; }
+  .nome-qta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .nome { font-size: 19px; font-weight: 650; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); width: 100%; box-sizing: border-box; }
+  .qta { display: flex; align-items: center; gap: 10px; color: var(--ink2); font-size: 15px; }
+  .qta span { margin-right: auto; }
+  .qta button { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--fill); color: var(--ink); font-size: 20px; }
+  .qta b { min-width: 24px; text-align: center; color: var(--ink); font-size: 17px; }
+  .riga-dove { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 14px; padding: 10px 12px; margin-bottom: 14px; box-shadow: var(--shadow); }
+  .dove-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .dove-t small { font-size: 11px; color: var(--ink2); letter-spacing: .05em; font-weight: 600; }
+  .riass { font-weight: 500; color: var(--ink2); margin-left: 6px; }
+  .link-pericolo { display: block; margin: 16px auto 0; border: 0; background: none; color: var(--danger, #b3261e); font-size: 15px; font-weight: 600; padding: 8px; }
   .suggerisci { margin: 0 0 8px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-text); font-size: 14px; }
   .misure { display: flex; gap: 8px; margin-top: 10px; }
   .misure label { flex: 1; display: flex; align-items: center; gap: 6px; background: var(--fill); border-radius: 12px; padding: 6px 10px; }

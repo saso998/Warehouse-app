@@ -11,9 +11,8 @@ export type Foglio =
   | { k: 'mobile'; id?: ID; magazzinoId?: ID; daMondo?: boolean }
   | { k: 'scatola'; id?: ID; vanoId?: ID; dentroScatolaId?: ID; posizione?: { x: number; profondita: number } | { sopraId: ID }; daMondo?: boolean }
   | { k: 'oggetto'; id?: ID; vanoId?: ID; scatolaId?: ID; posizione?: { x: number; profondita: number }; daMondo?: boolean }
-  | { k: 'prestito'; id: ID }
   /** il contenuto di una scatola, aperto sopra il 3D */
-  | { k: 'contenuto'; id: ID; inMondo?: boolean }
+  | { k: 'contenuto'; id: ID; inMondo?: boolean; aggiungi?: boolean }
   /** cosa c'è in un cassetto o su un pannello (lì le cose non si dispongono nel 3D: basta l'elenco) */
   | { k: 'elenco'; vanoId: ID };
 

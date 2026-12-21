@@ -29,7 +29,6 @@
     altro: 'M5 12h.01M12 12h.01M19 12h.01',
     esplora: 'M4 6h16M4 12h16M4 18h10',
     storico: 'M12 7v5l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
-    prestito: 'M16 3l4 4-4 4M20 7H9a4 4 0 0 0 0 8h1M8 21l-4-4 4-4M4 17h11',
     backup: 'M12 3v12M7 10l5 5 5-5M4 17v3h16v-3',
     ripristina: 'M12 21V9M7 14l5-5 5 5M4 7V4h16v3',
     x: 'M6 6l12 12M18 6L6 18',

@@ -129,11 +129,6 @@ export interface Scatola {
   aggiornato: number;
 }
 
-export interface Prestito {
-  a: string; // a chi
-  data: string; // YYYY-MM-DD
-}
-
 export interface Oggetto {
   id: ID;
   nome: string;
@@ -143,7 +138,6 @@ export interface Oggetto {
   fotoId?: ID;
   scatolaId?: ID; // dentro una scatola…
   vanoId?: ID; // …oppure direttamente in un vano (cassetto, pannello, zona)
-  prestito?: Prestito;
   posizione?: PosizioneScatola; // oggetti sciolti: su un piano (cm) o sopra una scatola/un altro oggetto
   /** forma base nel 3D (se manca: un cubetto di 10 cm) e misure in cm */
   forma?: FormaOggetto;

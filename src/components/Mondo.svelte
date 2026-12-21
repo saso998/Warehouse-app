@@ -16,13 +16,15 @@
   import {
     S, mag, mob, scat, ogg, vano, mobiliDi, layoutPezzi, misurePezzo, nomePezzo, sopraA, posizionaPezzo, nomeMobile, nomeScatola,
     oggettiIn, scatoleIn, scatoleDentro, DIM_SCATOLA, posizionaScatola, spostaSoloScatola, salvaPosizioni, posizionaOggetto,
-    salvaMobile, salvaOggetto, spostaScatola, togliDallaPila, spostaOggetto, impronta, dimMagazzino, magazzinoDi, pavimentoDi, vaniDi,
+    salvaMobile, salvaOggetto, eliminaOggetto, spostaScatola, togliDallaPila, spostaOggetto, impronta, dimMagazzino, magazzinoDi, pavimentoDi, vaniDi,
   } from '../lib/store.svelte';
   import type { Oggetto, Scatola } from '../lib/types';
   import { costruisciScena } from '../lib/scena3d';
   import { cerca } from '../lib/ricerca';
   import { dimMobile, ingombroOggetto } from '../lib/geometria';
-  import { nav, apri, vai, avvisa } from '../lib/nav.svelte';
+  import { nav, apri, vai, avvisa, chiedi } from '../lib/nav.svelte';
+  import Foto from './Foto.svelte';
+  import { inRicerca, cercabilePredefinito } from '../lib/catalogo';
 
   let { magazzinoId, focus, altezza = '70dvh', pieno = false, comandi }: { magazzinoId: string; focus?: string; altezza?: string; pieno?: boolean; comandi?: import('svelte').Snippet } = $props();
   // ricerca compatta: un'icona che si apre in una casella; il suggerimento sparisce da solo dopo pochi secondi
@@ -47,6 +49,7 @@
    *  così non si spostano mai per sbaglio. Spento: il dito gira soltanto la vista. */
   let spostamento = $state(false);
   let menuPiu = $state(false);
+  let menuAltro = $state(false); // il menu ⋯ con le cose che si fanno di rado
   let q = $state('');
   let errore = $state('');
   let trascinando = $state(false);
@@ -1242,14 +1245,15 @@
   // ---------------------------------------------------------------------------
   const qta = (o: { quantita?: number }) => (o.quantita ? ` ×${o.quantita}` : '');
   /** Cosa c'è in un cassetto o su un pannello: le scatole (con dentro cosa) e gli oggetti. */
-  function elencoVano(vanoId: string) {
+  type Riga = { t: string; q?: string; on?: boolean };
+  function elencoVano(vanoId: string): Riga[] {
     return [
       ...scatoleIn(vanoId).map((s) => {
         const den = oggettiIn({ scatolaId: s.id });
-        const segno = trovato && (trovato === s.id || den.some((o) => o.id === trovato)) ? '★ ' : '';
-        return `${segno}Scatola ${s.numero}${s.scritta ? ' ' + s.scritta : ''}${den.length ? ': ' + den.slice(0, 3).map((o) => o.nome).join(', ') + (den.length > 3 ? '…' : '') : ''}`;
+        return { t: `Scatola ${s.numero}${s.scritta ? ' · ' + s.scritta : ''}`, q: den.length ? `${den.length} cose` : 'vuota',
+          on: !!trovato && (trovato === s.id || den.some((o) => o.id === trovato)) };
       }),
-      ...oggettiIn({ vanoId }).map((o) => (o.id === trovato ? '★ ' : '') + o.nome + qta(o)),
+      ...oggettiIn({ vanoId }).map((o) => ({ t: o.nome, q: qta(o).trim(), on: o.id === trovato })),
     ];
   }
   const info = $derived.by(() => {
@@ -1261,31 +1265,38 @@
       const og = oggettiIn({ scatolaId: s.id }), den = scatoleDentro(s.id);
       const n = og.length + den.length;
       const pila = quanteSopra(s.id);
+      const v = vano(s.vanoId), mm = mob(v?.mobileId);
+      const dove = mm ? (mm.tipo === 'pavimento' ? 'A terra' : nomeMobile(mm)) : '';
       return {
-        titolo: nomeScatola(s), sotto: n ? `${n} ${n === 1 ? 'cosa' : 'cose'} dentro` : 'Vuota', pila,
-        elenco: [...[...og].sort((x, y) => +(y.id === trovato) - +(x.id === trovato)).map((o) => (o.id === trovato ? '★ ' : '') + o.nome + qta(o)),
-          ...den.map((d) => (d.id === trovato || oggettiIn({ scatolaId: d.id }).some((o) => o.id === trovato) ? '★ ' : '') + `Scatola ${d.numero}`)],
-        aiuto: spostamento ? 'Trascinala col dito per spostarla' : 'Per spostarla col dito accendi ✥ a destra',
+        titolo: s.scritta || `Scatola ${s.numero}`, numero: s.numero as number | undefined, fotoId: undefined as string | undefined,
+        sotto: [dove, n ? `${n} ${n === 1 ? 'cosa' : 'cose'}` : 'vuota'].filter(Boolean).join(' · '), pila,
+        elenco: [...[...og].sort((x, y) => +(y.id === trovato) - +(x.id === trovato)).map((o) => ({ t: o.nome, q: qta(o).trim(), on: o.id === trovato }) as Riga),
+          ...den.map((d) => ({ t: `Scatola ${d.numero}${d.scritta ? ' · ' + d.scritta : ''}`, q: `${oggettiIn({ scatolaId: d.id }).length} cose`,
+            on: d.id === trovato || oggettiIn({ scatolaId: d.id }).some((o) => o.id === trovato) }))],
+        aiuto: spostamento ? 'Trascinala col dito per spostarla' : '',
       };
     }
     if (c.tipo === 'oggetto') {
       const o = ogg(c.id); if (!o) return null;
-      return { titolo: o.nome + qta(o), sotto: o.prestito ? `Prestato a ${o.prestito.a}` : '', pila: quanteSopra(o.id), elenco: [], aiuto: spostamento ? 'Trascinalo col dito: anche sopra una scatola o un altro oggetto' : 'Per spostarlo col dito accendi ✥ a destra' };
+      const sc = scat(o.scatolaId), v = vano(sc ? sc.vanoId : o.vanoId), mm = mob(v?.mobileId);
+      const dove = sc ? `Nella scatola ${sc.numero}` : mm ? (mm.tipo === 'pavimento' ? ((o.quota ?? 0) > 0 ? 'Appeso al muro' : 'A terra') : nomeMobile(mm)) : '';
+      return { titolo: o.nome + qta(o), numero: undefined, fotoId: o.fotoId, sotto: [dove, o.note?.split('\n')[0]].filter(Boolean).join(' · '), pila: quanteSopra(o.id), elenco: [] as Riga[],
+        aiuto: spostamento ? 'Trascinalo col dito: anche sopra una scatola o un altro oggetto' : '' };
     }
     if (c.tipo === 'vano') {
       const v = vano(c.id); if (!v) return null;
       const mm = mob(v.mobileId);
       const el = elencoVano(v.id);
-      return { titolo: 'Cassetto', sotto: (mm ? nomeMobile(mm) + ' · ' : '') + (el.length ? `${el.length} ${el.length === 1 ? 'cosa' : 'cose'}` : 'vuoto'), pila: 0, elenco: el, aiuto: '' };
+      return { titolo: 'Cassetto', numero: undefined, fotoId: undefined, sotto: (mm ? nomeMobile(mm) + ' · ' : '') + (el.length ? `${el.length} ${el.length === 1 ? 'cosa' : 'cose'}` : 'vuoto'), pila: 0, elenco: el, aiuto: '' };
     }
     if (c.tipo === 'mobile') {
       const mm = mob(c.id); if (!mm) return null;
       if (mm.tipo === 'pannello') {
         const el = vaniDi(mm.id)[0] ? elencoVano(vaniDi(mm.id)[0].id) : [];
-        return { titolo: nomeMobile(mm), sotto: el.length ? `${el.length} ${el.length === 1 ? 'cosa appesa' : 'cose appese'}` : 'Niente appeso', pila: 0, elenco: el, aiuto: '' };
+        return { titolo: nomeMobile(mm), numero: undefined, fotoId: undefined, sotto: el.length ? `${el.length} ${el.length === 1 ? 'cosa appesa' : 'cose appese'}` : 'Niente appeso', pila: 0, elenco: el, aiuto: '' };
       }
       const d = dimMobile(mm);
-      return { titolo: nomeMobile(mm), sotto: `${d.l}×${d.p}×${d.h} cm`, pila: 0, elenco: [], aiuto: c.qui ? 'Puoi aggiungere qualcosa dove hai toccato' : '' };
+      return { titolo: nomeMobile(mm), numero: undefined, fotoId: undefined, sotto: `${d.l}×${d.p}×${d.h} cm`, pila: 0, elenco: [] as Riga[], aiuto: c.qui ? 'Puoi aggiungere qualcosa dove hai toccato' : '' };
     }
     return null;
   });
@@ -1314,6 +1325,23 @@
     const posizione = { x: Math.max(0, Math.round(sel.qui.punto.x - w / 2)), profondita: Math.max(0, Math.round(sel.qui.punto.z - w / 2)) };
     apri({ k: scatola ? 'scatola' : 'oggetto', vanoId: sel.qui.vanoId, posizione, daMondo: true });
   }
+  /** Azioni del menu ⋯ */
+  function accendiSpostamento() { menuAltro = false; if (!spostamento) { spostamento = true; avvisa('Spostamento acceso: trascina col dito'); } }
+  async function cambiaRicerca() {
+    if (sel?.tipo !== 'oggetto') return;
+    const o = ogg(sel.id); if (!o) return;
+    const nuovo = !inRicerca(o);
+    await salvaOggetto({ ...o, cercabile: nuovo === cercabilePredefinito(o.modello) ? undefined : nuovo });
+    avvisa(nuovo ? 'Ora compare nella ricerca' : 'Non compare più nella ricerca');
+  }
+  async function eliminaSel() {
+    if (sel?.tipo !== 'oggetto') return;
+    const o = ogg(sel.id); if (!o) return;
+    menuAltro = false;
+    if (!(await chiedi(`Eliminare "${o.nome}"?`, 'Elimina'))) return;
+    try { await eliminaOggetto(o.id); sel = null; avvisa('Oggetto eliminato'); } catch (err) { avvisa((err as Error).message); }
+  }
+  $effect(() => { if (!sel) menuAltro = false; });
   function chiudiSel() {
     const era = sel; sel = null;
     if (era?.tipo === 'vano') ricostruisci(); else evidenzia();
@@ -1403,31 +1431,42 @@
   {#if info && sel && !trascinando && !muovendo && !tagliata && modo === 'naviga'}
     <div class="barra3d">
       <div class="testa">
+        {#if info.numero != null}<div class="num" aria-hidden="true">{info.numero}</div>
+        {:else if info.fotoId}<span class="fotino"><Foto id={info.fotoId} alt="" /></span>{/if}
         <div class="tt">
           <div class="t1">{info.titolo}</div>
           {#if info.sotto}<div class="t2">{info.sotto}</div>{/if}
         </div>
+        {#if sel.tipo === 'scatola' || sel.tipo === 'oggetto'}
+          <button class="chiudi puntini" onclick={() => (menuAltro = true)} aria-label="Altre azioni"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg></button>
+        {/if}
         <button class="chiudi" onclick={chiudiSel} aria-label="Chiudi"><Icona n="x" s={20} /></button>
       </div>
       {#if info.elenco.length}
-        <div class="elenco">{#each info.elenco.slice(0, 6) as x}<span class:on={x.startsWith('★ ')}>{x.replace('★ ', '')}</span>{/each}{#if info.elenco.length > 6}<span>+{info.elenco.length - 6}</span>{/if}</div>
+        {@const apriElenco = () => { if (!sel) return; if (sel.tipo === 'scatola') apri({ k: 'contenuto', id: sel.id, inMondo: true }); else if (sel.tipo === 'vano') apri({ k: 'elenco', vanoId: sel.id }); else if (vanoPannello) apri({ k: 'elenco', vanoId: vanoPannello }); }}
+        <div class="righe">
+          {#each [...info.elenco.filter((r) => r.on), ...info.elenco.filter((r) => !r.on)].slice(0, 3) as r}
+            <button class="riga" class:on={r.on} onclick={apriElenco}><span>{r.t}</span>{#if r.q}<b>{r.q}</b>{/if}</button>
+          {/each}
+          <button class="tutte" onclick={apriElenco}>{info.elenco.length > 3 ? `Vedi tutte le ${info.elenco.length} cose` : 'Apri'} ›</button>
+        </div>
       {/if}
       <div class="azioni3d">
         {#if sel.tipo === 'scatola'}
           {@const id = sel.id}
-          <button class="primo" onclick={() => apri({ k: 'contenuto', id, inMondo: true })}>Apri</button>
-          <button onclick={taglia}><Icona n="forbici" s={17} /> Sposta</button>
-          <button onclick={() => apri({ k: 'scatola', id })}>Modifica</button>
+          <button class="primo" onclick={() => apri({ k: 'contenuto', id, inMondo: true, aggiungi: true })}><Icona n="piu" s={18} /> Aggiungi dentro</button>
+          <button onclick={taglia}>Sposta</button>
         {:else if sel.tipo === 'oggetto'}
           {@const id = sel.id}
           <button class="primo" onclick={() => apri({ k: 'oggetto', id })}>Apri</button>
-          <button onclick={() => ruota('gira')}>↻ Gira</button>
-          <button onclick={() => ruota('corica')}>⤵ Corica</button>
-          <button onclick={taglia}><Icona n="forbici" s={17} /> Sposta</button>
+          <button onclick={taglia}>Sposta</button>
+          {#if spostamento}
+            <button class="tondino" onclick={() => ruota('gira')} aria-label="Gira di 90 gradi" title="Gira">↻</button>
+            <button class="tondino" onclick={() => ruota('corica')} aria-label="Corica o rialza" title="Corica">⤵</button>
+          {/if}
         {:else if sel.tipo === 'vano'}
           {@const vid = sel.id}
-          <button class="primo" onclick={() => apri({ k: 'elenco', vanoId: vid })}>Apri</button>
-          <button onclick={() => apri({ k: 'oggetto', vanoId: vid, daMondo: true })}><Icona n="piu" s={18} /> Oggetto</button>
+          <button class="primo" onclick={() => apri({ k: 'oggetto', vanoId: vid, daMondo: true })}><Icona n="piu" s={18} /> Oggetto</button>
           <button onclick={() => apri({ k: 'scatola', vanoId: vid, daMondo: true })}><Icona n="piu" s={18} /> Scatola</button>
         {:else if sel.tipo === 'mobile'}
           {@const id = sel.id}
@@ -1436,8 +1475,7 @@
             <button onclick={() => aggiungiQui(false)}><Icona n="piu" s={18} /> Oggetto qui</button>
           {:else if vanoPannello}
             {@const vp = vanoPannello}
-            <button class="primo" onclick={() => apri({ k: 'elenco', vanoId: vp })}>Apri</button>
-            <button onclick={() => apri({ k: 'oggetto', vanoId: vp, daMondo: true })}><Icona n="piu" s={18} /> Oggetto</button>
+            <button class="primo" onclick={() => apri({ k: 'oggetto', vanoId: vp, daMondo: true })}><Icona n="piu" s={18} /> Oggetto</button>
           {/if}
           {#if !S.modalitaSemplice}
             <button onclick={() => (muovendo = true)}><Icona n="croce" s={17} /> Muovi</button>
@@ -1446,15 +1484,47 @@
           {/if}
         {/if}
       </div>
-      {#if info.pila || info.aiuto}
+      {#if spostamento && (info.pila || info.aiuto)}
         <div class="aiuto-barra">
-          {#if info.pila && spostamento}
+          {#if info.pila}
             <label class="pila"><input type="checkbox" bind:checked={conPila} /> Sposta anche {info.pila === 1 ? 'quella sopra' : `le ${info.pila} sopra`}</label>
           {/if}
           {#if info.aiuto}<span>{info.aiuto}</span>{/if}
         </div>
       {/if}
     </div>
+    {#if menuAltro}
+      <!-- menu ⋯: le cose che si fanno di rado -->
+      <div class="velo-menu" role="presentation" onclick={() => (menuAltro = false)}></div>
+      <div class="menu-altro" role="menu" aria-label="Altre azioni">
+        <div class="ma-titolo">{info.titolo}</div>
+        {#if sel.tipo === 'scatola'}
+          {@const id = sel.id}
+          <div class="gruppo">
+            <button role="menuitem" onclick={() => { menuAltro = false; apri({ k: 'contenuto', id, inMondo: true }); }}>Apri la scatola</button>
+            <button role="menuitem" onclick={() => { menuAltro = false; apri({ k: 'scatola', id }); }}>Foto, misure e note</button>
+            <button role="menuitem" onclick={() => { menuAltro = false; apri({ k: 'scatola', dentroScatolaId: id }); }}>Metti una scatola dentro</button>
+          </div>
+          <div class="gruppo"><button role="menuitem" onclick={accendiSpostamento}>✥ Sposta col dito</button></div>
+        {:else if sel.tipo === 'oggetto'}
+          {@const id = sel.id}
+          {@const o = ogg(id)}
+          <div class="gruppo">
+            <div class="etich">Posizione nel 3D</div>
+            <button role="menuitem" onclick={() => { menuAltro = false; ruota('gira'); }}>↻ Gira di 90°</button>
+            <button role="menuitem" onclick={() => { menuAltro = false; ruota('corica'); }}>⤵ Corica / rialza</button>
+            <button role="menuitem" onclick={accendiSpostamento}>✥ Sposta col dito</button>
+          </div>
+          <div class="gruppo">
+            <div class="etich">Aspetto e ricerca</div>
+            <button role="menuitem" onclick={() => { menuAltro = false; apri({ k: 'oggetto', id }); }}>Forma, misure e colore</button>
+            {#if o}<label class="voce-check"><span>Compare nella ricerca</span><input type="checkbox" checked={inRicerca(o)} onchange={cambiaRicerca} /></label>{/if}
+          </div>
+          <div class="gruppo"><button role="menuitem" class="rosso" onclick={eliminaSel}>Elimina</button></div>
+        {/if}
+        <button class="chiudi-menu" onclick={() => (menuAltro = false)}>Chiudi</button>
+      </div>
+    {/if}
   {:else if !sel && modo === 'naviga' && !tagliata && !trascinando}
     <div class="aiuto" class:via={!aiutoVisibile}>Un dito: gira · Due dita: zoom e sposta · Per spostare le scatole accendi ✥</div>
   {/if}
@@ -1494,9 +1564,29 @@
   .t1 { font-weight: 700; font-size: 19px; letter-spacing: -0.01em; }
   .t2 { font-size: 13px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chiudi { border: 0; background: var(--press); color: var(--ink); width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; }
-  .elenco { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
-  .elenco span { background: var(--fill); border-radius: 999px; padding: 4px 10px; font-size: 13px; font-weight: 600; }
-  .elenco span.on { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .testa { align-items: center; }
+  .num { flex: none; min-width: 44px; height: 44px; padding: 0 6px; box-sizing: border-box; border-radius: 12px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 900; font-size: 21px; }
+  .fotino { flex: none; width: 44px; height: 44px; border-radius: 12px; overflow: hidden; }
+  .fotino :global(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .righe { display: flex; flex-direction: column; margin-top: 10px; background: var(--card); border-radius: 14px; overflow: hidden; }
+  .riga { display: flex; align-items: center; gap: 8px; justify-content: space-between; border: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+  .riga span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .riga b { flex: none; font-weight: 600; color: var(--ink2); font-size: 14px; }
+  .riga.on { background: var(--accent-soft); font-weight: 700; }
+  .tutte { border: 0; background: none; text-align: left; padding: 9px 12px; font: inherit; font-size: 15px; font-weight: 650; color: var(--accent-text); }
+  .azioni3d button { white-space: nowrap; }
+  .azioni3d button.tondino { width: 44px; padding: 0; justify-content: center; font-size: 19px; }
+  .azioni3d button:not(.tondino) { flex: 1; justify-content: center; }
+  .velo-menu { position: absolute; inset: 0; z-index: 7; background: #0000004d; }
+  .menu-altro { position: absolute; left: 10px; right: 10px; bottom: var(--basso); z-index: 8; background: var(--bg); border-radius: 24px; padding: 14px; max-height: calc(100% - var(--basso) - var(--alto)); overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 -10px 30px #00000033; }
+  .ma-titolo { text-align: center; font-size: 14px; color: var(--ink2); font-weight: 600; }
+  .gruppo { display: flex; flex-direction: column; background: var(--card); border-radius: 14px; overflow: hidden; }
+  .gruppo .etich { font-size: 12px; color: var(--ink2); letter-spacing: .04em; text-transform: uppercase; padding: 10px 14px 2px; font-weight: 600; }
+  .gruppo button, .voce-check { border: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; text-align: left; padding: 13px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .gruppo > button + button, .gruppo > button + .voce-check { border-top: 1px solid var(--line); }
+  .voce-check input { width: 22px; height: 22px; accent-color: var(--accent); margin: 0; }
+  .gruppo button.rosso { color: var(--danger, #b3261e); }
+  .chiudi-menu { border: 0; background: var(--fill); color: var(--ink); border-radius: 14px; padding: 14px; font: inherit; font-weight: 650; font-size: 16px; }
   .azioni3d { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .azioni3d button { flex: none; border: 0; background: var(--fill); color: var(--ink); border-radius: 14px; padding: 11px 14px; font-weight: 600; font-size: 15px; display: inline-flex; align-items: center; gap: 5px; }
   .azioni3d button.primo { background: var(--accent); color: var(--accent-ink); }
