@@ -1273,7 +1273,7 @@
         elenco: [...[...og].sort((x, y) => +(y.id === trovato) - +(x.id === trovato)).map((o) => ({ t: o.nome, q: qta(o).trim(), on: o.id === trovato }) as Riga),
           ...den.map((d) => ({ t: `Scatola ${d.numero}${d.scritta ? ' · ' + d.scritta : ''}`, q: `${oggettiIn({ scatolaId: d.id }).length} cose`,
             on: d.id === trovato || oggettiIn({ scatolaId: d.id }).some((o) => o.id === trovato) }))],
-        aiuto: spostamento ? 'Trascinala col dito per spostarla' : '',
+        aiuto: spostamento ? 'Trascinala col dito per spostarla' : 'Per spostarla col dito accendi ✥ a destra',
       };
     }
     if (c.tipo === 'oggetto') {
@@ -1281,7 +1281,7 @@
       const sc = scat(o.scatolaId), v = vano(sc ? sc.vanoId : o.vanoId), mm = mob(v?.mobileId);
       const dove = sc ? `Nella scatola ${sc.numero}` : mm ? (mm.tipo === 'pavimento' ? ((o.quota ?? 0) > 0 ? 'Appeso al muro' : 'A terra') : nomeMobile(mm)) : '';
       return { titolo: o.nome + qta(o), numero: undefined, fotoId: o.fotoId, sotto: [dove, o.note?.split('\n')[0]].filter(Boolean).join(' · '), pila: quanteSopra(o.id), elenco: [] as Riga[],
-        aiuto: spostamento ? 'Trascinalo col dito: anche sopra una scatola o un altro oggetto' : '' };
+        aiuto: spostamento ? 'Trascinalo col dito: anche sopra una scatola o un altro oggetto' : 'Per spostarlo col dito accendi ✥ a destra' };
     }
     if (c.tipo === 'vano') {
       const v = vano(c.id); if (!v) return null;
@@ -1396,7 +1396,8 @@
   {#if tagliata}
     <!-- taglia e incolla: si tocca dove metterla -->
     <div class="modo muovi incolla" role="status">
-      <span class="mt"><b><Icona n="forbici" s={16} /> {tagliata}</b><span>{incollaStato.problema ?? (incollaStato.pronta ? (incollaStato.testo ?? 'Va bene qui?') + ' · puoi toccare un altro punto' : 'Tocca dove metterla: un ripiano, il pavimento, una scatola o un cassetto')}</span></span>
+      <span class="mt"><b><Icona n="forbici" s={16} /> {tagliata}</b><span>{incollaStato.problema ?? (incollaStato.pronta ? (incollaStato.testo ?? 'Va bene qui?') + ' · puoi toccare un altro punto' : 'Tocca dove metterla: un ripiano, il pavimento, una scatola o un cassetto')}</span>
+        {#if !incollaStato.pronta && !spostamento}<small class="suggerimento">Oppure annulla e trascinala col dito: accendi ✥ a destra</small>{/if}</span>
       <span class="pulsanti">
         {#if incollaStato.pronta && !incollaStato.problema}<button class="ok" onclick={() => confermaIncolla()}>Metti qui</button>{/if}
         {#if incollaStato.dentro}<button onclick={() => confermaIncolla(true)}>Dentro la {incollaStato.dentro.numero}</button>{/if}
@@ -1445,10 +1446,13 @@
       {#if info.elenco.length}
         {@const apriElenco = () => { if (!sel) return; if (sel.tipo === 'scatola') apri({ k: 'contenuto', id: sel.id, inMondo: true }); else if (sel.tipo === 'vano') apri({ k: 'elenco', vanoId: sel.id }); else if (vanoPannello) apri({ k: 'elenco', vanoId: vanoPannello }); }}
         <div class="righe">
-          {#each [...info.elenco.filter((r) => r.on), ...info.elenco.filter((r) => !r.on)].slice(0, 3) as r}
-            <button class="riga" class:on={r.on} onclick={apriElenco}><span>{r.t}</span>{#if r.q}<b>{r.q}</b>{/if}</button>
-          {/each}
-          <button class="tutte" onclick={apriElenco}>{info.elenco.length > 3 ? `Vedi tutte le ${info.elenco.length} cose` : 'Apri'} ›</button>
+          <!-- tutte le righe, alla stessa altezza: se sono tante si scorrono qui dentro -->
+          <div class="scorri-righe" class:lunga={info.elenco.length > 3}>
+            {#each [...info.elenco.filter((r) => r.on), ...info.elenco.filter((r) => !r.on)] as r}
+              <button class="riga" class:on={r.on} onclick={apriElenco}><span>{r.t}</span>{#if r.q}<b>{r.q}</b>{/if}</button>
+            {/each}
+          </div>
+          <button class="tutte" onclick={apriElenco}>{sel.tipo === 'scatola' ? 'Apri la scatola' : 'Apri'} ›</button>
         </div>
       {/if}
       <div class="azioni3d">
@@ -1484,9 +1488,9 @@
           {/if}
         {/if}
       </div>
-      {#if spostamento && (info.pila || info.aiuto)}
+      {#if info.pila || info.aiuto}
         <div class="aiuto-barra">
-          {#if info.pila}
+          {#if info.pila && spostamento}
             <label class="pila"><input type="checkbox" bind:checked={conPila} /> Sposta anche {info.pila === 1 ? 'quella sopra' : `le ${info.pila} sopra`}</label>
           {/if}
           {#if info.aiuto}<span>{info.aiuto}</span>{/if}
@@ -1569,11 +1573,14 @@
   .fotino { flex: none; width: 44px; height: 44px; border-radius: 12px; overflow: hidden; }
   .fotino :global(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
   .righe { display: flex; flex-direction: column; margin-top: 10px; background: var(--card); border-radius: 14px; overflow: hidden; }
-  .riga { display: flex; align-items: center; gap: 8px; justify-content: space-between; border: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+  /* tre righe e mezza: la mezza riga fa capire che si scorre */
+  .scorri-righe { display: flex; flex-direction: column; max-height: 147px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .scorri-righe.lunga { mask-image: linear-gradient(#000 calc(100% - 14px), #0008); -webkit-mask-image: linear-gradient(#000 calc(100% - 14px), #0008); }
+  .riga { flex: none; min-height: 0; height: 42px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; justify-content: space-between; border: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); }
   .riga span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .riga b { flex: none; font-weight: 600; color: var(--ink2); font-size: 14px; }
   .riga.on { background: var(--accent-soft); font-weight: 700; }
-  .tutte { border: 0; background: none; text-align: left; padding: 9px 12px; font: inherit; font-size: 15px; font-weight: 650; color: var(--accent-text); }
+  .tutte { border: 0; border-top: 1px solid var(--line); background: none; text-align: left; padding: 9px 12px; font: inherit; font-size: 15px; font-weight: 650; color: var(--accent-text); }
   .azioni3d button { white-space: nowrap; }
   .azioni3d button.tondino { width: 44px; padding: 0; justify-content: center; font-size: 19px; }
   .azioni3d button:not(.tondino) { flex: 1; justify-content: center; }
@@ -1599,6 +1606,7 @@
   .modo { position: absolute; left: 12px; right: 12px; top: var(--alto); z-index: 4; color: var(--ink); border-radius: 18px; padding: 12px 14px; font-weight: 600; display: flex; align-items: center; gap: 10px; justify-content: space-between; box-shadow: var(--shadow-alta); }
   .mt { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; color: var(--ink2); font-weight: 500; }
   .mt b { font-size: 16px; color: var(--ink); font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+  .suggerimento { font-size: 12.5px; color: var(--ink2); font-weight: 500; margin-top: 2px; }
   .modo.incolla .pulsanti { display: flex; flex-direction: column; gap: 6px; }
   .modo.muovi { top: auto; bottom: var(--basso); border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
   .modo button { flex: none; border: 0; background: var(--fill); color: var(--ink); border-radius: 12px; padding: 9px 12px; font-weight: 600; }
