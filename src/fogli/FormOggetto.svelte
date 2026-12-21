@@ -57,7 +57,6 @@
   let note = $state(es?.note ?? '');
   let fotoId = $state<string | undefined>(es?.fotoId);
   let errore = $state('');
-  let aggiunti = $state(0);
   let fotoIniziale = es?.fotoId;
   let salvato = false;
   let campoNome: HTMLInputElement;
@@ -71,7 +70,7 @@
 
   const idNuovo = es?.id ?? uid();
   async function registra() {
-    const idOgg = aggiunti ? uid() : idNuovo;
+    const idOgg = idNuovo;
     await salvaOggetto({
       id: idOgg, nome: nome.trim(), quantita: quantita && quantita > 0 ? Math.round(quantita) : undefined, forma: (modello ? undefined : forma || undefined) as Oggetto['forma'],
       modello,
@@ -97,16 +96,6 @@
     }
     catch (err) { errore = (err as Error).message; }
   }
-  // Per catalogare in fretta una scatola: salva e ricomincia con un modulo vuoto
-  async function salvaEAltro() {
-    try {
-      await registra();
-      aggiunti++;
-      avvisa(`Aggiunto "${nome.trim()}"`);
-      nome = ''; quantita = undefined; paroleChiave = ''; note = ''; fotoId = undefined; fotoIniziale = undefined; errore = '';
-      await tick(); campoNome?.focus();
-    } catch (err) { errore = (err as Error).message; }
-  }
   async function elimina() {
     if (!es || !(await chiedi(`Eliminare "${es.nome}"?`, 'Elimina'))) return;
     try { await eliminaOggetto(es.id); salvato = true; chiudi(); avvisa('Oggetto eliminato'); }
@@ -118,7 +107,6 @@
 <form onsubmit={salva}>
   <h2 class="titolo">{es ? 'Oggetto' : 'Nuovo oggetto'}</h2>
   {#if errore}<div class="errore">{errore}</div>{/if}
-  {#if aggiunti}<p style="margin:-6px 0 12px;color:var(--ok);font-weight:600">{aggiunti} {aggiunti === 1 ? 'oggetto aggiunto' : 'oggetti aggiunti'} qui</p>{/if}
 
   <!-- quello che conta: foto, nome, quantità -->
   <div class="testa-ogg">
@@ -207,10 +195,9 @@
   </details>
 
   <div class="azioni">
+    <button type="button" class="btn" onclick={chiudi} style="flex:0 1 auto">Annulla</button>
     <button type="submit" class="btn primario" disabled={!nome.trim()}>Salva</button>
-    {#if !es}<button type="button" class="btn scuro" disabled={!nome.trim()} onclick={salvaEAltro}>Salva e aggiungi altro</button>{/if}
   </div>
-  <button type="button" class="btn largo" style="margin-top:10px" onclick={chiudi}>{aggiunti ? 'Fatto' : 'Annulla'}</button>
   {#if es}<button type="button" class="link-pericolo" onclick={elimina}>Elimina oggetto</button>{/if}
 </form>
 

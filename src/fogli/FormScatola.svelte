@@ -10,12 +10,12 @@
   import SceltaColore from '../components/SceltaColore.svelte';
   import { MATERIALI_PER_FORMA, NOME_MATERIALE } from '../lib/geometria';
   import type { FormaScatola, MaterialeScatola, PosizioneScatola } from '../lib/types';
-  let { id, vanoId, dentroScatolaId, posizione, daMondo = false }: { id?: string; vanoId?: string; dentroScatolaId?: string; posizione?: PosizioneScatola; daMondo?: boolean } = $props();
+  let { id, vanoId, dentroScatolaId, posizione, daMondo = false, scritta: scritta0 }: { id?: string; vanoId?: string; dentroScatolaId?: string; posizione?: PosizioneScatola; daMondo?: boolean; scritta?: string } = $props();
   const es = scat(id);
   const genitore = scat(es?.dentroScatolaId ?? dentroScatolaId);
 
   let numero = $state<number>(es?.numero ?? primoNumeroLibero());
-  let scritta = $state(es?.scritta ?? '');
+  let scritta = $state(es?.scritta ?? scritta0 ?? '');
   let forma = $state<FormaScatola>(es?.forma === 'sacco' ? 'scatola' : es?.forma ?? 'scatola');
   let sacco = $state(!!es?.sacco || es?.forma === 'sacco');
   let materiale = $state<MaterialeScatola>(es?.materiale ?? 'cartone');

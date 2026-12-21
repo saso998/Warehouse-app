@@ -4,7 +4,7 @@
   import { onMount } from 'svelte';
   import Icona from './Icona.svelte';
   import Foto from './Foto.svelte';
-  import { S, scat, scatoleDentro, oggettiIn, salvaOggetto, uid, magazzinoDi, doveBreve } from '../lib/store.svelte';
+  import { S, scat, scatoleDentro, oggettiIn, salvaOggetto, uid, magazzinoDi, doveBreve, DIM_SCATOLA } from '../lib/store.svelte';
   import { apriSopra, chiudi, avvisa, tagliaPer } from '../lib/nav.svelte';
   import { leggiQuantita } from '../lib/testo';
   import type { Oggetto } from '../lib/types';
@@ -16,9 +16,11 @@
   const magId = $derived((S.rev, magazzinoDi(id)));
   const totale = $derived(og.length + dentro.length);
   let nuovo = $state('');
-  let menu = $state(false);
+  let tipo = $state<'oggetto' | 'scatola'>('oggetto');
+  let dettagli = $state(false);
+  const misure = $derived(s ? `${s.larghezza || DIM_SCATOLA.l} × ${s.profondita || DIM_SCATOLA.p} × ${s.altezza || DIM_SCATOLA.h} cm` : '');
   let filtro = $state('');
-  let campo: HTMLInputElement;
+  let campo = $state<HTMLInputElement>();
   const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const ogF = $derived(filtro.trim() ? og.filter((o) => norm(`${o.nome} ${o.note ?? ''} ${o.paroleChiave ?? ''}`).includes(norm(filtro.trim()))) : og);
   const denF = $derived(filtro.trim() ? dentro.filter((d) => norm(`${d.numero} ${d.scritta ?? ''}`).includes(norm(filtro.trim()))) : dentro);
@@ -27,6 +29,12 @@
 
   async function aggiungi(e: SubmitEvent) {
     e.preventDefault();
+    if (tipo === 'scatola') {
+      // una scatola dentro questa: si completa nel suo modulo (numero, forma…), con la scritta già messa
+      apriSopra({ k: 'scatola', dentroScatolaId: id, scritta: nuovo.trim() || undefined });
+      nuovo = ''; tipo = 'oggetto';
+      return;
+    }
     if (!nuovo.trim()) return;
     // "viti x 20" o "3 lampadine" → quantità
     const { nome, quantita } = leggiQuantita(nuovo);
@@ -50,19 +58,8 @@
         <div class="t1">{s.scritta || `Scatola ${s.numero}`}</div>
         <div class="t2">{doveBreve(id)} · {totale === 0 ? 'vuota' : totale === 1 ? '1 cosa' : `${totale} cose`}</div>
       </div>
-      <button class="tondo" onclick={() => (menu = !menu)} aria-label="Altre azioni" aria-expanded={menu}>
-        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>
-      </button>
       {#if foglio}<button class="tondo" onclick={chiudi} aria-label="Chiudi"><Icona n="x" s={20} /></button>{/if}
     </div>
-    {#if menu}
-      <div class="menu" role="menu">
-        <button role="menuitem" onclick={() => { menu = false; apriSopra({ k: 'scatola', id }); }}>Foto, misure e note della scatola</button>
-        <button role="menuitem" onclick={() => { menu = false; tagliaPer('scatola', id, magId); }}>Sposta la scatola</button>
-        <button role="menuitem" onclick={() => { menu = false; apriSopra({ k: 'scatola', dentroScatolaId: id }); }}>Metti una scatola dentro</button>
-      </div>
-    {/if}
-    {#if s.note}<p class="nota-sc">{s.note.split('\n')[0]}</p>{/if}
 
     {#if totale > 6}
       <label class="filtro"><Icona n="cerca" s={16} /><input type="search" bind:value={filtro} placeholder="Cerca in questa scatola" aria-label="Cerca in questa scatola" /></label>
@@ -101,13 +98,41 @@
       </div>
     {/if}
 
-    <!-- aggiungere: sempre a portata di pollice; la foto è facoltativa, quindi discreta -->
-    <form class="aggiungi" onsubmit={aggiungi}>
-      <div class="campo-agg">
-        <input bind:this={campo} bind:value={nuovo} placeholder="Aggiungi: es. metro, viti x 20" aria-label="Nuovo oggetto" enterkeyhint="done" />
-        <button type="button" class="foto" onclick={() => apriSopra({ k: 'oggetto', scatolaId: id })} aria-label="Aggiungi con foto e dettagli" title="Con foto e dettagli"><Icona n="foto" s={18} /></button>
+    <!-- la scatola in sé: foto, misure e note, in fondo e chiuse -->
+    <details class="det" bind:open={dettagli}>
+      <summary>
+        {#if s.fotoId}<span class="mini"><Foto id={s.fotoId} alt="Foto della scatola" /></span>{/if}
+        <span class="det-t">Foto, misure e note<small>{misure}{s.note ? ' · ' + s.note.split('\n')[0] : ''}</small></span>
+        <Icona n="giu" s={18} />
+      </summary>
+      <div class="det-corpo">
+        {#if s.fotoId}<div class="foto-grande"><Foto id={s.fotoId} alt="Foto della scatola" /></div>{/if}
+        <dl>
+          <dt>Misure</dt><dd>{misure}</dd>
+          {#if s.materiale}<dt>Materiale</dt><dd>{s.materiale}</dd>{/if}
+          {#if s.categoria}<dt>Categoria</dt><dd>{s.categoria}</dd>{/if}
+          {#if s.note}<dt>Note</dt><dd class="note">{s.note}</dd>{/if}
+        </dl>
+        <div class="det-azioni">
+          <button class="btn" onclick={() => apriSopra({ k: 'scatola', id })}>Modifica</button>
+          <button class="btn" onclick={() => tagliaPer('scatola', id, magId)}>Sposta</button>
+        </div>
       </div>
-      <button type="submit" class="piu" disabled={!nuovo.trim()} aria-label="Aggiungi"><Icona n="piu" s={22} /></button>
+    </details>
+
+    <!-- aggiungere: sempre a portata di pollice. Di solito sono oggetti; una scatola dentro è rara -->
+    <form class="aggiungi" onsubmit={aggiungi}>
+      <div class="tipo" role="radiogroup" aria-label="Cosa aggiungi">
+        <button type="button" role="radio" aria-checked={tipo === 'oggetto'} class:on={tipo === 'oggetto'} onclick={() => { tipo = 'oggetto'; campo?.focus(); }}>Oggetti</button>
+        <button type="button" role="radio" aria-checked={tipo === 'scatola'} class:on={tipo === 'scatola'} onclick={() => { tipo = 'scatola'; campo?.focus(); }}>Un'altra scatola</button>
+      </div>
+      <div class="riga-agg">
+        <div class="campo-agg">
+          <input bind:this={campo} bind:value={nuovo} placeholder={tipo === 'oggetto' ? 'Aggiungi: es. metro, viti x 20' : 'Cosa c\'è scritto sopra? (facoltativo)'} aria-label={tipo === 'oggetto' ? 'Nuovo oggetto' : 'Scritta della nuova scatola'} enterkeyhint="done" />
+          {#if tipo === 'oggetto'}<button type="button" class="foto" onclick={() => apriSopra({ k: 'oggetto', scatolaId: id })} aria-label="Aggiungi con foto e dettagli" title="Con foto e dettagli"><Icona n="foto" s={18} /></button>{/if}
+        </div>
+        <button type="submit" class="piu" disabled={tipo === 'oggetto' && !nuovo.trim()} aria-label="Aggiungi"><Icona n="piu" s={22} /></button>
+      </div>
     </form>
   </div>
 {:else}
@@ -123,10 +148,25 @@
   .t1 { font-size: 21px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
   .t2 { font-size: 14px; color: var(--ink2); margin-top: 2px; }
   .tondo { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--fill); color: var(--ink); display: grid; place-items: center; }
-  .menu { display: flex; flex-direction: column; background: var(--card); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
-  .menu button { border: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; text-align: left; padding: 13px 14px; }
-  .menu button + button { border-top: 1px solid var(--line); }
-  .nota-sc { margin: -4px 0 0; font-size: 14px; color: var(--ink2); }
+  .det { background: var(--card); border-radius: 16px; overflow: hidden; }
+  .det summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; color: var(--ink2); }
+  .det summary::-webkit-details-marker { display: none; }
+  .det[open] summary :global(svg) { transform: rotate(180deg); }
+  .det-t { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; color: var(--ink); display: flex; flex-direction: column; }
+  .det-t small { font-size: 13px; font-weight: 400; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .det-corpo { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 12px; }
+  .foto-grande { border-radius: 12px; overflow: hidden; max-height: 220px; }
+  .foto-grande :global(img) { width: 100%; height: 100%; max-height: 220px; object-fit: cover; display: block; }
+  dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 15px; }
+  dt { color: var(--ink2); }
+  dd { margin: 0; }
+  dd.note { white-space: pre-line; }
+  .det-azioni { display: flex; gap: 8px; }
+  .det-azioni .btn { flex: 1; }
+  .tipo { display: inline-flex; align-self: flex-start; background: var(--fill); border-radius: 10px; padding: 2px; margin-bottom: 8px; }
+  .tipo button { border: 0; background: none; color: var(--ink2); font: inherit; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 8px; }
+  .tipo button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px #0000001f; }
+  .riga-agg { display: flex; gap: 8px; }
   .filtro { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 12px; background: var(--fill); color: var(--ink2); }
   .filtro input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 16px; padding: 10px 0; color: var(--ink); outline: 0; }
   .lista { list-style: none; margin: 0; padding: 0; background: var(--card); border-radius: 16px; overflow: hidden; }
@@ -149,7 +189,7 @@
   .dentro button { display: flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; text-align: left; padding: 6px 4px; }
   .dentro small { margin-left: auto; color: var(--ink2); font-size: 13px; }
   .sc { min-width: 26px; height: 22px; padding: 0 4px; box-sizing: border-box; border-radius: 6px; border: 1.5px solid var(--accent); color: var(--accent-text); display: grid; place-items: center; font-weight: 800; font-size: 12px; }
-  .aggiungi { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 10px 0 calc(6px + env(safe-area-inset-bottom)); background: var(--bg); }
+  .aggiungi { position: sticky; bottom: 0; display: flex; flex-direction: column; padding: 10px 0 calc(6px + env(safe-area-inset-bottom)); background: var(--bg); }
   .campo-agg { flex: 1; min-width: 0; position: relative; display: flex; }
   .campo-agg input { flex: 1; min-width: 0; font-size: 17px; padding: 13px 46px 13px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
   .campo-agg input:focus { outline: 0; border-color: var(--accent); }

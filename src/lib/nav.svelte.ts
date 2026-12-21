@@ -9,7 +9,7 @@ export type Vista =
 export type Foglio =
   | { k: 'magazzino'; id?: ID }
   | { k: 'mobile'; id?: ID; magazzinoId?: ID; daMondo?: boolean }
-  | { k: 'scatola'; id?: ID; vanoId?: ID; dentroScatolaId?: ID; posizione?: { x: number; profondita: number } | { sopraId: ID }; daMondo?: boolean }
+  | { k: 'scatola'; id?: ID; vanoId?: ID; dentroScatolaId?: ID; scritta?: string; posizione?: { x: number; profondita: number } | { sopraId: ID }; daMondo?: boolean }
   | { k: 'oggetto'; id?: ID; vanoId?: ID; scatolaId?: ID; posizione?: { x: number; profondita: number }; daMondo?: boolean }
   /** il contenuto di una scatola, aperto sopra il 3D */
   | { k: 'contenuto'; id: ID; inMondo?: boolean; aggiungi?: boolean }

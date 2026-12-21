@@ -23,7 +23,7 @@
   <!-- riquadro accanto al nome: tocca per scattare o cambiare -->
   <div class="quadro">
     <button type="button" class="tile" onclick={() => input.click()} disabled={caricando} aria-label={fotoId ? 'Cambia foto' : 'Scatta o scegli foto'}>
-      {#if fotoId}<Foto id={fotoId} alt="Foto" />{:else}<Icona n="foto" s={26} /><small>{caricando ? 'Salvo…' : 'Foto'}</small>{/if}
+      {#if fotoId}<Foto id={fotoId} alt="Foto" />{:else}<Icona n="foto" s={20} /><small>{caricando ? 'Salvo…' : 'Foto'}</small>{/if}
     </button>
     {#if fotoId}<button type="button" class="togli" onclick={() => (fotoId = undefined)}>Togli</button>{/if}
     {#if errore}<div class="errore">{errore}</div>{/if}
@@ -49,8 +49,8 @@
 
 <style>
   .quadro { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-  .tile { width: 92px; height: 92px; border-radius: 18px; border: 0; background: var(--fill); color: var(--ink2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; overflow: hidden; padding: 0; }
-  .tile small { font-size: 12px; font-weight: 600; }
+  .tile { width: 64px; height: 64px; border-radius: 14px; border: 0; background: var(--fill); color: var(--ink2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; overflow: hidden; padding: 0; }
+  .tile small { font-size: 11px; font-weight: 600; }
   .tile :global(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
   .togli { border: 0; background: none; color: var(--ink2); font-size: 13px; padding: 2px 6px; }
 </style>

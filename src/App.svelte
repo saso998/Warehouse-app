@@ -11,7 +11,7 @@
   import FormOggetto from './fogli/FormOggetto.svelte';
   import Contenuto from './components/Contenuto.svelte';
   import ElencoVano from './components/ElencoVano.svelte';
-  import { S, carica } from './lib/store.svelte';
+  import { S, carica, scat, ogg } from './lib/store.svelte';
   import { esempiAlPrimoAvvio } from './lib/esempi';
   import { nav, vistaCorrente, scheda, chiudi, installaIndietro } from './lib/nav.svelte';
 
@@ -67,10 +67,15 @@
   <div class="velo" onclick={(e) => { if (e.target === e.currentTarget) chiudi(); }}>
     <div class="foglio" role="dialog" aria-modal="true">
       <div class="maniglia"></div>
+      {#if nav.sotto.length}
+        <!-- foglio aperto sopra un altro: si torna a quello di prima -->
+        {@const prima = nav.sotto[nav.sotto.length - 1]}
+        <button class="indietro-foglio" onclick={chiudi}><Icona n="indietro" s={18} /> {prima.k === 'contenuto' ? `Scatola ${scat(prima.id)?.numero ?? ''}` : prima.k === 'oggetto' && prima.id ? (ogg(prima.id)?.nome ?? 'Indietro') : 'Indietro'}</button>
+      {/if}
       {#key f}
       {#if f.k === 'magazzino'}<FormMagazzino id={f.id} />
       {:else if f.k === 'mobile'}<FormMobile id={f.id} magazzinoId={f.magazzinoId} daMondo={f.daMondo} />
-      {:else if f.k === 'scatola'}<FormScatola id={f.id} vanoId={f.vanoId} dentroScatolaId={f.dentroScatolaId} posizione={f.posizione} daMondo={f.daMondo} />
+      {:else if f.k === 'scatola'}<FormScatola id={f.id} vanoId={f.vanoId} dentroScatolaId={f.dentroScatolaId} posizione={f.posizione} daMondo={f.daMondo} scritta={f.k === 'scatola' ? f.scritta : undefined} />
       {:else if f.k === 'oggetto'}<FormOggetto id={f.id} vanoId={f.vanoId} scatolaId={f.scatolaId} posizione={f.posizione} daMondo={f.daMondo} />
       {:else if f.k === 'contenuto'}<Contenuto id={f.id} foglio inMondo={f.inMondo} aggiungi={f.aggiungi} />
       {:else if f.k === 'elenco'}<ElencoVano vanoId={f.vanoId} />
