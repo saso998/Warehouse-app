@@ -12,11 +12,11 @@
   import Contenuto from './components/Contenuto.svelte';
   import ElencoVano from './components/ElencoVano.svelte';
   import { S, carica, scat, ogg } from './lib/store.svelte';
-  import { esempiAlPrimoAvvio } from './lib/esempi';
+  import { proponiRecupero } from './lib/esempi';
   import { copiaTutto, inAnteprima } from './lib/copie.svelte';
   import { nav, vistaCorrente, scheda, chiudi, installaIndietro } from './lib/nav.svelte';
 
-  onMount(async () => { installaIndietro(); await carica(); await esempiAlPrimoAvvio(); });
+  onMount(async () => { installaIndietro(); await carica(); await proponiRecupero(); });
   // tema chiaro/scuro: "automatico" segue il telefono
   $effect(() => {
     const t = S.tema;
