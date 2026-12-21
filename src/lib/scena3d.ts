@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
-  aColonne, haCappello, chiaveVano, dimMagazzino, dimMobile, geometriaMobile,
+  aColonne, haCappello, tratteAnte, chiaveVano, dimMagazzino, dimMobile, geometriaMobile,
 } from './geometria';
 import type { Apertura, Magazzino, Mobile, Oggetto, Scatola, Vano } from './types';
 import { modelloScatola, modelloOggetto } from './contenitori';
@@ -206,10 +206,15 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
         grp.add(box(m(c.x1 - c.x0), sp * 0.6, P - 2 * fi, mat('#a7adb4', { met: 0.6, r: 0.4 }), X((c.x0 + c.x1) / 2), y, 0));
         for (const zz of [-P / 2 + fi / 2, P / 2 - fi / 2]) grp.add(box(m(c.x1 - c.x0), sp, fi * 0.8, trave, X((c.x0 + c.x1) / 2), y, zz));
       }
+      // piano di chiusura in cima, se scelto
+      if (geo.cappello) for (const c of geo.colonne) {
+        grp.add(box(m(c.x1 - c.x0), sp * 0.6, P - 2 * fi, mat('#a7adb4', { met: 0.6, r: 0.4 }), X((c.x0 + c.x1) / 2), Hm - sp / 2, 0));
+        for (const zz of [-P / 2 + fi / 2, P / 2 - fi / 2]) grp.add(box(m(c.x1 - c.x0), sp, fi * 0.8, trave, X((c.x0 + c.x1) / 2), Hm - sp / 2, zz));
+      }
     } else {
       if (mo.tipo !== 'mensola') {
         for (const xc of [0, ...geo.colonne.map((c) => c.x1)]) grp.add(box(fi, Hm, P, corpo, X(xc) + fi / 2, Hm / 2, 0, true));
-        grp.add(box(L, sp, P, corpo, 0, Hm - sp / 2, 0, true));
+        if (geo.cappello) grp.add(box(L, sp, P, corpo, 0, Hm - sp / 2, 0, true));
         if (zo > 0) grp.add(box(L - 2 * fi, zo, P - 0.04, mat('#2a2c30'), 0, zo / 2, -0.02));
       } else {
         for (const xx of [-L * 0.35, L * 0.35]) grp.add(box(0.03, 0.15, P * 0.8, mat('#5f6470', { met: 0.6 }), xx, -0.08, -P * 0.1));
@@ -248,15 +253,16 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
     // sopra al mobile (armadi, cassettiere…): fino al soffitto
     if (haCappello(mo)) scatoleSu(idVano('sopra', 1), 0, D.l, Hm, P - 0.02, Math.max(0.05, libero - Hm));
     // ante aperte
-    for (const c of geo.colonne) {
+    // (coprono solo i ripiani: i cassetti restano a vista, ovunque siano nella colonna)
+    for (const c of geo.colonne) for (const t of tratteAnte(c, geo.sp)) {
       if (c.ante !== 'battente' && c.ante !== 'scorrevole') continue;
-      const w = m(c.x1 - c.x0), h = Hm - zo - sp;
+      const w = m(c.x1 - c.x0), h = m(t.y1 - t.y0), y0 = m(t.y0);
       const anta = mat(coloreCorpo, { r: legno ? 0.7 : 0.45, met: legno ? 0 : 0.4, op: 0.92 });
-      if (c.ante === 'scorrevole') { grp.add(box(w / 2, h, 0.02, anta, X(c.x0) + w * 0.75, zo + h / 2, P / 2 + 0.02)); continue; }
+      if (c.ante === 'scorrevole') { grp.add(box(w / 2, h, 0.02, anta, X(c.x0) + w * 0.75, y0 + h / 2, P / 2 + 0.02)); continue; }
       const due = w > 0.7;
       const lw = due ? w / 2 : w;
       const cerniera = (xh: number, verso: 1 | -1) => {
-        const piv = new THREE.Group(); piv.position.set(xh, zo + h / 2, P / 2 + 0.01);
+        const piv = new THREE.Group(); piv.position.set(xh, y0 + h / 2, P / 2 + 0.01);
         const a = box(lw, h - 0.01, 0.02, anta, (verso * lw) / 2, 0, 0, true);
         piv.add(a); piv.rotation.y = -verso * 1.75;
         grp.add(piv);

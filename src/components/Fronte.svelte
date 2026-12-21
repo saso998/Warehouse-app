@@ -3,7 +3,7 @@
   // Ripiani, cassetti e scatole sono toccabili; quello cercato è evidenziato.
   // In modalità editor (quote) mostra le misure e permette di scegliere un elemento.
   import { S, layoutVano, layoutOggetti, oggettiIn, type BoxDisegno } from '../lib/store.svelte';
-  import { aColonne, chiaveVano, dimMobile, geometriaMobile, vaniPrevisti } from '../lib/geometria';
+  import { aColonne, chiaveVano, dimMobile, geometriaMobile, tratteAnte, vaniPrevisti } from '../lib/geometria';
   import type { Mobile, Scatola, TipoVano } from '../lib/types';
 
   let {
@@ -157,32 +157,37 @@
     {:else if mobile.fianchi === 'chiusi' || legno || mobile.tipo !== 'scaffale'}
       <!-- fianchi pieni, divisori e cappello -->
       {#each [0, ...geo.colonne.map((c) => c.x1)] as x}<rect {x} y="0" width={geo.fianco} height={H} fill={coloreCorpo} />{/each}
-      <rect x="0" y="0" width={W} height={geo.sp} fill={coloreCorpo} />
+      {#if geo.cappello}<rect x="0" y="0" width={W} height={geo.sp} fill={coloreCorpo} />{/if}
       {#if geo.zoccolo > 0}<rect x="0" y={H - geo.zoccolo} width={W} height={geo.zoccolo} fill={coloreCorpo} opacity="0.85" />{/if}
       {#if mobile.tipo === 'cassettiera' && geo.zoccolo >= 10}{#each [8, W - 8] as cx}<circle {cx} cy={H - 3} r="3" fill="#222" />{/each}{/if}
     {:else}
       <!-- scaffale metallico: montanti -->
-      {#each [0, ...geo.colonne.map((c) => c.x1)] as x}<rect {x} y="-4" width={geo.fianco} height={H + 4} fill={coloreCorpo} rx="1" />{/each}
+      {#each [0, ...geo.colonne.map((c) => c.x1)] as x}<rect {x} y={geo.cappello ? 0 : -4} width={geo.fianco} height={H + (geo.cappello ? 0 : 4)} fill={coloreCorpo} rx="1" />{/each}
+      {#if geo.cappello}{#each geo.colonne as c}<rect x={c.x0} y="0" width={c.x1 - c.x0} height={geo.sp} fill={C.montante} opacity="0.75" />{/each}{/if}
     {/if}
 
     <!-- ante aperte -->
     {#each geo.colonne as c (c.n)}
+      {#each tratteAnte(c, geo.sp) as t}
+      {@const ya = H - t.y1}
+      {@const yb = H - t.y0}
       {#if c.ante === 'battente'}
         {@const half = !multi && c.x1 - c.x0 > 70}
         {@const lw = Math.min(ante, (c.x1 - c.x0) / (half ? 2 : 1))}
         {@const ultima = c.n === geo.colonne.length}
         <!-- colonne con anta singola: cerniera a sinistra, l'ultima a destra -->
         {#if !multi || !ultima}
-          <polygon points="{c.x0 - geo.fianco},{2} {c.x0 - geo.fianco - lw},{10} {c.x0 - geo.fianco - lw},{H - geo.zoccolo - 6} {c.x0 - geo.fianco},{H - geo.zoccolo}" fill={coloreCorpo} opacity="0.45" />
+          <polygon points="{c.x0 - geo.fianco},{ya} {c.x0 - geo.fianco - lw},{ya + 8} {c.x0 - geo.fianco - lw},{yb - 6} {c.x0 - geo.fianco},{yb}" fill={coloreCorpo} opacity="0.45" />
         {/if}
         {#if half || !multi || ultima}
-          <polygon points="{c.x1 + geo.fianco},{2} {c.x1 + geo.fianco + lw},{10} {c.x1 + geo.fianco + lw},{H - geo.zoccolo - 6} {c.x1 + geo.fianco},{H - geo.zoccolo}" fill={coloreCorpo} opacity="0.45" />
+          <polygon points="{c.x1 + geo.fianco},{ya} {c.x1 + geo.fianco + lw},{ya + 8} {c.x1 + geo.fianco + lw},{yb - 6} {c.x1 + geo.fianco},{yb}" fill={coloreCorpo} opacity="0.45" />
         {/if}
       {:else if c.ante === 'scorrevole'}
-        <rect x={c.x0 + (c.x1 - c.x0) / 2} y={geo.sp} width={(c.x1 - c.x0) / 2} height={H - geo.zoccolo - geo.sp} fill={coloreCorpo} opacity="0.35" stroke={coloreCorpo} stroke-dasharray="4 3" />
+        <rect x={c.x0 + (c.x1 - c.x0) / 2} y={ya} width={(c.x1 - c.x0) / 2} height={yb - ya} fill={coloreCorpo} opacity="0.35" stroke={coloreCorpo} stroke-dasharray="4 3" />
       {:else if c.ante === 'ribalta'}
-        <rect x={c.x0} y={-10} width={c.x1 - c.x0} height="6" fill={coloreCorpo} opacity="0.45" />
+        <rect x={c.x0} y={ya - 10} width={c.x1 - c.x0} height="6" fill={coloreCorpo} opacity="0.45" />
       {/if}
+      {/each}
     {/each}
   {/if}
 

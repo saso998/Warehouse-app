@@ -64,6 +64,8 @@ export interface Mobile {
   nCassetti: number; // vecchi mobili (ora si usa `colonne`)
   colonne?: Colonna[]; // struttura dei mobili a colonne, da sinistra a destra
   zoccolo?: number; // cm dal fondo del mobile al primo piano (piedini, ruote, zoccolo)
+  cima?: number; // cm di spazio libero sopra l'ultimo ripiano/cassetto (montanti e fianchi continuano fin lì)
+  cappello?: boolean; // piano di chiusura in cima (se manca: sì per armadi, cassettiere, librerie; no per gli scaffali metallici aperti)
   spessore?: number; // cm, spessore dei piani
   fianchi?: 'aperti' | 'chiusi';
   schienale?: boolean;

@@ -61,7 +61,7 @@ export interface ElementoGeo {
   x0: number; x1: number;
 }
 export interface ColonnaGeo { n: number; x0: number; x1: number; ante: Ante; elementi: ElementoGeo[]; yTop: number }
-export interface GeoMobile { l: number; h: number; p: number; colonne: ColonnaGeo[]; sp: number; fianco: number; zoccolo: number }
+export interface GeoMobile { l: number; h: number; p: number; colonne: ColonnaGeo[]; sp: number; fianco: number; zoccolo: number; cima: number; cappello: boolean }
 
 export function geometriaMobile(m: Mobile): GeoMobile {
   const sp = spessoreDi(m), fianco = fiancoDi(m), zoccolo = zoccoloDi(m);
@@ -86,8 +86,27 @@ export function geometriaMobile(m: Mobile): GeoMobile {
     });
     return { n: ci + 1, x0, x1, ante: c.ante, elementi, yTop: y };
   });
-  const top = Math.max(zoccolo, ...colonne.map((c) => c.yTop)) + sp;
-  return { l: x, h: top, p: m.profondita || DIM_TIPO[m.tipo].p, colonne, sp, fianco, zoccolo };
+  // sopra l'ultimo elemento: spazio libero regolabile, poi (se c'è) il piano di chiusura
+  const cima = Math.max(0, m.cima ?? 0), cappello = haCappello(m);
+  const top = Math.max(zoccolo, ...colonne.map((c) => c.yTop)) + cima + sp;
+  // l'ultimo ripiano di ogni colonna arriva fino in cima (sotto il piano di chiusura, se c'è)
+  for (const c of colonne) {
+    const u = c.elementi[c.elementi.length - 1];
+    if (u?.tipo === 'ripiano') u.y1 = Math.max(u.y1, top - (cappello ? sp : 0));
+  }
+  return { l: x, h: top, p: m.profondita || DIM_TIPO[m.tipo].p, colonne, sp, fianco, zoccolo, cima, cappello };
+}
+
+/** Dove stanno le ante di una colonna: coprono solo i ripiani (i cassetti restano a vista), un'anta per ogni gruppo di ripiani di fila. */
+export function tratteAnte(c: ColonnaGeo, sp: number): { y0: number; y1: number }[] {
+  if (c.ante === 'nessuna') return [];
+  const out: { y0: number; y1: number }[] = [];
+  let cur: { y0: number; y1: number } | null = null;
+  for (const e of c.elementi) {
+    if (e.tipo === 'ripiano') { if (!cur) { cur = { y0: e.y0 - sp, y1: e.y1 }; out.push(cur); } else cur.y1 = e.y1; }
+    else cur = null;
+  }
+  return out;
 }
 
 export function dimMobile(m: Mobile) {
@@ -122,8 +141,9 @@ export function vaniPrevisti(m: Mobile): { tipo: TipoVano; indice: number; colon
   }
 }
 /** Il mobile ha un piano in cima (cappello)? Gli scaffali metallici aperti e le mensole no: lì è l'ultimo ripiano ad arrivare fino al soffitto. */
-export function haCappello(m: Mobile) {
+export function haCappello(m: Pick<Mobile, 'tipo' | 'materiale' | 'fianchi' | 'cappello'>) {
   if (!aColonne(m) || m.tipo === 'mensola') return false;
+  if (m.cappello != null) return m.cappello;
   const legno = m.materiale === 'legno' || m.materiale === 'truciolato';
   return !(m.tipo === 'scaffale' && !legno && m.fianchi !== 'chiusi');
 }
