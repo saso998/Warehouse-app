@@ -3,10 +3,17 @@
   import { S, creaBackup, validaBackup, ripristinaBackup, setImpostazione } from '../lib/store.svelte';
   import { avvisa, chiedi } from '../lib/nav.svelte';
   import { caricaEsempi } from '../lib/esempi';
+  import { claude, collegaCopie, copie, inAnteprima, recupera, type Copia } from '../lib/copie.svelte';
 
   let lavoro = $state('');
   let errore = $state('');
   let fileInput: HTMLInputElement;
+  if (inAnteprima && copie.stato !== 'pronto') void collegaCopie();
+  const quando = (t: number) => new Date(t).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
+  async function rimetti(c: Copia, quale: 'ora' | 'prima') {
+    if (S.magazzini.some((g) => g.id === c.id) && !(await chiedi(`Rimettere "${c.nome}" com'era il ${quando(c[quale]!.ts)}?\n\nQuello attuale verrà sostituito, gli altri magazzini restano.`, 'Rimetti'))) return;
+    try { await recupera(c, quale); avvisa(`${c.nome} recuperato`); } catch (e) { avvisa('Non riuscito: ' + (e as Error).message); }
+  }
 
   /** Siamo dentro l'app Android (Capacitor) e non nel browser? */
   async function nativa() {
@@ -20,7 +27,9 @@
       const b = await creaBackup();
       const blob = new Blob([JSON.stringify(b)], { type: 'application/json' });
       const file = new File([blob], nomeFile(), { type: 'application/json' });
-      if (await nativa()) {
+      const scarica = inAnteprima ? ((await claude()?.use('downloads')) as { save(o: { filename: string; data: Blob }): Promise<unknown> } | null | undefined) : null;
+      if (scarica) await scarica.save({ filename: nomeFile(), data: blob });
+      else if (await nativa()) {
         // dentro l'app Android il browser non scarica file: lo salviamo e lo passiamo al menu "Condividi" (Drive, WhatsApp…)
         const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
         const { Share } = await import('@capacitor/share');
@@ -84,6 +93,27 @@
     </div>
   </div>
 
+  {#if inAnteprima}
+    <div class="card">
+      <h2>Copie automatiche</h2>
+      <div style="padding:0 16px 16px">
+        <p style="margin:4px 0 12px;color:var(--ink2)">
+          {copie.stato === 'pronto' ? 'Attive: ogni modifica ai tuoi magazzini viene copiata nel tuo account Claude (foto ed esempi esclusi).'
+            : copie.stato === 'attesa' ? 'Mi collego…' : 'Non disponibili ora: fai un backup a mano.'}
+          {#if copie.ultima}<br />Ultimo controllo: {quando(copie.ultima)}{/if}
+        </p>
+        {#each copie.lista as c (c.id)}
+          <div class="copia"><b>{c.nome}</b>
+            {#each ['ora', 'prima'] as const as q}{@const x = c[q]}{#if x}
+              <div class="copia-v"><span>{quando(x.ts)} · {x.mobili} mobili, {x.scatole} scatole, {x.oggetti} oggetti</span>
+                <button class="btn piccolo" onclick={() => rimetti(c, q)}>Rimetti</button></div>
+            {/if}{/each}
+          </div>
+        {/each}
+      </div>
+    </div>
+  {/if}
+
   <div class="card">
     <h2>Uso</h2>
     <label class="riga" style="cursor:pointer">
@@ -128,3 +158,8 @@
     </div>
   </div>
 </div>
+
+<style>
+  .copia { padding: 10px 0; border-top: 1px solid var(--line); }
+  .copia-v { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; font-size: 14px; color: var(--ink2); }
+</style>

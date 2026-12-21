@@ -263,6 +263,24 @@ export function contenutoMagazzino(id: ID) {
   return { mobili, vani, scatole, oggetti };
 }
 
+export type ContenutoMagazzino = { magazzino: Magazzino } & ReturnType<typeof contenutoMagazzino>;
+/** Rimette un magazzino da una copia, senza toccare gli altri. Se c'è già, viene sostituito. */
+export async function ripristinaMagazzino(c: ContenutoMagazzino, fotoPresenti: Set<ID>) {
+  const id = c.magazzino.id, via = contenutoMagazzino(id);
+  const tolte = new Set(via.scatole.map((x) => x.id));
+  // i numeri delle scatole sono unici: se uno è già usato altrove, si prende il primo libero
+  const usati = new Set(S.scatole.filter((x) => !tolte.has(x.id)).map((x) => x.numero));
+  for (const x of c.scatole) { let n = x.numero; if (usati.has(n)) { n = 1; while (usati.has(n) || c.scatole.some((y) => y.numero === n)) n++; } x.numero = n; usati.add(n); }
+  for (const x of [...c.scatole, ...c.oggetti]) if (x.fotoId && !fotoPresenti.has(x.fotoId)) delete x.fotoId;
+  await db.transaction('rw', [db.magazzini, db.mobili, db.vani, db.scatole, db.oggetti], async () => {
+    await db.oggetti.bulkDelete(via.oggetti.map((x) => x.id)); await db.scatole.bulkDelete(via.scatole.map((x) => x.id));
+    await db.vani.bulkDelete(via.vani.map((x) => x.id)); await db.mobili.bulkDelete(via.mobili.map((x) => x.id));
+    await db.magazzini.put(c.magazzino); await db.mobili.bulkPut(c.mobili); await db.vani.bulkPut(c.vani);
+    await db.scatole.bulkPut(c.scatole); await db.oggetti.bulkPut(c.oggetti);
+  });
+  await carica();
+}
+
 /** Elimina un magazzino con tutto quello che contiene (mobili, scatole, oggetti e le loro foto). */
 export async function eliminaMagazzino(id: ID) {
   const c = contenutoMagazzino(id);

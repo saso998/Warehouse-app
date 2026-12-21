@@ -13,6 +13,7 @@
   import ElencoVano from './components/ElencoVano.svelte';
   import { S, carica, scat, ogg } from './lib/store.svelte';
   import { esempiAlPrimoAvvio } from './lib/esempi';
+  import { copiaTutto, inAnteprima } from './lib/copie.svelte';
   import { nav, vistaCorrente, scheda, chiudi, installaIndietro } from './lib/nav.svelte';
 
   onMount(async () => { installaIndietro(); await carica(); await esempiAlPrimoAvvio(); });
@@ -23,6 +24,10 @@
     const scuro = t === 'scuro' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', scuro ? '#0e1014' : '#f4f2ee');
   });
+
+  // anteprima: copia di sicurezza poco dopo ogni modifica
+  let attesa: ReturnType<typeof setTimeout>;
+  $effect(() => { S.rev; if (!inAnteprima || !S.pronto) return; clearTimeout(attesa); attesa = setTimeout(copiaTutto, 1500); });
 
   const v = $derived(vistaCorrente());
   const f = $derived(nav.foglio);
