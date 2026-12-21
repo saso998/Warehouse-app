@@ -251,16 +251,32 @@ async function allineaPavimento(g: Magazzino) {
   }
 }
 
+/** Tutto ciò che sta in un magazzino: mobili (anche il pavimento), vani, scatole (anche quelle dentro altre) e oggetti. */
+export function contenutoMagazzino(id: ID) {
+  const mobili = S.mobili.filter((m) => m.magazzinoId === id);
+  const idMob = new Set(mobili.map((m) => m.id));
+  const vani = S.vani.filter((v) => idMob.has(v.mobileId));
+  const idVani = new Set(vani.map((v) => v.id));
+  const scatole = S.scatole.filter((x) => !!x.vanoId && idVani.has(x.vanoId));
+  const idScat = new Set(scatole.map((x) => x.id));
+  const oggetti = S.oggetti.filter((o) => (o.vanoId && idVani.has(o.vanoId)) || (o.scatolaId && idScat.has(o.scatolaId)));
+  return { mobili, vani, scatole, oggetti };
+}
+
+/** Elimina un magazzino con tutto quello che contiene (mobili, scatole, oggetti e le loro foto). */
 export async function eliminaMagazzino(id: ID) {
-  if (mobiliDi(id).length) throw new Error('Il magazzino contiene ancora dei mobili: spostali o eliminali prima.');
-  const pav = pavimentoDi(id);
-  if (pav) {
-    const vs = S.vani.filter((v) => v.mobileId === pav.id);
-    if (vs.some((v) => !vanoVuoto(v.id))) throw new Error('A terra ci sono ancora scatole o oggetti: spostali prima.');
-    await db.vani.bulkDelete(vs.map((v) => v.id)); vs.forEach((v) => remove(S.vani, v.id));
-    await db.mobili.delete(pav.id); remove(S.mobili, pav.id);
-  }
-  await db.magazzini.delete(id);
+  const c = contenutoMagazzino(id);
+  const foto = [...c.scatole, ...c.oggetti].map((x) => x.fotoId).filter((f): f is ID => !!f);
+  await db.transaction('rw', [db.magazzini, db.mobili, db.vani, db.scatole, db.oggetti, db.foto], async () => {
+    await db.oggetti.bulkDelete(c.oggetti.map((x) => x.id));
+    await db.scatole.bulkDelete(c.scatole.map((x) => x.id));
+    await db.vani.bulkDelete(c.vani.map((x) => x.id));
+    await db.mobili.bulkDelete(c.mobili.map((x) => x.id));
+    await db.foto.bulkDelete(foto);
+    await db.magazzini.delete(id);
+  });
+  const via = (lista: { id: ID }[], tolti: { id: ID }[]) => { const t = new Set(tolti.map((x) => x.id)); for (let k = lista.length - 1; k >= 0; k--) if (t.has(lista[k].id)) lista.splice(k, 1); };
+  via(S.oggetti, c.oggetti); via(S.scatole, c.scatole); via(S.vani, c.vani); via(S.mobili, c.mobili);
   remove(S.magazzini, id);
   S.rev++;
 }

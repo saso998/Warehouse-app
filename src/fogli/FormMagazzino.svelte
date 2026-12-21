@@ -4,7 +4,7 @@
   import Pianta from '../components/Pianta.svelte';
   import Vista3D from '../components/Vista3DPigra.svelte';
   import VistaMuro from '../components/VistaMuro.svelte';
-  import { mag, uid, salvaMagazzino, eliminaMagazzino, S } from '../lib/store.svelte';
+  import { mag, uid, salvaMagazzino, eliminaMagazzino, contenutoMagazzino, mobiliDi, S } from '../lib/store.svelte';
   import { DIM_MAGAZZINO, TIPI_APERTURA, lunghezzaMuro } from '../lib/geometria';
   import { chiudi, chiudiETorna, avvisa, chiudiEVai, chiedi } from '../lib/nav.svelte';
   import type { Apertura, Lato, Magazzino, TipoApertura } from '../lib/types';
@@ -86,7 +86,14 @@
     } catch (err) { errore = (err as Error).message; }
   }
   async function elimina() {
-    if (!esistente || !(await chiedi(`Eliminare ${esistente.nome}?`, 'Elimina'))) return;
+    if (!esistente) return;
+    const c = contenutoMagazzino(esistente.id);
+    const n = (k: number, uno: string, tanti: string) => `${k} ${k === 1 ? uno : tanti}`;
+    const cosa = [n(mobiliDi(esistente.id).length, 'mobile', 'mobili'), n(c.scatole.length, 'scatola', 'scatole'), n(c.oggetti.length, 'oggetto', 'oggetti')];
+    const vuoto = !mobiliDi(esistente.id).length && !c.scatole.length && !c.oggetti.length;
+    const msg = vuoto ? `Eliminare ${esistente.nome}?`
+      : `Eliminare ${esistente.nome} con tutto quello che contiene?\n\n${cosa.join(', ')}.\n\nNon si può annullare: se servisse, fai prima un backup.`;
+    if (!(await chiedi(msg, 'Elimina tutto'))) return;
     try { await eliminaMagazzino(esistente.id); chiudiETorna(); avvisa('Magazzino eliminato'); }
     catch (err) { errore = (err as Error).message; }
   }
