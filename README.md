@@ -169,15 +169,22 @@ npm run build:anteprima  # un solo file dist-anteprima/index.html, senza offline
 npm run check            # controllo dei tipi
 ```
 
-## Metterla sul telefono di tuo padre
+## Metterla sui telefoni
 
-La PWA va servita via **HTTPS** una volta sola; dopo funziona offline e i dati restano sul telefono.
+Il repository GitHub fa tutto da solo a ogni modifica (cartella `.github/workflows/`):
 
-1. Pubblica la cartella `dist/` su un hosting statico gratuito, ad esempio **GitHub Pages**: crea un repository, carica il contenuto di `dist/` (o usa una GitHub Action che fa `npm run build`) e attiva Pages nelle impostazioni.
-2. Apri l'indirizzo con **Chrome** sul telefono Android → menu ⋮ → **Installa app** / **Aggiungi a schermata Home**.
-3. Gli aggiornamenti arrivano da soli: quando pubblichi una nuova versione, l'app si aggiorna alla riapertura.
+- **Sito** (`sito.yml`): l'app va online su `https://<utente>.github.io/<repository>/`.
+  Una volta sola: *Settings → Pages → Source: GitHub Actions*.
+- **APK Android** (`apk.yml`): l'app Android compilata finisce tra le *Releases*.
+  Link fisso all'ultima versione: `https://github.com/<utente>/<repository>/releases/latest/download/Magazzini.apk`.
 
-> Importante: i dati vivono nel browser del telefono. Non cancellare i "dati del sito" di Chrome e fai backup regolari (l'app lo ricorda ogni 7 giorni).
+**Android (APK).** Apri il link dell'APK sul telefono, tocca il file scaricato, consenti "Installa app sconosciute" per il browser o per l'app File, e se Play Protect avvisa tocca *Installa comunque*. Per aggiornare si installa il nuovo APK sopra: i dati restano, perché la firma è sempre la stessa (`android/magazzini.keystore`). La chiave è nel repository per semplicità: va bene per un'app di famiglia non pubblicata sul Play Store.
+
+**iPhone.** Apri l'indirizzo del sito in Safari → Condividi → *Aggiungi alla schermata Home*. Aprila sempre dall'icona.
+
+**Dati.** Restano su ogni telefono (anche senza internet). Per passarli da un telefono all'altro: Altro → backup / ripristina. Nell'app Android il backup apre il menu Condividi (Drive, WhatsApp…). Non cancellare i dati del browser o dell'app senza un backup.
+
+Sviluppo dell'app Android: `npm run android` (build + copia in `android/`), poi Android Studio sulla cartella `android/`. Serve Node 24.
 
 ## Struttura del codice
 

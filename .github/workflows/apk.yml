@@ -1,0 +1,38 @@
+# Compila l'app Android (APK) a ogni modifica e la mette tra le "Releases".
+# Link fisso all'ultima versione: https://github.com/<utente>/<repository>/releases/latest/download/Magazzini.apk
+name: App Android (APK)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+      - name: Compila
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+      - run: cp android/app/build/outputs/apk/release/app-release.apk Magazzini.apk
+      - name: Pubblica tra le Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTE: ${{ github.event.head_commit.message || 'Compilazione manuale' }}
+        run: |
+          gh release create "v1.${{ github.run_number }}" Magazzini.apk \
+            --title "Magazzini 1.${{ github.run_number }}" \
+            --notes "$NOTE" --latest

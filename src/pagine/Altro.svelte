@@ -8,6 +8,10 @@
   let errore = $state('');
   let fileInput: HTMLInputElement;
 
+  /** Siamo dentro l'app Android (Capacitor) e non nel browser? */
+  async function nativa() {
+    try { return (await import('@capacitor/core')).Capacitor.isNativePlatform(); } catch { return false; }
+  }
   const nomeFile = () => `magazzini-backup-${new Date().toISOString().slice(0, 10)}.json`;
 
   async function backup(modo: 'condividi' | 'scarica') {
@@ -16,7 +20,13 @@
       const b = await creaBackup();
       const blob = new Blob([JSON.stringify(b)], { type: 'application/json' });
       const file = new File([blob], nomeFile(), { type: 'application/json' });
-      if (modo === 'condividi' && navigator.canShare?.({ files: [file] })) {
+      if (await nativa()) {
+        // dentro l'app Android il browser non scarica file: lo salviamo e lo passiamo al menu "Condividi" (Drive, WhatsApp…)
+        const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
+        const { Share } = await import('@capacitor/share');
+        const { uri } = await Filesystem.writeFile({ path: nomeFile(), data: JSON.stringify(b), directory: Directory.Cache, encoding: Encoding.UTF8 });
+        await Share.share({ title: 'Backup magazzini', files: [uri], dialogTitle: 'Salva il backup' });
+      } else if (modo === 'condividi' && navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file], title: 'Backup magazzini' });
       } else {
         const a = document.createElement('a');
