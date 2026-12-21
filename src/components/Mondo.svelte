@@ -86,6 +86,11 @@
     // mobili e cose grandi a terra (auto, frigorifero, pilastri…) che possono diventare trasparenti (con tutto quello che contengono)
     scatole3 = new Map();
     for (const n of corrente.nodi.values()) if (n.userData.nodoMobile || grandeATerra(n)) scatole3.set(n, new THREE.Box3().setFromObject(n));
+    // cose che possono diventare trasparenti: i mobili (non il pavimento) e tutto ciò che sta a terra, scatole comprese
+    velabili = new Map();
+    for (const [n, bb] of scatole3) if (!(n.userData.nodoMobile && mob(n.userData.nodoMobile)?.tipo === 'pavimento')) velabili.set(n, bb);
+    for (const n of corrente.nodi.values())
+      if ((n.userData.scatolaId || n.userData.oggettoId) && !velabili.has(n) && aTerra(n)) velabili.set(n, new THREE.Box3().setFromObject(n));
     if (primaVolta) { primaVolta = false; inquadraTutto(false); }
     if (incolla) annullaIncolla(false); // la scena è nuova: l'anteprima va rifatta
     evidenzia();
@@ -94,6 +99,8 @@
     sporco = true;
   }
 
+  /** Sta appoggiato sul pavimento della stanza (anche impilato su altre cose a terra)? */
+  function aTerra(n: THREE.Object3D) { for (let a: THREE.Object3D | null = n.parent; a; a = a.parent) if (a.userData.nodoPavimento) return true; return false; }
   /** Un oggetto grande a terra (o appeso al muro): come i mobili, copre la vista e fa da ostacolo. */
   function grandeATerra(n: THREE.Object3D) {
     const id = n.userData.oggettoId as string | undefined, d = n.userData.dim as { w: number; h: number; d: number } | undefined;
@@ -176,6 +183,7 @@
   // così ciò che sta "davanti" non si sovrappone mai a quello che si vuole vedere.
   const nascosti = new Map<THREE.Object3D, [THREE.Mesh, THREE.Material | THREE.Material[]][]>();
   let scatole3 = new Map<THREE.Object3D, THREE.Box3>(); // ingombri dei mobili (si calcolano una volta per scena)
+  let velabili = new Map<THREE.Object3D, THREE.Box3>(); // tutto ciò che può coprire la vista (mobili e cose a terra)
   function svela(n: THREE.Object3D) {
     for (const [mesh, orig] of nascosti.get(n) ?? []) {
       const now = mesh.material;
@@ -216,8 +224,54 @@
   function aggiornaOstacoli() {
     if (!corrente || !camera || !controls) return;
     if (drag && drag.tipo === 'mobile') return;
-    if (scatole3.size === 0) return;
+    if (velabili.size === 0) return;
     const cp = camera.position, tg = controls.target;
+    // C'è qualcosa di scelto? Allora diventa trasparente tutto ciò che sta tra l'occhio e QUELLO,
+    // da qualunque lato lo si guardi (anche ruotando): raggi verso il centro, gli spigoli e le facce della cosa scelta.
+    // (non la cosa che si sta spostando: lì conta dove la si mette)
+    const scelto = sel && !trascinando && !muovendo && sel.id !== nav.appunti?.id ? corrente.nodi.get(sel.id) : undefined;
+    if (scelto) {
+      camera.updateMatrixWorld();
+      // riquadro sullo schermo di un ingombro (coordinate -1…1); null se è (anche in parte) dietro l'occhio
+      const _p = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), raggio = new THREE.Raycaster();
+      const riquadro = (b: THREE.Box3) => {
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (const sx of [b.min.x, b.max.x]) for (const sy of [b.min.y, b.max.y]) for (const sz of [b.min.z, b.max.z]) {
+          _p.set(sx, sy, sz).applyMatrix4(camera.matrixWorldInverse);
+          if (_p.z > -0.05) return null;
+          _p.applyMatrix4(camera.projectionMatrix);
+          x0 = Math.min(x0, _p.x); x1 = Math.max(x1, _p.x); y0 = Math.min(y0, _p.y); y1 = Math.max(y1, _p.y);
+        }
+        return { x0, x1, y0, y1 };
+      };
+      const tb = new THREE.Box3().setFromObject(scelto);
+      const rt = riquadro(tb);
+      const dt = tb.distanceToPoint(cp), ct = tb.getCenter(new THREE.Vector3()).distanceTo(cp);
+      const voglio = new Set<THREE.Object3D>();
+      for (const [n, bb] of velabili) {
+        if (protetto(n)) continue;
+        if (bb.containsPoint(cp)) { voglio.add(n); continue; }
+        // almeno un pezzo deve stare più vicino all'occhio della cosa scelta
+        if (!(bb.distanceToPoint(cp) < dt - 0.02)) continue;
+        const rc = riquadro(bb);
+        if (!rc || !rt) { voglio.add(n); continue; } // è tra l'occhio e la cosa, così vicino da uscire dallo schermo
+        // sullo schermo i due riquadri si sovrappongono?
+        const ox0 = Math.max(rc.x0, rt.x0), ox1 = Math.min(rc.x1, rt.x1), oy0 = Math.max(rc.y0, rt.y0), oy1 = Math.min(rc.y1, rt.y1);
+        if (ox1 - ox0 <= 0.01 || oy1 - oy0 <= 0.01) continue;
+        // nella zona sovrapposta, chi si incontra prima guardando? (qualche raggio sparso)
+        let davanti = false, provati = 0;
+        for (const fx of [0.2, 0.5, 0.8]) for (const fy of [0.2, 0.5, 0.8]) {
+          raggio.setFromCamera(new THREE.Vector2(ox0 + (ox1 - ox0) * fx, oy0 + (oy1 - oy0) * fy), camera);
+          const hc = raggio.ray.intersectBox(bb, _a), ht = raggio.ray.intersectBox(tb, _b);
+          if (!hc || !ht) continue;
+          provati++;
+          if (hc.distanceTo(cp) < ht.distanceTo(cp) - 0.02) { davanti = true; break; }
+        }
+        if (davanti || (!provati && bb.getCenter(_v).distanceTo(cp) < ct)) voglio.add(n);
+      }
+      applicaVeli(voglio);
+      return;
+    }
     const dist = cp.distanceTo(tg);
     const destra = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
     const su = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
@@ -226,7 +280,7 @@
     const raggi = mete.map((p) => new THREE.Ray(cp.clone(), p.clone().sub(cp).normalize()));
     const voglio = new Set<THREE.Object3D>();
     const hit = new THREE.Vector3();
-    for (const [n, bb] of scatole3) {
+    for (const [n, bb] of velabili) {
       if (protetto(n)) continue;
       if (bb.containsPoint(cp)) { voglio.add(n); continue; } // la telecamera ci è dentro
       // ciò che sta vicino al punto guardato è quello che si vuole vedere: mai trasparente
@@ -237,6 +291,10 @@
         if (ry.intersectBox(bb, hit) && hit.distanceTo(cp) < dist * 0.6) { voglio.add(n); break; }
       }
     }
+    applicaVeli(voglio);
+  }
+  function applicaVeli(voglio: Set<THREE.Object3D>) {
+    if (!corrente) return;
     let cambiato = false;
     const tagliato = nav.appunti ? corrente.nodi.get(nav.appunti.id) : undefined;
     if (tagliato) voglio.add(tagliato);
@@ -249,17 +307,16 @@
   // telecamera
   // ---------------------------------------------------------------------------
   /** Per le inquadrature: la telecamera può stare poco oltre i muri (quelli davanti diventano trasparenti). */
-  function dentro(p: THREE.Vector3) {
+  function dentro(p: THREE.Vector3, mg = 1.2) {
     if (!corrente) return p;
-    const mg = 1.2;
     p.x = Math.min(corrente.W + mg, Math.max(-mg, p.x));
     p.z = Math.min(corrente.P + mg, Math.max(-mg, p.z));
     p.y = Math.min(corrente.H + 2, Math.max(0.5, p.y));
     return p;
   }
   /** Porta la telecamera in `pos` a guardare `verso`, con un movimento morbido. */
-  function vola(pos: THREE.Vector3, verso: THREE.Vector3, dur = 650) {
-    animazione = { da: [controls.target.clone(), camera.position.clone()], a: [verso.clone(), dentro(pos.clone())], t0: performance.now(), dur };
+  function vola(pos: THREE.Vector3, verso: THREE.Vector3, dur = 650, mg = 1.2) {
+    animazione = { da: [controls.target.clone(), camera.position.clone()], a: [verso.clone(), dentro(pos.clone(), mg)], t0: performance.now(), dur };
   }
   /** Tocco sul pavimento: il punto guardato si sposta lì, a un'altezza comoda, mantenendo l'angolo di vista. */
   function vaiAlPunto(punto: THREE.Vector3) {
@@ -286,11 +343,11 @@
   }
 
   /** Mette l'occhio in un punto sensato per vedere `centro`: prova più direzioni e sceglie quella con più spazio. */
-  function punto(centro: THREE.Vector3, direzioni: THREE.Vector3[], dist: number, alzo: number) {
+  function punto(centro: THREE.Vector3, direzioni: THREE.Vector3[], dist: number, alzo: number, mg = 1.2) {
     let migliore: THREE.Vector3 | null = null, best = -Infinity;
     const r = new THREE.Ray(), hit = new THREE.Vector3();
     for (const d of direzioni) {
-      const p = dentro(centro.clone().addScaledVector(d.clone().setY(0).normalize(), dist).add(new THREE.Vector3(0, alzo, 0)));
+      const p = dentro(centro.clone().addScaledVector(d.clone().setY(0).normalize(), dist).add(new THREE.Vector3(0, alzo, 0)), mg);
       const reale = Math.hypot(p.x - centro.x, p.z - centro.z);
       // quanti mobili o elementi starebbero in mezzo (quelli vicini al punto non diventano trasparenti: meglio evitarli)
       r.set(p, centro.clone().sub(p).normalize());
@@ -317,11 +374,17 @@
     const fovO = 2 * Math.atan(Math.tan(fov / 2) * camera.aspect);
     if (TIPI_FRONTALI.has(mm.tipo)) {
       const centro = base.clone().add(new THREE.Vector3(0, Hm / 2, 0)).addScaledVector(fronte, Pm / 2);
-      // un po' più lontano del minimo, e si guarda un po' sotto: il mobile resta intero sopra la barra in basso
-      const dist = Math.max((Hm / 2) / Math.tan(fov / 2), (L / 2) / Math.tan(fovO / 2)) * 1.9 + 0.2;
+      // tutto il mobile deve stare nello schermo, sopra la barra in basso (che ne copre circa un terzo):
+      // in altezza c'è circa il 60% dello schermo, in larghezza tutto. Se serve, l'occhio va oltre il muro
+      // (che diventa trasparente) e ciò che sta in mezzo diventa trasparente.
+      // fascia libera: dall'8% (sotto i pulsanti in alto) al 72% (sopra la barra) dello schermo
+      const VIS = 0.62, SU = 0.1; // altezza della fascia; quanto il suo centro sta sopra il centro dello schermo
+      const dist = Math.max((Hm * 1.08 / 2) / Math.tan(fov / 2) / VIS, (L * 1.1 / 2) / Math.tan(fovO / 2)) + Pm / 2;
       const y = Math.min(corrente.H + 0.5, Math.max(0.6, centro.y + 0.3)) - centro.y;
-      const p = punto(centro, [fronte], dist, y);
-      vola(p, centro.clone().add(new THREE.Vector3(0, -Hm * 0.14, 0)));
+      const p = punto(centro, [fronte], dist, y, dist + 1);
+      // si guarda più in basso del centro: così il mobile sale nella parte libera dello schermo
+      const giu = SU * 2 * p.distanceTo(centro) * Math.tan(fov / 2);
+      vola(p, centro.clone().add(new THREE.Vector3(0, -giu, 0)), 650, dist + 1);
     } else {
       const centro = base.clone().add(new THREE.Vector3(0, Hm, 0));
       const dist = Math.max(L, Pm) * 1.25 + 1.0;
@@ -735,6 +798,7 @@
       let migliore: { sotto: THREE.Object3D; t: number; lx: number; lz: number; hs: number; w: number; d: number } | null = null;
       const pl = new THREE.Plane(), hit = new THREE.Vector3(), cen = new THREE.Vector3();
       for (const sotto of dd.tetti) {
+        if (nascosti.has(sotto)) continue; // trasparente perché sta davanti: ci si guarda attraverso
         const g = misure(sotto);
         sotto.getWorldPosition(cen);
         pl.set(new THREE.Vector3(0, 1, 0), -(cen.y + g.height / 2));
@@ -749,7 +813,7 @@
       }
       // con un tocco (senza trascinare) basta toccare la scatola, anche sul davanti
       if (!migliore && tocco) {
-        const h = ray.intersectObjects(dd.tetti, true)[0];
+        const h = ray.intersectObjects(dd.tetti.filter((t) => !nascosti.has(t)), true)[0];
         let sotto: THREE.Object3D | null = h?.object ?? null;
         while (sotto && !dd.tetti.includes(sotto)) sotto = sotto.parent;
         if (h && sotto) { const g = misure(sotto); migliore = { sotto, t: h.distance, lx: 0, lz: 0, hs: g.height, w: g.width, d: g.depth }; }
@@ -1174,7 +1238,7 @@
       muriVisibili: (v: boolean) => { corrente?.muri.forEach((w) => { if (!v && w.materiali.some((x) => (x as THREE.MeshStandardMaterial).opacity < ((x.userData.op as number) ?? 1) * 0.5)) w.mesh.visible = false; if (v) w.mesh.visible = true; }); sporco = true; },
       colpiCentro: () => { ray.setFromCamera(new THREE.Vector2(0, -0.2), camera); return ray.intersectObject(scene, true).slice(0, 6).map((h) => { const mt = (h.object as THREE.Mesh).material as THREE.MeshStandardMaterial; return { d: +h.distance.toFixed(2), tipo: h.object.type, op: Array.isArray(mt) ? 'arr' : mt?.opacity, tr: Array.isArray(mt) ? '' : mt?.transparent, col: Array.isArray(mt) ? '' : mt?.color?.getHexString(), u: Object.keys(h.object.userData).join(','), par: h.object.parent?.type, vis: h.object.visible }; }); },
       muriTrasparenti: () => corrente?.muri.filter((w) => w.materiali.some((x) => (x as THREE.MeshStandardMaterial).opacity < ((x.userData.op as number) ?? 1) * 0.5)).map((w) => w.normale.toArray().map(Math.round).join(',')) ?? [],
-      velati: () => [...nascosti.keys()].map((n) => n.userData.nodoMobile ?? n.userData.oggettoId ?? '?'),
+      velati: () => [...nascosti.keys()].map((n) => n.userData.nodoMobile ?? n.userData.oggettoId ?? n.userData.scatolaId ?? '?'),
       pezzi: (vanoId: string) => { const sup = superfici().find((q) => q.vanoId === vanoId); return sup ? layoutPezzi(vanoId, sup.wcm, undefined, sup.dcm).map((b) => ({ id: b.s ? 'S' + b.s.numero : b.o?.nome, x: b.x, z: b.z, y: b.y, w: b.w, d: b.d, h: b.h, pos: (b.s ?? b.o)?.posizione })) : null; },
       scat: (id: string) => { const x = scat(id); return x && JSON.parse(JSON.stringify(x)); },
       ogg: (id: string) => { const x = ogg(id); return x && JSON.parse(JSON.stringify(x)); },
