@@ -64,6 +64,7 @@
   let contorni: THREE.Object3D[] = [];
   let primaVolta = true;
   let sporco = true;
+  let girato = false; // si è mossa solo la telecamera
   let animazione: { da: [THREE.Vector3, THREE.Vector3]; a: [THREE.Vector3, THREE.Vector3]; t0: number; dur: number } | null = null;
 
   const m = (cm: number) => cm / 100;
@@ -1065,6 +1066,7 @@
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     box.prepend(renderer.domElement);
@@ -1090,7 +1092,7 @@
     controls.minPolarAngle = 0.08;
     controls.maxPolarAngle = Math.PI * 0.46; // mai sotto il pavimento né radenti
     controls.minDistance = 0.8;
-    controls.addEventListener('change', () => (sporco = true));
+    controls.addEventListener('change', () => (girato = true));
 
     const ridimensiona = () => {
       const w = box.clientWidth, h = box.clientHeight;
@@ -1150,9 +1152,9 @@
         controls.target.lerpVectors(animazione.da[0], animazione.a[0], e);
         camera.position.lerpVectors(animazione.da[1], animazione.a[1], e);
         if (k >= 1) animazione = null;
-        sporco = true;
+        girato = true;
       }
-      if (controls.update()) sporco = true;
+      if (controls.update()) girato = true;
       if (cadendo.length) {
         // la scatola resta un attimo sospesa, poi cade (come per gravità), rimbalza e si "schiaccia" un po' all'arrivo
         cadendo = cadendo.filter((c) => {
@@ -1179,8 +1181,10 @@
         }
       }
       if (ostacoliDaFare && corrente && t - ultimiOst > 80) sporco = true;
-      if (!sporco || !corrente) return;
-      sporco = false;
+      if ((!sporco && !girato) || !corrente) return;
+      // le ombre non dipendono da dove si guarda: si rifanno solo quando cambia qualcosa nella scena
+      renderer!.shadowMap.needsUpdate = sporco;
+      sporco = girato = false;
       // il punto guardato resta nel magazzino, a un'altezza sensata; la telecamera mai sotto il pavimento
       const tg = controls.target;
       tg.x = Math.min(corrente.W, Math.max(0, tg.x));

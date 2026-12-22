@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { formaOggetto, ingombroOggetto, COLORI_OGGETTO } from './geometria';
 import { CATALOGO, COLORI_PEZZI, type Modello, type Parte } from './catalogo';
+import { dettagliato } from './modelli/indice';
 import type { MaterialeScatola, Oggetto, Scatola } from './types';
 
 const ACCENTO = '#e8951c';
@@ -621,7 +622,7 @@ export function modelloOggetto(o: Pick<Oggetto, 'id' | 'nome' | 'forma' | 'model
   const mod = o.modello ? CATALOGO[o.modello] : undefined;
   if (mod) {
     // stirato per avere proprio le misure scelte (anche una sola diversa da quella tipica)
-    const corpo = costruisciModello(mod, o.colore ?? mod.colore);
+    const corpo = dettagliato(mod.k, o.colore ?? mod.colore) ?? costruisciModello(mod, o.colore ?? mod.colore);
     corpo.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(corpo), dim = bb.getSize(new THREE.Vector3()), cen = bb.getCenter(new THREE.Vector3());
     const sc = new THREE.Vector3((misure.l / 100) / Math.max(1e-3, dim.x), (misure.h / 100) / Math.max(1e-3, dim.y), (misure.p / 100) / Math.max(1e-3, dim.z));
