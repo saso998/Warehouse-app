@@ -5,12 +5,13 @@
   import Misure from '../components/Misure.svelte';
   import Contatore from '../components/Contatore.svelte';
   import Scelte from '../components/Scelte.svelte';
+  import Anteprima3D from '../components/Anteprima3D.svelte';
   import Icona from '../components/Icona.svelte';
   import Foto from '../components/Foto.svelte';
   import FotoInput from '../components/FotoInput.svelte';
   import { ogg, scat, uid, salvaOggetto, eliminaOggetto, eliminaFoto, soloElenco, magazzinoDi, vano, mob, doveBreve } from '../lib/store.svelte';
   import { chiudiETorna, chiudiTutto, avvisa, chiedi, nav, tagliaPer } from '../lib/nav.svelte';
-  import { FORME_OGGETTO, formaOggetto } from '../lib/geometria';
+  import { FORME_OGGETTO, formaOggetto, capovolto, nomeVerso } from '../lib/geometria';
   import SceltaColore from '../components/SceltaColore.svelte';
   import { CATALOGO, CATEGORIE, cercaModelli, cercabilePredefinito, type Categoria } from '../lib/catalogo';
   import type { Oggetto } from '../lib/types';
@@ -93,11 +94,13 @@
     return idOgg;
   }
 
-  // ---- posizione: gira e corica, come nella mappa ----
+  // ---- posizione: gira e capovolgi, come nella mappa ----
   let rot = $state<0 | 90 | 180 | 270>(es?.rotazione ?? 0), rotX = $state<0 | 90 | 180 | 270>(es?.rotX ?? 0), rotZ = $state<0 | 90 | 180 | 270>(es?.rotZ ?? 0);
   const gira = () => { rot = ((rot + 90) % 360) as typeof rot; };
-  const corica = () => { const n = ((rotX ? 1 : rotZ ? 2 : 0) + 1) % 3; rotX = n === 1 ? 90 : 0; rotZ = n === 2 ? 90 : 0; };
+  const capovolgi = () => { const v = capovolto({ rotX, rotZ }); rotX = v.rotX; rotZ = v.rotZ; };
 
+  // com'è adesso, per l'anteprima
+  const come = $derived<Oggetto>({ id: idNuovo, nome, forma: (modello ? undefined : forma) as Oggetto['forma'], modello, misure: fm.misure, sacco: !modello && sacco ? true : undefined, colore, rotazione: rot, rotX, rotZ, aggiornato: 0 });
   const stato = $derived(JSON.stringify([nome, quantita, forma, modello, mL, mP, mH, sacco, colore, cercabile, paroleChiave, note, fotoId, quota, rot, rotX, rotZ]));
   let nuovoId = '';
   async function salva() { nuovoId = await registra(); salvato = true; }
@@ -120,6 +123,8 @@
   {#snippet tessera()}
     <button type="button" class="tessera" onclick={() => (apNote = true)} aria-label="Foto">{#if fotoId}<Foto id={fotoId} alt="Foto" />{:else}<Icona n="oggetto" s={26} />{/if}</button>
   {/snippet}
+
+  {#if sciolto && (mod || forma || es)}<Anteprima3D oggetto={come} didascalia="{fm.misure.l} × {fm.misure.p} × {fm.misure.h} cm" />{/if}
 
   <div class="qta"><b>Quantità</b><Contatore nome="Quantità" min={1} valore={unita} onset={(v) => (quantita = v > 1 ? v : undefined)} /></div>
 
@@ -162,7 +167,7 @@
         {#if es}<button type="button" class="btn" onclick={() => tagliaPer('oggetto', es.id, magazzinoDi(es.id))}><Icona n="croce" s={18} /> Sposta</button>{/if}
         {#if sciolto}
           <button type="button" class="btn" onclick={gira}><Icona n="gira" s={18} /> Gira{rot ? ` · ${rot}°` : ''}</button>
-          <button type="button" class="btn" onclick={corica}><Icona n="corica" s={18} /> Corica{rotX ? ' · in avanti' : rotZ ? ' · sul fianco' : ''}</button>
+          <button type="button" class="btn" onclick={capovolgi}><Icona n="corica" s={18} /> Capovolgi{rotX || rotZ ? ' · ' + nomeVerso({ rotX, rotZ }) : ''}</button>
         {/if}
       </div>
       {#if aTerra}

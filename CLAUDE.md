@@ -7,8 +7,10 @@
 ## Interfaccia: una logica sola
 - Ogni cosa (magazzino, mobile, scatola, oggetto, cassetto) si apre, si crea e si modifica nella stessa `Scheda.svelte`, con le `Sezione` in quest'ordine: Contenuto · Tipo · Misure · Ripiani e cassetti / Porte e finestre · Aspetto · Posizione · Foto e note · Ricerca · Elimina. Niente passi, niente menu a tendina.
 - Un solo pulsante in basso: "Aggiungi" per il nuovo, "Salva" se si è cambiato qualcosa. Chiudendo con modifiche si chiede.
-- Nella mappa le azioni sulla cosa scelta sono sempre Apri · Aggiungi · Sposta · Gira, in quest'ordine.
+- Nella mappa le azioni sulla cosa scelta sono sempre Apri · Aggiungi · Sposta, in quest'ordine; Gira e (per gli oggetti) Capovolgi sono piccoli e senza scritta.
+- "Trascina" (a destra) muove col dito solo scatole e oggetti, mai i mobili: quelli si spostano con Sposta.
+- Nella scheda di scatole e oggetti c'è l'anteprima 3D dal vivo (`Anteprima3D.svelte`), girabile col dito.
 - Numeri con `Contatore`, misure con `Misure` (largo, profondo, alto), scelte con `Scelte`, sì/no con l'interruttore.
 
 ## Cosa si vede nel 3D
-- `lib/visibilita.ts`: la parete dalla parte di chi guarda sparisce con tutto ciò che le è appoggiato; ricompare girando. Ciò che è sparito non riceve tocchi. Soglie diverse per sparire e ricomparire (niente sfarfallio).
+- `lib/visibilita.ts`: la parete dalla parte di chi guarda sparisce con tutto ciò che le è appoggiato; ricompare girando. Ciò che è sparito non riceve tocchi. I vicini della cosa scelta restano. Tasto "Nascondi" spento: le stesse cose diventano un velo invece di sparire. Soglie diverse per sparire e ricomparire (niente sfarfallio).

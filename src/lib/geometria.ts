@@ -168,6 +168,14 @@ export function formaOggetto(o: { forma?: string; modello?: string; misure?: { l
   const misure = forma === 'sfera' || forma === 'cubo' ? { l: mi.l, p: mi.l, h: mi.l } : forma === 'cilindro' || forma === 'cono' ? { l: mi.l, p: mi.l, h: mi.h } : mi;
   return { forma, misure, definita: !!(o.forma && FORME_OGGETTO[o.forma]) };
 }
+type Quarto = 0 | 90 | 180 | 270;
+/** Capovolgi: a ogni tocco in piedi → coricato in avanti → sul fianco → a testa in giù → in piedi. */
+export function capovolto(o: { rotX?: number; rotZ?: number }): { rotX: Quarto; rotZ: Quarto } {
+  if (o.rotX === 90) return { rotX: 0, rotZ: 90 };
+  if (o.rotZ) return { rotX: 180, rotZ: 0 };
+  return { rotX: o.rotX ? 0 : 90, rotZ: 0 };
+}
+export const nomeVerso = (o: { rotX?: number; rotZ?: number }) => (o.rotX === 90 ? 'in avanti' : o.rotX ? 'a testa in giù' : o.rotZ ? 'sul fianco' : '');
 /** Ingombro (cm) di un oggetto sciolto com'è appoggiato: tiene conto di come è girato o coricato. */
 export function ingombroOggetto(o: { forma?: string; modello?: string; misure?: { l: number; p: number; h: number }; rotazione?: number; rotX?: number; rotZ?: number }) {
   let { l, p, h } = formaOggetto(o).misure;

@@ -56,6 +56,7 @@ export const S = $state({
   esempi: false, // gli esempi sono già stati caricati una volta
   rotazioneInvertita: true, // 3D: trascinando a destra la scena gira verso sinistra (come richiesto)
   verticaleInvertita: false, // 3D: verso della rotazione su/giù (separato da quello orizzontale)
+  nascondi: true, // 3D: ciò che sta dalla parte di chi guarda sparisce (false = resta trasparente)
   tema: 'auto' as 'auto' | 'chiaro' | 'scuro', // aspetto: segue il telefono, oppure fisso
   persistente: false,
 });
@@ -72,6 +73,7 @@ export async function carica() {
     S.ultimoBackup = (imps.ultimoBackup as number) ?? 0;
     S.modalitaSemplice = (imps.modalitaSemplice as boolean) ?? false;
     S.esempi = (imps.esempi as boolean) ?? false;
+    S.nascondi = (imps.nascondi as boolean) ?? true;
     S.rotazioneInvertita = (imps.rotazioneInvertita as boolean) ?? true;
     S.verticaleInvertita = (imps.verticaleInvertita as boolean) ?? false;
     S.tema = (imps.tema as 'auto' | 'chiaro' | 'scuro') ?? 'auto';
@@ -135,7 +137,7 @@ function arredoInOggetto(a: Arredo): Oggetto | null {
   return plain(o);
 }
 
-export async function setImpostazione(k: 'ultimoBackup' | 'modalitaSemplice' | 'esempi' | 'rotazioneInvertita' | 'verticaleInvertita' | 'tema', v: number | boolean | string) {
+export async function setImpostazione(k: 'ultimoBackup' | 'modalitaSemplice' | 'esempi' | 'rotazioneInvertita' | 'verticaleInvertita' | 'tema' | 'nascondi', v: number | boolean | string) {
   await db.impostazioni.put({ k, v });
   (S as Record<string, unknown>)[k] = v;
 }

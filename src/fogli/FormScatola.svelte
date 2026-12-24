@@ -7,6 +7,7 @@
   import Scelte from '../components/Scelte.svelte';
   import ListaContenuto from '../components/ListaContenuto.svelte';
   import BarraAggiungi from '../components/BarraAggiungi.svelte';
+  import Anteprima3D from '../components/Anteprima3D.svelte';
   import FotoInput from '../components/FotoInput.svelte';
   import Icona from '../components/Icona.svelte';
   import {
@@ -16,7 +17,7 @@
   import { leggiQuantita } from '../lib/testo';
   import SceltaColore from '../components/SceltaColore.svelte';
   import { MATERIALI_PER_FORMA, NOME_MATERIALE } from '../lib/geometria';
-  import type { FormaScatola, MaterialeScatola, PosizioneScatola } from '../lib/types';
+  import type { FormaScatola, MaterialeScatola, PosizioneScatola, Scatola } from '../lib/types';
   let { id, vanoId, dentroScatolaId, posizione, daMondo = false, scritta: scritta0, aggiungi = false }: { id?: string; vanoId?: string; dentroScatolaId?: string; posizione?: PosizioneScatola; daMondo?: boolean; scritta?: string; aggiungi?: boolean } = $props();
   const es = scat(id);
   const genitore = scat(es?.dentroScatolaId ?? dentroScatolaId);
@@ -52,6 +53,8 @@
   function cambiaForma(f: FormaScatola, sa: boolean) { forma = f; sacco = sa; const l = MATERIALI_PER_FORMA[sa ? 'sacco' : f] ?? MATERIALI_PER_FORMA.scatola; if (!l.includes(materiale)) materiale = l[0]; }
   const categorie = $derived([...new Set(S.scatole.map((s) => s.categoria).filter(Boolean))] as string[]);
 
+  // com'è adesso, per l'anteprima
+  const come = $derived<Scatola>({ id: idScatola, numero: Number(numero) || 0, scritta: scritta.trim() || undefined, forma, sacco: sacco || undefined, materiale, colore, larghezza, profondita, altezza, aggiornato: 0 });
   const stato = $derived(JSON.stringify([numero, scritta, forma, sacco, materiale, colore, larghezza, profondita, altezza, categoria, note, fotoId, cose]));
   async function salva() {
     const resto = es ? '' : barraAgg?.resto(); if (resto) cose = [...cose, resto]; // scritto ma non ancora aggiunto con +
@@ -87,6 +90,7 @@
 
 <Scheda etichetta="Scatola" numero={numero || '?'} bind:nome={scritta} segnaposto="Scritta: es. Natale" {stato} nuovo={!es} bind:errore onsalva={salva} {dopo} onelimina={elimina} nomeElimina="scatola"
   sotto={[es ? doveBreve(es.id) : dove, n === 0 ? 'vuota' : n === 1 ? '1 cosa' : `${n} cose`].filter(Boolean).join(' · ')}>
+  <Anteprima3D scatola={come} didascalia="{larghezza || DIM_SCATOLA.l} × {profondita || DIM_SCATOLA.p} × {altezza || DIM_SCATOLA.h} cm" />
   <!-- il contenuto è il cuore della scatola: sempre in vista -->
   {#if es}<ListaContenuto scatolaId={es.id} />
   {:else if cose.length}
