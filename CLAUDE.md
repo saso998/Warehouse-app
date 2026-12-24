@@ -6,6 +6,8 @@
 
 ## Interfaccia: una logica sola
 - Ogni cosa (magazzino, mobile, scatola, oggetto, cassetto) si apre, si crea e si modifica nella stessa `Scheda.svelte`, con le `Sezione` in quest'ordine: Contenuto · Tipo · Misure · Ripiani e cassetti / Porte e finestre · Aspetto · Posizione · Foto e note · Ricerca · Elimina. Niente passi, niente menu a tendina.
+- La scatola ha due linguette (`parti` di Scheda): "Contenuto e note" (si apre qui; campo per aggiungere in basso) e "Modifica scatola" (anteprima, tipo, misure, aspetto, posizione, foto, ricerca, elimina). Nome e Salva sono comuni; il testo scritto a metà resta cambiando linguetta.
+- Impilare: anche una cosa più grande può stare su una più piccola, col centro sopra la base; no se tocca altro, il muro o il ripiano sopra.
 - Un solo pulsante in basso: "Aggiungi" per il nuovo, "Salva" se si è cambiato qualcosa. Chiudendo con modifiche si chiede.
 - Nella mappa le azioni sulla cosa scelta sono sempre Apri · Aggiungi · Sposta, in quest'ordine; Gira e (per gli oggetti) Capovolgi sono piccoli e senza scritta.
 - "Trascina" (a destra) muove col dito solo scatole e oggetti, mai i mobili: quelli si spostano con Sposta.

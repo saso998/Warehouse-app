@@ -7,11 +7,12 @@
   import Icona from './Icona.svelte';
   import { chiudi, chiedi, guardia } from '../lib/nav.svelte';
   let { etichetta, icona = 'oggetto', numero, tessera, nome = $bindable(), segnaposto = 'Nome', sotto = '', nuovo = false, stato = '', pronta = true,
-    errore = $bindable(''), onsalva, dopo, onelimina, nomeElimina = '', barra, children }: {
+    errore = $bindable(''), onsalva, dopo, onelimina, nomeElimina = '', barra, parti, parte = $bindable(), children }: {
     etichetta: string; icona?: string; numero?: number | string; tessera?: Snippet; nome?: string; segnaposto?: string; sotto?: string; nuovo?: boolean;
     /** tutto ciò che si può cambiare, in una stringa: serve a capire se c'è qualcosa da salvare */
     stato?: string; pronta?: boolean; errore?: string;
-    onsalva?: () => Promise<void>; dopo?: () => void; onelimina?: () => Promise<void>; nomeElimina?: string; barra?: Snippet; children: Snippet;
+    onsalva?: () => Promise<void>; dopo?: () => void; onelimina?: () => Promise<void>; nomeElimina?: string; barra?: Snippet;
+    /** due schede distinte nella stessa finestra: linguette sotto il nome */ parti?: readonly (readonly [string, string, string])[]; parte?: string; children: Snippet;
   } = $props();
   // svelte-ignore state_referenced_locally
   const iniziale = stato;
@@ -65,6 +66,11 @@
     </div>
     <button type="button" class="x" onclick={() => chiudi()} aria-label="Chiudi"><Icona n="x" s={20} /></button>
   </header>
+  {#if parti}
+    <div class="parti" role="tablist">
+      {#each parti as [k, t, ic] (k)}<button type="button" role="tab" aria-selected={parte === k} class:on={parte === k} onclick={() => (parte = k)}><Icona n={ic} s={18} /> {t}</button>{/each}
+    </div>
+  {/if}
   {#if errore}<div class="errore" bind:this={boxErrore}>{errore}</div>{/if}
   {@render children()}
   {#if onelimina && !nuovo}
@@ -90,6 +96,10 @@
   .nome:focus { border-color: var(--accent); }
   .sotto { font-size: 14px; color: var(--ink2); margin-top: 3px; }
   .x { flex: none; align-self: flex-start; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--fill); display: grid; place-items: center; }
+  .parti { display: flex; gap: 3px; padding: 3px; border-radius: 15px; background: var(--fill); }
+  .parti button { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 12px; background: none; color: var(--ink2); padding: 11px 6px; font-size: 15.5px; font-weight: 650; }
+  .parti button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 4px #00000024; }
+  .parti button.on :global(svg) { color: var(--accent-text); }
   .errore { margin: 0; }
   .elimina { display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: none; color: var(--danger); font-weight: 650; font-size: 16px; padding: 14px; }
   footer { position: sticky; bottom: calc(-20px - env(safe-area-inset-bottom)); z-index: 3; margin: 0 -16px; padding: 10px 16px calc(14px + env(safe-area-inset-bottom)); background: var(--bg); display: flex; flex-direction: column; gap: 10px; box-shadow: 0 -1px 0 var(--line); }

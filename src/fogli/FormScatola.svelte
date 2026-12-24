@@ -45,7 +45,7 @@
   const dove = es ? '' : genitore ? `Dentro la scatola ${genitore.numero}` : sotto ? `Sopra la scatola ${sotto.numero}` : vano(vanoDest)?.tipo === 'cassetto' ? 'Nel cassetto' : daMondo ? 'Dove hai toccato' : '';
   // cosa contiene (solo per una scatola nuova): diventano oggetti quando si crea
   let cose = $state<string[]>([]);
-  let barraAgg = $state<{ resto: () => string }>();
+  let bozza = $state(''); // scritto nel campo in basso e non ancora aggiunto
   const FORME: [FormaScatola, string][] = [['scatola', 'Squadrata'], ['cilindro', 'Tonda (cilindro)'], ['cassetta', 'Cassetta'], ['valigetta', 'Valigetta']];
   // i materiali dipendono dalla forma: un sacco è di carta, tela o rafia; una botte è di legno…
   const chiaveMat = $derived(sacco ? 'sacco' : forma);
@@ -57,7 +57,7 @@
   const come = $derived<Scatola>({ id: idScatola, numero: Number(numero) || 0, scritta: scritta.trim() || undefined, forma, sacco: sacco || undefined, materiale, colore, larghezza, profondita, altezza, aggiornato: 0 });
   const stato = $derived(JSON.stringify([numero, scritta, forma, sacco, materiale, colore, larghezza, profondita, altezza, categoria, note, fotoId, cose]));
   async function salva() {
-    const resto = es ? '' : barraAgg?.resto(); if (resto) cose = [...cose, resto]; // scritto ma non ancora aggiunto con +
+    if (!es && bozza.trim()) { cose = [...cose, bozza.trim()]; bozza = ''; } // scritto ma non ancora aggiunto con +
     await salvaScatolaEFigli({
       id: idScatola, numero: Number(numero), scritta: scritta.trim() || undefined,
       vanoId: es ? es.vanoId : genitore ? genitore.vanoId : vanoId,
@@ -83,19 +83,24 @@
   }
   const n = $derived((S.rev, es ? oggettiIn({ scatolaId: es.id }).length + scatoleDentro(es.id).length : cose.length));
   const gira = () => { const l = larghezza ?? DIM_SCATOLA.l; larghezza = profondita ?? DIM_SCATOLA.p; profondita = l; };
-  let apTipo = $state(false), apMisure = $state(false), apAspetto = $state(false), apPos = $state(false), apNote = $state(false), apCerca = $state(false);
+  // due temi, due linguette: cosa c'è dentro, e com'è fatta la scatola
+  const PARTI = [['dentro', 'Contenuto e note', 'nota'], ['scatola', 'Modifica scatola', 'modifica']] as const;
+  let parte = $state<string>('dentro');
+  let apTipo = $state(false), apMisure = $state(true), apAspetto = $state(false), apPos = $state(false), apFoto = $state(false), apCerca = $state(false);
   // Foto scattata ma non salvata: la eliminiamo
   onDestroy(() => { if (!salvato && fotoId && fotoId !== fotoIniziale) eliminaFoto(fotoId); });
 </script>
 
-<Scheda etichetta="Scatola" numero={numero || '?'} bind:nome={scritta} segnaposto="Scritta: es. Natale" {stato} nuovo={!es} bind:errore onsalva={salva} {dopo} onelimina={elimina} nomeElimina="scatola"
+<Scheda etichetta="Scatola" numero={numero || '?'} bind:nome={scritta} segnaposto="Scritta: es. Natale" {stato} nuovo={!es} bind:errore onsalva={salva} {dopo} parti={PARTI} bind:parte onelimina={parte === 'scatola' ? elimina : undefined} nomeElimina="scatola" barra={parte === 'dentro' ? aggiungiCose : undefined}
   sotto={[es ? doveBreve(es.id) : dove, n === 0 ? 'vuota' : n === 1 ? '1 cosa' : `${n} cose`].filter(Boolean).join(' · ')}>
-  <Anteprima3D scatola={come} didascalia="{larghezza || DIM_SCATOLA.l} × {profondita || DIM_SCATOLA.p} × {altezza || DIM_SCATOLA.h} cm" />
-  <!-- il contenuto è il cuore della scatola: sempre in vista -->
+  {#if parte === 'dentro'}
   {#if es}<ListaContenuto scatolaId={es.id} />
   {:else if cose.length}
     <div class="scelte">{#each cose as c, i}<button type="button" class="on" onclick={() => (cose = cose.filter((_, k) => k !== i))} aria-label="Togli {c}">{c} <Icona n="x" s={14} /></button>{/each}</div>
-  {/if}
+  {:else}<p class="vuota">Scrivi qui sotto cosa contiene, una cosa alla volta.</p>{/if}
+  <label class="campo note"><span>Note</span><textarea bind:value={note} placeholder="es. fragile, da controllare a primavera"></textarea></label>
+  {:else}
+  <Anteprima3D scatola={come} didascalia="{larghezza || DIM_SCATOLA.l} × {profondita || DIM_SCATOLA.p} × {altezza || DIM_SCATOLA.h} cm" />
 
   <Sezione icona="cubo" titolo="Tipo" riass={(FORME.find((f) => f[0] === forma)?.[1] ?? '') + (sacco ? ', sacco' : '')} bind:aperta={apTipo}>
     <Scelte voci={FORME} valore={forma} onscegli={(f) => cambiaForma(f, sacco)} />
@@ -118,9 +123,8 @@
     </div>
   </Sezione>
 
-  <Sezione icona="nota" titolo="Foto e note" riass={note.trim().split('\n')[0] || (fotoId ? 'c\'è una foto' : '')} bind:aperta={apNote}>
+  <Sezione icona="foto" titolo="Foto" riass={fotoId ? 'c\'è' : 'nessuna'} bind:aperta={apFoto}>
     <FotoInput bind:fotoId />
-    <label class="campo"><span>Note</span><textarea bind:value={note}></textarea></label>
   </Sezione>
 
   <Sezione icona="cerca" titolo="Ricerca" riass={[`numero ${numero}`, categoria].filter(Boolean).join(' · ')} bind:aperta={apCerca}>
@@ -128,5 +132,12 @@
     <label class="campo"><span>Categoria</span><input bind:value={categoria} list="categorie" placeholder="es. Elettrico" /></label>
     <datalist id="categorie">{#each categorie as c}<option value={c}></option>{/each}</datalist>
   </Sezione>
-  {#snippet barra()}<BarraAggiungi bind:this={barraAgg} scatolaId={es?.id} subito={aggiungi} ontesto={es ? undefined : (t) => (cose = [...cose, t])} />{/snippet}
+  {/if}
 </Scheda>
+
+{#snippet aggiungiCose()}<BarraAggiungi bind:bozza scatolaId={es?.id} subito={aggiungi} ontesto={es ? undefined : (t) => (cose = [...cose, t])} />{/snippet}
+
+<style>
+  .vuota { margin: 8px 6px; text-align: center; color: var(--ink2); font-size: 15px; }
+  .note { margin: 4px 0 0; }
+</style>

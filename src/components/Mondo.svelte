@@ -827,9 +827,7 @@
     if (sopraDi(id).has(sottoId)) return 'Fa parte della sua pila';
     const og = ogg(sottoId);
     if (og && !og.sacco && ['sfera', 'ovale', 'cono'].includes(og.forma ?? '') && !og.rotX && !og.rotZ) return `Sopra ${nomePezzo(sottoId)} non sta niente: non è piatto`;
-    const a = dimS(id), b = dimS(sottoId);
-    const sta = (w: number, d: number) => w <= b.w + 10 && d <= b.d + 10; // al massimo 5 cm di sporgenza per lato
-    if (!sta(a.w, a.d) && !sta(a.d, a.w)) return `È più grande di ${nomePezzo(sottoId)} (${a.w}×${a.d} su ${b.w}×${b.d} cm)`;
+    // anche una cosa più grande può stare sopra una più piccola: sporge, ma il suo centro resta appoggiato (vedi calcolaTrascina)
     const mesh = corrente?.nodi.get(sottoId);
     const vanoId = scat(sottoId)?.vanoId ?? og?.vanoId;
     if (!mesh || !vanoId) return null;
@@ -949,10 +947,20 @@
       }
       if (migliore && (!scelto || migliore.sotto.userData.vanoId === scelto.s.vanoId || migliore.t < scelto.t)) {
         const { sotto, hs } = migliore;
-        // il centro della sagoma resta sulla scatola sotto (sporgenza massima 5 cm per lato)
-        const mx = Math.max(0, (migliore.w - m(dd.w)) / 2 + 0.05), mz = Math.max(0, (migliore.d - m(dd.d)) / 2 + 0.05);
+        // più piccola di quella sotto: sporge al massimo 5 cm; più grande: scorre finché quella sotto le sta tutta sotto (+5 cm).
+        // In ogni caso il suo centro resta sopra la base: non può stare in bilico.
+        const margine = (base: number, sopra: number) => Math.min(base / 2, Math.abs(base - sopra) / 2 + 0.05);
+        const mx = margine(migliore.w, m(dd.w)), mz = margine(migliore.d, m(dd.d));
         const lx = Math.max(-mx, Math.min(mx, migliore.lx)), lz = Math.max(-mz, Math.min(mz, migliore.lz));
-        const dx = Math.round(lx * 100), dz = Math.round(-lz * 100);
+        let dx = Math.round(lx * 100), dz = Math.round(-lz * 100);
+        // non sporge dal davanti del ripiano né entra nel muro dietro; a terra resta dentro la stanza
+        const sup = dd.superfici.find((q) => q.vanoId === sotto.userData.vanoId);
+        if (sup) {
+          const c0 = sup.rif.worldToLocal(sotto.getWorldPosition(new THREE.Vector3())), bx = c0.x * 100, bz = -c0.z * 100, pz = Math.min(dd.d, sup.dcm);
+          const tieni = (v: number, da: number, a: number) => (da > a ? (da + a) / 2 : Math.max(da, Math.min(a, v)));
+          dz = Math.round(tieni(bz + dz, pz / 2, sup.dcm - pz / 2) - bz);
+          if (sup.terra) dx = Math.round(tieni(bx + dx, dd.w / 2, sup.wcm - dd.w / 2) - bx);
+        }
         const pos = sotto.localToWorld(new THREE.Vector3(dx / 100, hs / 2 + m(dd.h) / 2 + 0.005, -dz / 100));
         if (!visibile(pos)) return;
         dd.meta2.copy(pos);
@@ -960,9 +968,10 @@
         const sid = idPezzo(sotto)!;
         dd.meta = { vanoId: sotto.userData.vanoId, sopraId: sid, dx, dz };
         dd.problema = perchéNonImpilabile(dd.id, sid, dd.superfici);
+        if (!dd.problema && (Math.abs(dx) > migliore.w * 50 + 1 || Math.abs(dz) > migliore.d * 50 + 1)) dd.problema = 'Qui non starebbe in equilibrio';
         if (!dd.problema) {
           const urto = urtoPila(dd, pos, sid);
-          if (urto) dd.problema = `Toccherebbe ${nomePezzo(urto)}`;
+          if (urto) dd.problema = urto === 'muro' ? 'Toccherebbe il muro' : `Toccherebbe ${nomePezzo(urto)}`;
         }
         colora(dd, dd.problema ? '#c23a2b' : '#2f8a4c');
         sporco = true;
@@ -1051,6 +1060,7 @@
   function urtoPila(dd: DragS, c: THREE.Vector3, sottoId: string) {
     const dim = new THREE.Vector3(m(dd.w), m(dd.h), m(dd.d)).applyQuaternion(dd.quat);
     const b = new THREE.Box3().setFromCenterAndSize(c, new THREE.Vector3(Math.abs(dim.x), Math.abs(dim.y), Math.abs(dim.z)).addScalar(-0.008));
+    if (corrente && (b.min.x < -0.02 || b.min.z < -0.02 || b.max.x > corrente.W + 0.02 || b.max.z > corrente.P + 0.02)) return 'muro';
     return urta(dd, b, sottoId);
   }
   /** Posto libero più vicino a (x, z) sullo stesso piano; null se non ce n'è vicino. */
