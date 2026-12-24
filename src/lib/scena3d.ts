@@ -165,13 +165,14 @@ function costruisciMobile(mo: Mobile, dati: DatiScena): THREE.Group {
     piano.rotation.x = -Math.PI / 2;
     piano.position.set(m(larghezzaCm) / 2, 0.002, -profMax / 2);
     // terra: pavimento o zona a terra (si punta il pavimento, non un "volume" come per i ripiani)
-    piano.userData = { superficie: true, vanoId, rif: surf, wcm: larghezzaCm, dcm: profMax * 100, altcm: altMax * 100, terra, pavimento: mo.tipo === 'pavimento' };
+    piano.userData = { superficie: true, vanoId, rif: surf, wcm: larghezzaCm, dcm: profMax * 100, altcm: altMax * 100, terra, pavimento: mo.tipo === 'pavimento',
+      dietro: (mo.tipo === 'scaffale' || mo.tipo === 'tavolo') && !mo.schienale }; // aperto dietro: lì si può sporgere
     surf.add(piano);
     surf.userData.superficieDi = vanoId;
     grp.add(surf);
     for (const b of dati.layout(vanoId, larghezzaCm, profMax * 100)) {
-      // misure vere: una scatola non si "schiaccia" mai per entrare nello spazio
-      const w = m(b.w), h = m(b.h), d = Math.min(m(b.d), profMax);
+      // misure vere: una scatola non si "schiaccia" mai per entrare nello spazio (se è più profonda, sporge)
+      const w = m(b.w), h = m(b.h), d = m(b.d);
       let nodo: THREE.Object3D;
       let hh = h;
       if (b.s) {

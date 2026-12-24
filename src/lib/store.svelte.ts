@@ -578,6 +578,9 @@ export function misurePezzo(id: ID): { w: number; h: number; d: number } {
 }
 /** Nome breve per i messaggi: "la scatola 12" / "il trapano". */
 export const nomePezzo = (id: ID) => { const s = scat(id); return s ? `la scatola ${s.numero}` : `"${ogg(id)?.nome ?? '?'}"`; };
+/** Dove può stare in profondità (cm dal bordo davanti) una cosa profonda `d` su un piano profondo `prof`.
+ *  Tra `dentro` e `fondo` non sporge (se è più profonda del piano: contro il fondo, sporge davanti); fino a `min` e `oltre` sporge apposta, col centro sul piano. */
+export const limitiZ = (d: number, prof: number) => ({ min: Math.min(-d / 2, prof - d), dentro: Math.min(0, prof - d), fondo: prof - d, oltre: Math.max(prof - d, prof - d / 2) });
 /** Ciò che sta appoggiato direttamente sopra `id` (scatole e oggetti). */
 /** Quanto (cm) può spostarsi dal centro una cosa larga `b` posata su una larga `a`, toccandola ancora di almeno 3 cm. */
 export const sporgenzaMax = (a: number, b: number) => (a + b) / 2 - Math.min(3, a / 2, b / 2);
@@ -593,20 +596,24 @@ export function layoutPezzi(vanoId: ID, larghezzaUtile: number, extra?: Scatola,
   const oggetti = S.oggetti.filter((o) => o.vanoId === vanoId && !o.scatolaId);
   type Voce = { tipo: 'scatola' | 'oggetto'; id: ID; s?: Scatola; o?: Oggetto; pos?: Scatola['posizione']; w: number; h: number; d: number };
   const voci: Voce[] = [
-    ...scatole.sort((a, b) => a.numero - b.numero).map((s): Voce => ({ tipo: 'scatola', id: s.id, s, pos: s.posizione, w: s.larghezza || DIM_SCATOLA.l, h: s.altezza || DIM_SCATOLA.h, d: Math.min(s.profondita || DIM_SCATOLA.p, profonditaUtile) })),
-    ...oggetti.map((o): Voce => { const g = ingombroOggetto(o); return { tipo: 'oggetto', id: o.id, o, pos: o.posizione, w: g.l, h: g.h, d: Math.min(g.p, profonditaUtile) }; }),
+    ...scatole.sort((a, b) => a.numero - b.numero).map((s): Voce => ({ tipo: 'scatola', id: s.id, s, pos: s.posizione, w: s.larghezza || DIM_SCATOLA.l, h: s.altezza || DIM_SCATOLA.h, d: s.profondita || DIM_SCATOLA.p })),
+    ...oggetti.map((o): Voce => { const g = ingombroOggetto(o); return { tipo: 'oggetto', id: o.id, o, pos: o.posizione, w: g.l, h: g.h, d: g.p }; }),
   ];
   const ids = new Set(voci.map((v) => v.id));
   const impilata = (v: Voce) => !!v.pos?.sopraId && ids.has(v.pos.sopraId) && v.pos.sopraId !== v.id;
   const out = new Map<string, Pezzo>();
   const metti = (v: Voce, x: number, z: number, y: number) => out.set(v.id, { tipo: v.tipo, id: v.id, s: v.s, o: v.o, w: v.w, h: v.h, d: v.d, x, z, y, fuori: false, dietro: false });
   const base = voci.filter((v) => !impilata(v));
-  for (const v of base.filter((q) => q.pos?.x != null)) metti(v, v.pos!.x!, Math.max(0, Math.min(profonditaUtile - v.d, v.pos!.profondita ?? 0)), v.o?.quota ?? 0);
+  for (const v of base.filter((q) => q.pos?.x != null)) {
+    const l = limitiZ(v.d, profonditaUtile);
+    metti(v, v.pos!.x!, Math.max(l.min, Math.min(v.pos!.oltre ? l.oltre : l.fondo, v.pos!.profondita ?? 0)), v.o?.quota ?? 0);
+  }
   // chi non ha posizione va nel primo spazio libero: prima fila, poi più dietro; mai sovrapposti
   const rett = [...out.values()].map((b) => ({ x: b.x, z: b.z, w: b.w, d: b.d }));
   const libero = (x: number, z: number, w: number, d: number) => rett.every((r) => x + w <= r.x + 0.5 || r.x + r.w <= x + 0.5 || z + d <= r.z + 0.5 || r.z + r.d <= z + 0.5);
   const primoLibero = (w: number, d: number): [number, number] | null => {
-    for (let z = 0; z <= Math.max(0, profonditaUtile - d); z += 5)
+    const l = limitiZ(d, profonditaUtile);
+    for (let z = l.dentro; z <= l.fondo; z += 5)
       for (let x = 2; x + w <= larghezzaUtile + 0.5; x += 1) if (libero(x, z, w, d)) return [x, z];
     return null;
   };
@@ -615,7 +622,7 @@ export function layoutPezzi(vanoId: ID, larghezzaUtile: number, extra?: Scatola,
     const p = primoLibero(v.w, v.d);
     // senza posto: dopo tutto ciò che è già sistemato (sporge dal ripiano, si vede che non ci sta)
     if (!p) oltre = Math.max(oltre, ...rett.map((r) => r.x + r.w + 3));
-    const [x, z] = p ?? [oltre, 0];
+    const [x, z] = p ?? [oltre, limitiZ(v.d, profonditaUtile).dentro];
     if (!p) oltre += v.w + 3;
     metti(v, x, z, v.o?.quota ?? 0);
     rett.push({ x, z, w: v.w, d: v.d });
@@ -629,7 +636,7 @@ export function layoutPezzi(vanoId: ID, larghezzaUtile: number, extra?: Scatola,
       // girando o cambiando misure non deve restare per aria: ne tocca sempre almeno un bordo
       const mx = sporgenzaMax(sotto.w, v.w), mz = sporgenzaMax(sotto.d, v.d);
       const dx = Math.max(-mx, Math.min(mx, v.pos?.dx ?? 0)), dz = Math.max(-mz, Math.min(mz, v.pos?.dz ?? 0));
-      metti(v, sotto.x + (sotto.w - v.w) / 2 + dx, Math.max(0, sotto.z + (sotto.d - v.d) / 2 + dz), sotto.y + sotto.h);
+      metti(v, sotto.x + (sotto.w - v.w) / 2 + dx, sotto.z + (sotto.d - v.d) / 2 + dz, sotto.y + sotto.h);
       return false;
     });
   }
@@ -646,9 +653,9 @@ export const layoutOggetti = (vanoId: ID, larghezzaUtile: number) =>
   layoutPezzi(vanoId, larghezzaUtile).filter((b) => !!b.o).map((b) => ({ o: b.o!, x: b.x, z: b.z, y: b.y }));
 
 /** Mette una scatola o un oggetto su un piano (o sopra un'altra cosa); ciò che ha sopra lo segue. */
-export async function posizionaPezzo(id: ID, vanoId: ID, pos: { x?: number; profondita?: number; sopraId?: ID; dx?: number; dz?: number }) {
+export async function posizionaPezzo(id: ID, vanoId: ID, pos: { x?: number; profondita?: number; oltre?: boolean; sopraId?: ID; dx?: number; dz?: number }) {
   if (pos.sopraId && (pos.sopraId === id || sopraCatena(pos.sopraId).includes(id))) pos = { ...pos, sopraId: undefined };
-  const posizione = pos.sopraId ? { sopraId: pos.sopraId, dx: pos.dx ? Math.round(pos.dx) : undefined, dz: pos.dz ? Math.round(pos.dz) : undefined } : { x: Math.round(pos.x ?? 0), profondita: Math.round(pos.profondita ?? 0) };
+  const posizione = pos.sopraId ? { sopraId: pos.sopraId, dx: pos.dx ? Math.round(pos.dx) : undefined, dz: pos.dz ? Math.round(pos.dz) : undefined } : { x: Math.round(pos.x ?? 0), profondita: Math.round(pos.profondita ?? 0), oltre: pos.oltre || undefined };
   const s = scat(id), o = ogg(id);
   if (s) { const n = plain({ ...s, vanoId, dentroScatolaId: undefined, posizione, aggiornato: Date.now() }); await db.scatole.put(n); upsert(S.scatole, n); }
   else if (o) { const n = plain({ ...o, vanoId, scatolaId: undefined, posizione, aggiornato: Date.now() }); await db.oggetti.put(n); upsert(S.oggetti, n); }
@@ -695,7 +702,7 @@ export async function togliDallaPila(id: ID, vecchia: Dove) {
     // il primo prende il posto lasciato libero, centrato; gli altri (rari) gli si appoggiano sopra
     const lui = misurePezzo(q.id);
     const cx = Math.round('x' in dove ? dove.x + (me.w - lui.w) / 2 : 0);
-    const cz = Math.max(0, Math.round('x' in dove ? dove.profondita + (me.d - lui.d) / 2 : 0));
+    const cz = Math.round('x' in dove ? dove.profondita + (me.d - lui.d) / 2 : 0);
     const posizione = prima ? { sopraId: prima } : 'sopraId' in dove ? { sopraId: dove.sopraId } : { x: cx, profondita: cz };
     const n = plain({ ...q, vanoId: dove.vanoId, posizione, aggiornato: Date.now() });
     if ('numero' in q) { await db.scatole.put(n as Scatola); upsert(S.scatole, n as Scatola); } else { await db.oggetti.put(n as Oggetto); upsert(S.oggetti, n as Oggetto); }
@@ -705,7 +712,7 @@ export async function togliDallaPila(id: ID, vecchia: Dove) {
   return cadute;
 }
 /** Sposta una sola scatola: quelle appoggiate sopra restano e cadono nel posto che si libera. */
-export async function spostaSoloScatola(id: ID, vanoId: ID, pos: { x?: number; profondita?: number; sopraId?: ID; dx?: number; dz?: number }, vecchia: Dove) {
+export async function spostaSoloScatola(id: ID, vanoId: ID, pos: { x?: number; profondita?: number; oltre?: boolean; sopraId?: ID; dx?: number; dz?: number }, vecchia: Dove) {
   const cadute = await togliDallaPila(id, vecchia);
   await posizionaPezzo(id, vanoId, pos);
   return cadute;

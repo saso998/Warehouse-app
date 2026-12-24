@@ -15,7 +15,7 @@
   import { versiRotazione } from '../lib/orbita';
     import Icona from './Icona.svelte';
   import {
-    S, mag, mob, scat, ogg, vano, mobiliDi, sporgenzaMax, layoutPezzi, misurePezzo, nomePezzo, sopraA, posizionaPezzo, nomeMobile, nomeScatola,
+    S, mag, mob, scat, ogg, vano, mobiliDi, sporgenzaMax, limitiZ, layoutPezzi, misurePezzo, nomePezzo, sopraA, posizionaPezzo, nomeMobile, nomeScatola,
     oggettiIn, scatoleIn, scatoleDentro, DIM_SCATOLA, posizionaScatola, spostaSoloScatola, salvaPosizioni, posizionaOggetto,
     salvaMobile, setImpostazione, salvaOggetto, salvaScatolaEFigli, spostaScatola, togliDallaPila, spostaOggetto, impronta, dimMagazzino, magazzinoDi, pavimentoDi, vaniDi,
   } from '../lib/store.svelte';
@@ -605,7 +605,7 @@
   }
 
   // --- trascinamento ---
-  type Meta = null | { vanoId: string; x: number; z: number } | { vanoId: string; sopraId: string; dx: number; dz: number };
+  type Meta = null | { vanoId: string; x: number; z: number; oltre?: boolean } | { vanoId: string; sopraId: string; dx: number; dz: number };
   type DragS = {
     tipo: 'scatola' | 'oggetto'; id: string; w: number; h: number; d: number; ghost: THREE.Mesh; esclusi: Set<string>; celati: THREE.Object3D[]; meta: Meta;
     superfici: Superficie[]; tetti: THREE.Object3D[]; ostacoli: [THREE.Box3, string][]; ostacoliTerra: THREE.Box3[]; corrente: Superficie | null;
@@ -805,10 +805,10 @@
   }
 
   // --- regole per mettere le scatole: niente scatole "schiacciate" ---
-  type Superficie = { mesh: THREE.Mesh; rif: THREE.Object3D; vanoId: string; wcm: number; dcm: number; altcm: number; terra: boolean };
+  type Superficie = { mesh: THREE.Mesh; rif: THREE.Object3D; vanoId: string; wcm: number; dcm: number; altcm: number; terra: boolean; dietro: boolean };
   function superfici(): Superficie[] {
     const out: Superficie[] = [];
-    corrente?.radice.traverse((o) => { const u = o.userData; if (u.superficie) out.push({ mesh: o as THREE.Mesh, rif: u.rif, vanoId: u.vanoId, wcm: u.wcm, dcm: u.dcm, altcm: u.altcm, terra: !!u.terra }); });
+    corrente?.radice.traverse((o) => { const u = o.userData; if (u.superficie) out.push({ mesh: o as THREE.Mesh, rif: u.rif, vanoId: u.vanoId, wcm: u.wcm, dcm: u.dcm, altcm: u.altcm, terra: !!u.terra, dietro: !!u.dietro }); });
     return out;
   }
   const dimS = misurePezzo;
@@ -967,15 +967,15 @@
         // libera di sporgere quanto si vuole, anche col solo bordo appoggiato: niente regole di equilibrio
         const mx = sporgenzaMax(migliore.w * 100, dd.w), mz = sporgenzaMax(migliore.d * 100, dd.d);
         let dx = Math.round(Math.max(-mx, Math.min(mx, migliore.lx * 100))), dz = Math.round(Math.max(-mz, Math.min(mz, -migliore.lz * 100)));
-        // non sporge dal davanti del ripiano né entra nel muro dietro; a terra resta dentro la stanza
+        // col tocco si preferisce non sporgere dal ripiano; trascinando si sporge quanto si vuole (dietro solo se è aperto). A terra resta nella stanza
         const sup = dd.superfici.find((q) => q.vanoId === sotto.userData.vanoId);
-        const c0 = sup?.rif.worldToLocal(sotto.getWorldPosition(new THREE.Vector3())), pz = sup ? Math.min(dd.d, sup.dcm) : 0;
+        const c0 = sup?.rif.worldToLocal(sotto.getWorldPosition(new THREE.Vector3())), lz = sup ? limitiZ(dd.d, sup.dcm) : null;
         const tieni = (v: number, da: number, a: number) => (da > a ? (da + a) / 2 : Math.max(da, Math.min(a, v)));
-        const dentro = (x: number, z: number): [number, number] => !sup || !c0 ? [x, z] : [
+        const dentro = (x: number, z: number, libera: boolean): [number, number] => !sup || !c0 || !lz ? [x, z] : [
           sup.terra ? Math.round(tieni(c0.x * 100 + x, dd.w / 2, sup.wcm - dd.w / 2) - c0.x * 100) : x,
-          Math.round(tieni(-c0.z * 100 + z, pz / 2, sup.dcm - pz / 2) + c0.z * 100)];
+          Math.round(tieni(-c0.z * 100 + z, (libera && !sup.terra ? -1e4 : lz.dentro) + dd.d / 2, (libera && sup.dietro ? 1e4 : lz.fondo) + dd.d / 2) + c0.z * 100)];
         const punto = (x: number, z: number) => sotto.localToWorld(new THREE.Vector3(x / 100, hs / 2 + m(dd.h) / 2 + 0.005, -z / 100));
-        [dx, dz] = dentro(dx, dz);
+        [dx, dz] = dentro(dx, dz, !tocco);
         const sid = idPezzo(sotto)!;
         dd.quat.copy(sotto.getWorldQuaternion(new THREE.Quaternion()));
         let problema = perchéNonImpilabile(dd.id, sid, dd.superfici);
@@ -984,8 +984,8 @@
           // tocca qualcosa: si cerca lì sopra il punto libero più vicino, come sui ripiani
           const prove: [number, number, number][] = [];
           for (let x = -Math.floor(mx); x <= mx; x += 2) for (let z = -Math.floor(mz); z <= mz; z += 4) {
-            const [px, pz2] = dentro(x, z);
-            prove.push([Math.abs(px - dx) + 2 * Math.abs(pz2 - dz), px, pz2]);
+            const [px, pz] = dentro(x, z, true);
+            prove.push([Math.abs(px - dx) + 2 * Math.abs(pz - dz), px, pz]);
           }
           const libero = prove.sort((a, b) => a[0] - b[0]).find(([, x, z]) => !urtoPila(dd, punto(x, z), sid));
           if (libero) [, dx, dz] = libero;
@@ -1007,16 +1007,29 @@
     // sui ripiani il centro della scatola resta sul piano (può sporgere un po'); a terra resta tutta dentro la stanza
     const xmin = s.terra ? 0 : -dd.w / 2, xmax = s.terra ? s.wcm - dd.w : s.wcm - dd.w / 2;
     let x = Math.round(Math.max(xmin, Math.min(xmax, scelto.x - dd.w / 2)));
-    let z = Math.round(Math.max(0, Math.min(Math.max(0, s.dcm - dd.d), scelto.z - dd.d / 2)));
+    // in profondità: col tocco si preferisce non sporgere; trascinando si può tirare fuori dal lato verso chi guarda
+    // (dal davanti sempre, da dietro se lo scaffale è aperto). Se sporgeva già, resta com'è.
+    const lz = limitiZ(dd.d, s.dcm);
+    let zmin = lz.dentro, zmax = lz.fondo;
+    if (!tocco && !s.terra) {
+      const prima = dd.meta ? ('x' in dd.meta && dd.meta.vanoId === s.vanoId ? dd.meta.z : null) : dd.vecchia && 'x' in dd.vecchia && dd.vecchia.vanoId === s.vanoId ? dd.vecchia.profondita : null;
+      if (prima != null) { zmin = Math.min(zmin, prima); zmax = Math.max(zmax, prima); }
+      const giu = -ray.ray.direction.y, versoFondo = ray.ray.direction.clone().applyQuaternion(s.rif.getWorldQuaternion(new THREE.Quaternion()).invert()).z < 0;
+      if (giu > 0.12 && (versoFondo || giu > 0.75)) zmin = lz.min;
+      if (s.dietro && giu > 0.12 && (!versoFondo || giu > 0.75)) zmax = lz.oltre;
+    }
+    let z = Math.round(Math.max(zmin, Math.min(zmax, scelto.z - dd.d / 2)));
+    if (Math.abs(z - lz.dentro) < 4) z = Math.round(lz.dentro); else if (Math.abs(z - lz.fondo) < 4) z = Math.round(lz.fondo); // a filo del bordo è comodo
+    if (z > lz.fondo && nelMuro(ingombro(dd, s, x, z))) z = Math.round(lz.fondo);
     // mai sovrapposta a un'altra scatola (o, a terra, a un mobile): si cerca il posto libero più vicino al dito
     const libero = postoLibero(dd, s, x, z);
     if (libero) { x = libero.x; z = libero.z; }
-    const dove = s.rif.localToWorld(new THREE.Vector3(m(x + dd.w / 2), m(dd.h) / 2 + 0.003, -m(z + Math.min(dd.d, s.dcm) / 2)));
+    const dove = s.rif.localToWorld(new THREE.Vector3(m(x + dd.w / 2), m(dd.h) / 2 + 0.003, -m(z + dd.d / 2)));
     // mai in un punto che non si vede (fuori dallo schermo o alle spalle): si resta dov'era
     if (!visibile(dove)) return;
     dd.meta2.copy(dove);
     dd.quat.copy(s.rif.getWorldQuaternion(new THREE.Quaternion()));
-    dd.meta = { vanoId: s.vanoId, x, z };
+    dd.meta = { vanoId: s.vanoId, x, z, oltre: z > lz.fondo + 0.5 };
     dd.problema = !libero ? (s.terra ? 'Qui non c\'è spazio libero a terra' : 'Qui non c\'è spazio libero: sposta prima le altre scatole') : perchéNonSulRipiano(dd.id, s.vanoId, dd.superfici);
     colora(dd, dd.problema ? '#c23a2b' : '#e8951c');
     sporco = true;
@@ -1060,7 +1073,7 @@
   /** Ingombro della sagoma in (x, z) cm sul ripiano `s` (in coordinate del mondo). */
   function ingombro(dd: { w: number; h: number; d: number }, s: Superficie, x: number, z: number) {
     const a = s.rif.localToWorld(new THREE.Vector3(m(x), 0.006, -m(z)));
-    const b = s.rif.localToWorld(new THREE.Vector3(m(x + dd.w), m(dd.h), -m(z + Math.min(dd.d, s.dcm))));
+    const b = s.rif.localToWorld(new THREE.Vector3(m(x + dd.w), m(dd.h), -m(z + dd.d)));
     return new THREE.Box3().setFromPoints([a, b]);
   }
   function urta(dd: DragS, b: THREE.Box3, salvo?: string, terra = false) {
@@ -1080,21 +1093,25 @@
     return v.z < 1 && v.z > -1 && Math.abs(v.x) < 1.02 && Math.abs(v.y) < 1.02;
   }
   /** Una pila (sagoma con centro `c` sopra `sottoId`) non deve toccare le scatole vicine. */
+  function nelMuro(b: THREE.Box3) { return !!corrente && (b.min.x < -0.02 || b.min.z < -0.02 || b.max.x > corrente.W + 0.02 || b.max.z > corrente.P + 0.02); }
   function urtoPila(dd: DragS, c: THREE.Vector3, sottoId: string) {
     const dim = new THREE.Vector3(m(dd.w), m(dd.h), m(dd.d)).applyQuaternion(dd.quat);
     const b = new THREE.Box3().setFromCenterAndSize(c, new THREE.Vector3(Math.abs(dim.x), Math.abs(dim.y), Math.abs(dim.z)).addScalar(-0.008));
-    if (corrente && (b.min.x < -0.02 || b.min.z < -0.02 || b.max.x > corrente.W + 0.02 || b.max.z > corrente.P + 0.02)) return 'muro';
+    if (nelMuro(b)) return 'muro';
     return urta(dd, b, sottoId);
   }
   /** Posto libero più vicino a (x, z) sullo stesso piano; null se non ce n'è vicino. */
   function postoLibero(dd: DragS, s: Superficie, x: number, z: number) {
     if (!urta(dd, ingombro(dd, s, x, z), undefined, s.terra)) return { x, z };
-    const xmin = s.terra ? 0 : Math.round(-dd.w / 2), xmax = Math.round(s.terra ? s.wcm - dd.w : s.wcm - dd.w / 2), zmax = Math.max(0, Math.round(s.dcm - dd.d));
+    const xmin = s.terra ? 0 : Math.round(-dd.w / 2), xmax = Math.round(s.terra ? s.wcm - dd.w : s.wcm - dd.w / 2), lz = limitiZ(dd.d, s.dcm);
+    const zmin = Math.round(s.terra ? lz.dentro : Math.min(z, lz.min)), zmax = Math.round(Math.max(z, lz.fondo));
+    const profonditaDaProvare = [z, Math.round(lz.dentro)];
+    for (let cz = Math.max(zmin, Math.floor((z - 40) / 5) * 5); cz <= Math.min(zmax, z + 40); cz += 5) profonditaDaProvare.push(cz);
     const prove: [number, number, number][] = [];
     for (let cx = Math.max(xmin, x - 80); cx <= Math.min(xmax, x + 80); cx++) {
-      for (let cz = Math.max(0, z - 40 - ((z - 40) % 5 + 5) % 5); cz <= Math.min(zmax, z + 40); cz += 5) {
+      for (const cz of profonditaDaProvare) {
         // si preferisce restare dentro il ripiano (senza sporgere) e alla stessa profondità
-        const sporge = Math.max(0, -cx, cx + dd.w - s.wcm);
+        const sporge = Math.max(0, -cx, cx + dd.w - s.wcm) + Math.max(0, lz.dentro - cz, cz - lz.fondo);
         const costo = Math.abs(cx - x) + 2 * Math.abs(cz - z) + 3 * sporge;
         if (costo <= 80) prove.push([costo, cx, cz]);
       }
@@ -1131,7 +1148,7 @@
         if (!annulla && dd.meta && dd.problema) { avvisa(dd.problema); annulla = true; }
         if (!annulla && dd.meta) {
           nav.appunti = null;
-          const pos = 'sopraId' in dd.meta ? { sopraId: dd.meta.sopraId, dx: dd.meta.dx, dz: dd.meta.dz } : { x: dd.meta.x, profondita: dd.meta.z };
+          const pos = 'sopraId' in dd.meta ? { sopraId: dd.meta.sopraId, dx: dd.meta.dx, dz: dd.meta.dz } : { x: dd.meta.x, profondita: dd.meta.z, oltre: dd.meta.oltre };
           if (dd.pila || !dd.sopra.size) await posizionaPezzo(dd.id, dd.meta.vanoId, pos); // la pila si sposta tutta insieme
           else {
             // ciò che stava sopra cade (con una breve animazione) nel posto lasciato libero

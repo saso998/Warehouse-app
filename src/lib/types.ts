@@ -103,7 +103,8 @@ export type MaterialeScatola = 'cartone' | 'plastica' | 'plastica trasparente' |
 /** Posizione sul ripiano (cm). Senza posizione la scatola va in prima fila, da sinistra. */
 export interface PosizioneScatola {
   x?: number; // cm dal bordo sinistro della fila
-  profondita?: number; // cm dal bordo davanti
+  profondita?: number; // cm dal bordo davanti (negativa: sporge fuori davanti)
+  oltre?: boolean; // messa apposta a sporgere dal dietro di uno scaffale aperto
   rotazione?: 0 | 90;
   sopraId?: ID; // scatola su cui è impilata (allora x e profondità seguono quella sotto)
   dx?: number; // impilata: spostamento (cm) rispetto al centro della scatola sotto, verso destra
