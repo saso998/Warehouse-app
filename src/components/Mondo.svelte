@@ -15,7 +15,7 @@
   import { versiRotazione } from '../lib/orbita';
     import Icona from './Icona.svelte';
   import {
-    S, mag, mob, scat, ogg, vano, mobiliDi, layoutPezzi, misurePezzo, nomePezzo, sopraA, posizionaPezzo, nomeMobile, nomeScatola,
+    S, mag, mob, scat, ogg, vano, mobiliDi, sporgenzaMax, layoutPezzi, misurePezzo, nomePezzo, sopraA, posizionaPezzo, nomeMobile, nomeScatola,
     oggettiIn, scatoleIn, scatoleDentro, DIM_SCATOLA, posizionaScatola, spostaSoloScatola, salvaPosizioni, posizionaOggetto,
     salvaMobile, setImpostazione, salvaOggetto, salvaScatolaEFigli, spostaScatola, togliDallaPila, spostaOggetto, impronta, dimMagazzino, magazzinoDi, pavimentoDi, vaniDi,
   } from '../lib/store.svelte';
@@ -827,7 +827,7 @@
     if (sopraDi(id).has(sottoId)) return 'Fa parte della sua pila';
     const og = ogg(sottoId);
     if (og && !og.sacco && ['sfera', 'ovale', 'cono'].includes(og.forma ?? '') && !og.rotX && !og.rotZ) return `Sopra ${nomePezzo(sottoId)} non sta niente: non è piatto`;
-    // anche una cosa più grande può stare sopra una più piccola: sporge, ma il suo centro resta appoggiato (vedi calcolaTrascina)
+    // anche una cosa più grande può stare sopra una più piccola: sporge quanto si vuole (vedi calcolaTrascina)
     const mesh = corrente?.nodi.get(sottoId);
     const vanoId = scat(sottoId)?.vanoId ?? og?.vanoId;
     if (!mesh || !vanoId) return null;
@@ -919,60 +919,83 @@
       scelto = { s, t: 0, x: pf.x * 100, z: 0 };
     }
     // impilare: si guarda dove il raggio incontra il PIANO DI SOPRA di ogni scatola. Se cade dentro la sua faccia
-    // la sagoma va lì sopra, nel punto indicato (così scorre sopra la scatola). Il margine è piccolo: basta
-    // spostare il dito oltre il bordo per scendere dalla pila.
+    // la sagoma va lì sopra, nel punto indicato (così scorre sopra la scatola). Si scende
+    // portandola oltre il bordo, quando non lo tocca più.
     {
-      let migliore: { sotto: THREE.Object3D; t: number; lx: number; lz: number; hs: number; w: number; d: number } | null = null;
+      let migliore: { sotto: THREE.Object3D; t: number; lx: number; lz: number; hs: number; w: number; d: number; bordo: boolean } | null = null;
+      // su cosa sta adesso (all'inizio del trascinamento: dov'era)
+      const suChi: { sopraId?: string; dx?: number; dz?: number } | undefined = dd.meta ? ('sopraId' in dd.meta ? dd.meta : undefined) : (scat(dd.id) ?? ogg(dd.id))?.posizione;
       const pl = new THREE.Plane(), hit = new THREE.Vector3(), cen = new THREE.Vector3();
       for (const sotto of dd.tetti) {
         if (!visto(sotto)) continue; // non si vede: non ci si appoggia niente
         const g = misure(sotto);
         sotto.getWorldPosition(cen);
+        const sopraQui = suChi?.sopraId === idPezzo(sotto);
+        // vista quasi orizzontale: il piano di sopra è di taglio. Chi è già lì sopra segue il dito di lato, alla stessa profondità
+        if (sopraQui && !tocco && Math.abs(ray.ray.direction.y) < 0.35) {
+          sotto.getWorldQuaternion(q);
+          loc.origin.copy(sotto.worldToLocal(ray.ray.origin.clone()));
+          loc.direction.copy(ray.ray.direction).applyQuaternion(q.invert());
+          const x0 = (suChi?.dx ?? 0) / 100, z0 = -(suChi?.dz ?? 0) / 100, diFronte = Math.abs(loc.direction.z) >= Math.abs(loc.direction.x);
+          const t = diFronte ? (z0 - loc.origin.z) / loc.direction.z : (x0 - loc.origin.x) / loc.direction.x;
+          const pf = loc.origin.clone().addScaledVector(loc.direction, t);
+          const lx = diFronte ? pf.x : x0, lz = diFronte ? z0 : pf.z;
+          if (t > 0.3 && pf.y > g.height / 2 - 0.03 && Math.abs(lx) <= sporgenzaMax(g.width * 100, dd.w) / 100 && Math.abs(lz) <= sporgenzaMax(g.depth * 100, dd.d) / 100
+            && (!migliore || migliore.bordo)) migliore = { sotto, t, lx, lz, hs: g.height, w: g.width, d: g.depth, bordo: Math.abs(lx) > g.width / 2 || Math.abs(lz) > g.depth / 2 };
+          continue;
+        }
         pl.set(new THREE.Vector3(0, 1, 0), -(cen.y + g.height / 2));
         if (!ray.ray.intersectPlane(pl, hit)) continue;
         const t = hit.distanceTo(ray.ray.origin);
         if (t < 0.3) continue;
         const lp = sotto.worldToLocal(hit.clone());
-        const sopraQui = !!(dd.meta && 'sopraId' in dd.meta && dd.meta.sopraId === idPezzo(sotto));
-        const marg = sopraQui ? 0.03 : 0;
-        if (Math.abs(lp.x) > g.width / 2 + marg || Math.abs(lp.z) > g.depth / 2 + marg) continue;
-        if (!migliore || t < migliore.t) migliore = { sotto, t, lx: lp.x, lz: lp.z, hs: g.height, w: g.width, d: g.depth };
+        // trascinando, chi è già lì sopra può scorrere finché ne tocca almeno un bordo: poi scende. Col tocco vale il punto toccato.
+        const fuoriBordo = Math.abs(lp.x) > g.width / 2 || Math.abs(lp.z) > g.depth / 2;
+        if (fuoriBordo && (tocco || !sopraQui || Math.abs(lp.x) > sporgenzaMax(g.width * 100, dd.w) / 100 || Math.abs(lp.z) > sporgenzaMax(g.depth * 100, dd.d) / 100)) continue;
+        // la cosa proprio sotto il dito vince su quella da cui si sta sporgendo
+        if (!migliore || (migliore.bordo && !fuoriBordo) || (migliore.bordo === fuoriBordo && t < migliore.t)) migliore = { sotto, t, lx: lp.x, lz: lp.z, hs: g.height, w: g.width, d: g.depth, bordo: fuoriBordo };
       }
       // con un tocco (senza trascinare) basta toccare la scatola, anche sul davanti
       if (!migliore && tocco) {
         const h = ray.intersectObjects(dd.tetti.filter(visto), true)[0];
         let sotto: THREE.Object3D | null = h?.object ?? null;
         while (sotto && !dd.tetti.includes(sotto)) sotto = sotto.parent;
-        if (h && sotto) { const g = misure(sotto); migliore = { sotto, t: h.distance, lx: 0, lz: 0, hs: g.height, w: g.width, d: g.depth }; }
+        if (h && sotto) { const g = misure(sotto); migliore = { sotto, t: h.distance, lx: 0, lz: 0, hs: g.height, w: g.width, d: g.depth, bordo: false }; }
       }
       if (migliore && (!scelto || migliore.sotto.userData.vanoId === scelto.s.vanoId || migliore.t < scelto.t)) {
         const { sotto, hs } = migliore;
-        // più piccola di quella sotto: sporge al massimo 5 cm; più grande: scorre finché quella sotto le sta tutta sotto (+5 cm).
-        // In ogni caso il suo centro resta sopra la base: non può stare in bilico.
-        const margine = (base: number, sopra: number) => Math.min(base / 2, Math.abs(base - sopra) / 2 + 0.05);
-        const mx = margine(migliore.w, m(dd.w)), mz = margine(migliore.d, m(dd.d));
-        const lx = Math.max(-mx, Math.min(mx, migliore.lx)), lz = Math.max(-mz, Math.min(mz, migliore.lz));
-        let dx = Math.round(lx * 100), dz = Math.round(-lz * 100);
+        // libera di sporgere quanto si vuole, anche col solo bordo appoggiato: niente regole di equilibrio
+        const mx = sporgenzaMax(migliore.w * 100, dd.w), mz = sporgenzaMax(migliore.d * 100, dd.d);
+        let dx = Math.round(Math.max(-mx, Math.min(mx, migliore.lx * 100))), dz = Math.round(Math.max(-mz, Math.min(mz, -migliore.lz * 100)));
         // non sporge dal davanti del ripiano né entra nel muro dietro; a terra resta dentro la stanza
         const sup = dd.superfici.find((q) => q.vanoId === sotto.userData.vanoId);
-        if (sup) {
-          const c0 = sup.rif.worldToLocal(sotto.getWorldPosition(new THREE.Vector3())), bx = c0.x * 100, bz = -c0.z * 100, pz = Math.min(dd.d, sup.dcm);
-          const tieni = (v: number, da: number, a: number) => (da > a ? (da + a) / 2 : Math.max(da, Math.min(a, v)));
-          dz = Math.round(tieni(bz + dz, pz / 2, sup.dcm - pz / 2) - bz);
-          if (sup.terra) dx = Math.round(tieni(bx + dx, dd.w / 2, sup.wcm - dd.w / 2) - bx);
+        const c0 = sup?.rif.worldToLocal(sotto.getWorldPosition(new THREE.Vector3())), pz = sup ? Math.min(dd.d, sup.dcm) : 0;
+        const tieni = (v: number, da: number, a: number) => (da > a ? (da + a) / 2 : Math.max(da, Math.min(a, v)));
+        const dentro = (x: number, z: number): [number, number] => !sup || !c0 ? [x, z] : [
+          sup.terra ? Math.round(tieni(c0.x * 100 + x, dd.w / 2, sup.wcm - dd.w / 2) - c0.x * 100) : x,
+          Math.round(tieni(-c0.z * 100 + z, pz / 2, sup.dcm - pz / 2) + c0.z * 100)];
+        const punto = (x: number, z: number) => sotto.localToWorld(new THREE.Vector3(x / 100, hs / 2 + m(dd.h) / 2 + 0.005, -z / 100));
+        [dx, dz] = dentro(dx, dz);
+        const sid = idPezzo(sotto)!;
+        dd.quat.copy(sotto.getWorldQuaternion(new THREE.Quaternion()));
+        let problema = perchéNonImpilabile(dd.id, sid, dd.superfici);
+        const urto = problema ? null : urtoPila(dd, punto(dx, dz), sid);
+        if (urto) {
+          // tocca qualcosa: si cerca lì sopra il punto libero più vicino, come sui ripiani
+          const prove: [number, number, number][] = [];
+          for (let x = -Math.floor(mx); x <= mx; x += 2) for (let z = -Math.floor(mz); z <= mz; z += 4) {
+            const [px, pz2] = dentro(x, z);
+            prove.push([Math.abs(px - dx) + 2 * Math.abs(pz2 - dz), px, pz2]);
+          }
+          const libero = prove.sort((a, b) => a[0] - b[0]).find(([, x, z]) => !urtoPila(dd, punto(x, z), sid));
+          if (libero) [, dx, dz] = libero;
+          else problema = urto === 'muro' ? 'Toccherebbe il muro' : `Toccherebbe ${nomePezzo(urto)}`;
         }
-        const pos = sotto.localToWorld(new THREE.Vector3(dx / 100, hs / 2 + m(dd.h) / 2 + 0.005, -dz / 100));
+        const pos = punto(dx, dz);
         if (!visibile(pos)) return;
         dd.meta2.copy(pos);
-        dd.quat.copy(sotto.getWorldQuaternion(new THREE.Quaternion()));
-        const sid = idPezzo(sotto)!;
         dd.meta = { vanoId: sotto.userData.vanoId, sopraId: sid, dx, dz };
-        dd.problema = perchéNonImpilabile(dd.id, sid, dd.superfici);
-        if (!dd.problema && (Math.abs(dx) > migliore.w * 50 + 1 || Math.abs(dz) > migliore.d * 50 + 1)) dd.problema = 'Qui non starebbe in equilibrio';
-        if (!dd.problema) {
-          const urto = urtoPila(dd, pos, sid);
-          if (urto) dd.problema = urto === 'muro' ? 'Toccherebbe il muro' : `Toccherebbe ${nomePezzo(urto)}`;
-        }
+        dd.problema = problema;
         colora(dd, dd.problema ? '#c23a2b' : '#2f8a4c');
         sporco = true;
         return;

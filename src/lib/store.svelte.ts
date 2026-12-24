@@ -579,6 +579,8 @@ export function misurePezzo(id: ID): { w: number; h: number; d: number } {
 /** Nome breve per i messaggi: "la scatola 12" / "il trapano". */
 export const nomePezzo = (id: ID) => { const s = scat(id); return s ? `la scatola ${s.numero}` : `"${ogg(id)?.nome ?? '?'}"`; };
 /** Ciò che sta appoggiato direttamente sopra `id` (scatole e oggetti). */
+/** Quanto (cm) può spostarsi dal centro una cosa larga `b` posata su una larga `a`, toccandola ancora di almeno 3 cm. */
+export const sporgenzaMax = (a: number, b: number) => (a + b) / 2 - Math.min(3, a / 2, b / 2);
 export const sopraA = (id: ID): (Scatola | Oggetto)[] => [...S.scatole.filter((q) => q.posizione?.sopraId === id), ...S.oggetti.filter((q) => !q.scatolaId && q.posizione?.sopraId === id)];
 
 /**
@@ -624,7 +626,9 @@ export function layoutPezzi(vanoId: ID, larghezzaUtile: number, extra?: Scatola,
     restanti = restanti.filter((v) => {
       const sotto = out.get(v.pos!.sopraId!);
       if (!sotto) return true;
-      const dx = v.pos?.dx ?? 0, dz = v.pos?.dz ?? 0;
+      // girando o cambiando misure non deve restare per aria: ne tocca sempre almeno un bordo
+      const mx = sporgenzaMax(sotto.w, v.w), mz = sporgenzaMax(sotto.d, v.d);
+      const dx = Math.max(-mx, Math.min(mx, v.pos?.dx ?? 0)), dz = Math.max(-mz, Math.min(mz, v.pos?.dz ?? 0));
       metti(v, sotto.x + (sotto.w - v.w) / 2 + dx, Math.max(0, sotto.z + (sotto.d - v.d) / 2 + dz), sotto.y + sotto.h);
       return false;
     });
