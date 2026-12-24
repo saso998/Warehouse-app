@@ -199,3 +199,11 @@ input.interruttore:checked::after { transform: translateX(20px); }
 .segmenti button { flex: 1; border: 0; background: transparent; color: var(--ink); border-radius: 10px; padding: 8px 6px; font-size: 15px; font-weight: 600; }
 .segmenti button.on { background: var(--card); box-shadow: 0 1px 4px rgba(0,0,0,.14); }
 .foglio .indietro-foglio { display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; color: var(--accent-text); font: inherit; font-size: 16px; font-weight: 600; padding: 4px 8px 4px 0; margin: -4px 0 6px; min-height: 36px; }
+
+/* Righe dentro le sezioni delle schede: testo a sinistra, comando a destra (uguali ovunque) */
+.riga-c, .interr { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 50px; font-weight: 600; font-size: 16px; margin-bottom: 10px; }
+.riga-c:last-child, .interr:last-child { margin-bottom: 0; }
+.riga-c > span:first-child, .interr > span:first-child { flex: 1; min-width: 0; }
+.riga-c small, .interr small { display: block; font-weight: 400; font-size: 13px; color: var(--ink2); }
+.nota { font-size: 13.5px; color: var(--ink2); margin: 8px 0 0; }
+.azioni + .riga-c { margin-top: 12px; }

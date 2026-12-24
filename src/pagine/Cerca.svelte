@@ -36,7 +36,7 @@
     const magId = magazzinoDi(r.id);
     if (magId) vai({ k: 'magazzino', id: magId, focus: r.id });
     else if (r.tipo === 'oggetto') apri({ k: 'oggetto', id: r.id });
-    else if (r.tipo === 'scatola') apri({ k: 'contenuto', id: r.id });
+    else if (r.tipo === 'scatola') apri({ k: 'scatola', id: r.id });
   }
   const icone = { oggetto: 'oggetto', scatola: 'scatola', mobile: 'scaffale', magazzino: 'magazzino' } as const;
 </script>

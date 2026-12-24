@@ -9,12 +9,10 @@ export type Vista =
 export type Foglio =
   | { k: 'magazzino'; id?: ID }
   | { k: 'mobile'; id?: ID; magazzinoId?: ID; daMondo?: boolean }
-  | { k: 'scatola'; id?: ID; vanoId?: ID; dentroScatolaId?: ID; scritta?: string; posizione?: { x: number; profondita: number } | { sopraId: ID }; daMondo?: boolean }
+  | { k: 'scatola'; id?: ID; vanoId?: ID; dentroScatolaId?: ID; scritta?: string; posizione?: { x: number; profondita: number } | { sopraId: ID }; daMondo?: boolean; /** si parte dal campo per aggiungere cose dentro */ aggiungi?: boolean }
   | { k: 'oggetto'; id?: ID; vanoId?: ID; scatolaId?: ID; posizione?: { x: number; profondita: number }; daMondo?: boolean }
-  /** il contenuto di una scatola, aperto sopra il 3D */
-  | { k: 'contenuto'; id: ID; inMondo?: boolean; aggiungi?: boolean }
   /** cosa c'è in un cassetto o su un pannello (lì le cose non si dispongono nel 3D: basta l'elenco) */
-  | { k: 'elenco'; vanoId: ID };
+  | { k: 'elenco'; vanoId: ID; aggiungi?: boolean };
 
 type Scheda = 'cerca' | 'esplora' | 'altro';
 
@@ -28,9 +26,12 @@ export const nav = $state({
   avviso: '' as string,
   q: '' as string, // testo della ricerca (resta quando si torna indietro)
   /** elemento da selezionare nel mondo 3D (dopo averlo creato da lì) */
-  selezione3d: null as null | { id: ID },
-  domanda: null as null | { testo: string; si: string; pericolo: boolean; risolvi: (ok: boolean) => void },
+  selezione3d: null as null | { id: ID; sposta?: boolean },
+  domanda: null as null | { testo: string; si: string; pericolo: boolean; no: string; risolvi: (ok: boolean) => void },
 });
+
+/** La scheda aperta: sa dire se c'è qualcosa di non salvato (vedi Scheda.svelte). */
+export const guardia: { attuale: null | { sporca: () => boolean; salva: () => Promise<boolean>; chiedi: () => Promise<boolean> } } = { attuale: null };
 
 export const vistaCorrente = () => nav.pila[nav.pila.length - 1];
 
@@ -55,6 +56,12 @@ export function installaIndietro() {
       nav.pila = [{ k: schedaInAttesa }]; nav.foglio = null; nav.sotto = []; schedaInAttesa = null; scrollTo(0, 0);
       return;
     }
+    // tasto "indietro" con modifiche non salvate: si resta nella scheda e si chiede
+    if (nav.foglio && guardia.attuale?.sporca() && !dopo) {
+      spingi();
+      if (!nav.domanda) void chiudi();
+      return;
+    }
     const obiettivo = dCorrente();
     while (profondita() > obiettivo) {
       if (nav.foglio) { nav.foglio = null; nav.sotto = []; } else nav.pila.pop();
@@ -76,17 +83,24 @@ export function apri(f: Foglio) {
   if (!giaAperto) spingi();
 }
 /** Apre un foglio sopra quello attuale: chiudendolo si torna a quello di sotto. */
-export function apriSopra(f: Foglio) {
+export async function apriSopra(f: Foglio) {
+  // ciò che si stava cambiando nella scheda sotto si salva prima di aprirne un'altra
+  if (guardia.attuale?.sporca() && !(await guardia.attuale.salva())) return;
   if (nav.foglio) { nav.sotto.push(nav.foglio); nav.foglio = f; } else apri(f);
 }
-export function chiudi() {
+export async function chiudi() {
+  if (guardia.attuale && !(await guardia.attuale.chiedi())) return;
+  guardia.attuale = null;
   if (nav.sotto.length) { nav.foglio = nav.sotto.pop()!; return; }
   if (nav.foglio) torna(1);
 }
+/** Da fare appena la scheda che si sta chiudendo è chiusa. */
+export function alTermine(f: () => void) { dopo = f; }
 /** Chiude il foglio e poi apre una nuova schermata (es. il mobile appena creato). */
-export function chiudiEVai(v: Vista) { dopo = () => vai(v); if (nav.foglio) torna(1); else eseguiDopo(); }
+export function chiudiEVai(v: Vista) { guardia.attuale = null; dopo = () => vai(v); if (nav.foglio) torna(1); else eseguiDopo(); }
 /** Dopo un'eliminazione: chiude il foglio e torna indietro dalla schermata dell'elemento eliminato. */
 export function chiudiETorna() {
+  guardia.attuale = null;
   if (nav.sotto.length) { nav.foglio = nav.sotto.pop()!; return; }
   torna(nav.foglio ? 2 : 1);
 }
@@ -98,11 +112,12 @@ export function scheda(k: Scheda) {
 }
 
 /** Chiude tutti i fogli aperti. */
-export function chiudiTutto() { nav.sotto = []; if (nav.foglio) torna(1); }
+export function chiudiTutto() { guardia.attuale = null; nav.sotto = []; if (nav.foglio) torna(1); }
 
 /** "Taglia": la scatola o l'oggetto restano in mano finché non si tocca nel 3D dove metterli
  *  (anche in un altro magazzino). Se non si è già nel 3D, si apre il magazzino `magId`. */
-export function tagliaPer(tipo: 'scatola' | 'oggetto', id: ID, magId?: ID) {
+export async function tagliaPer(tipo: 'scatola' | 'oggetto', id: ID, magId?: ID) {
+  if (guardia.attuale?.sporca() && !(await guardia.attuale.salva())) return;
   nav.appunti = { tipo, id };
   const v = vistaCorrente();
   if (v.k === 'magazzino' || !magId) { chiudiTutto(); return; }
@@ -118,8 +133,8 @@ export function avvisa(testo: string) {
 }
 
 /** Finestra di conferma dentro l'app (al posto di confirm(), più leggibile e sempre disponibile). */
-export function chiedi(testo: string, si = 'Conferma', pericolo = true): Promise<boolean> {
+export function chiedi(testo: string, si = 'Conferma', pericolo = true, no = 'Annulla'): Promise<boolean> {
   return new Promise((risolvi) => {
-    nav.domanda = { testo, si, pericolo, risolvi: (ok) => { nav.domanda = null; risolvi(ok); } };
+    nav.domanda = { testo, si, pericolo, no, risolvi: (ok) => { nav.domanda = null; risolvi(ok); } };
   });
 }

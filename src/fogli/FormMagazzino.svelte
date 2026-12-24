@@ -1,12 +1,17 @@
 <script lang="ts">
   // Editor del magazzino: misure, soffitto, pavimento, muri, porte, finestre e saracinesche.
+  import Scheda from '../components/Scheda.svelte';
+  import Sezione from '../components/Sezione.svelte';
+  import Misure from '../components/Misure.svelte';
+  import Contatore from '../components/Contatore.svelte';
+  import Scelte from '../components/Scelte.svelte';
   import Icona from '../components/Icona.svelte';
   import Pianta from '../components/Pianta.svelte';
   import Vista3D from '../components/Vista3DPigra.svelte';
   import VistaMuro from '../components/VistaMuro.svelte';
   import { mag, uid, salvaMagazzino, eliminaMagazzino, contenutoMagazzino, mobiliDi, S } from '../lib/store.svelte';
   import { DIM_MAGAZZINO, TIPI_APERTURA, lunghezzaMuro } from '../lib/geometria';
-  import { chiudi, chiudiETorna, avvisa, chiudiEVai, chiedi } from '../lib/nav.svelte';
+  import { chiudiETorna, avvisa, vai, chiedi, alTermine } from '../lib/nav.svelte';
   import type { Apertura, Lato, Magazzino, TipoApertura } from '../lib/types';
   let { id }: { id?: string } = $props();
   const esistente = mag(id);
@@ -38,15 +43,6 @@
   const TIPI = Object.keys(TIPI_APERTURA) as TipoApertura[];
   const sel = $derived(aperture.find((a) => a.id === selezionata));
 
-  function nuova(tipo: TipoApertura) {
-    const t = TIPI_APERTURA[tipo];
-    const lato: Lato = 'sotto';
-    const L = lunghezzaMuro(anteprima, lato);
-    const a: Apertura = { id: uid(), tipo, lato, pos: Math.max(0, Math.round((L - t.l) / 2)), larghezza: t.l, altezza: t.h, quota: t.quota };
-    if (tipo.startsWith('porta')) a.cardini = 'sinistra';
-    aperture.push(a);
-    selezionata = a.id;
-  }
   function cambiaTipo(a: Apertura, tipo: TipoApertura) {
     const t = TIPI_APERTURA[tipo], prima = TIPI_APERTURA[a.tipo];
     a.tipo = tipo;
@@ -66,8 +62,6 @@
   };
 
 
-  const PASSI = ['Misure', 'Porte e finestre', 'Aspetto'] as const;
-  let passo = $state(0);
   // tocco su un muro della pianta: nuova porta lì (poi si cambia tipo e misure)
   function suMuro(lato: Lato, pos: number) {
     const t = TIPI_APERTURA['porta-legno'];
@@ -77,14 +71,13 @@
     selezionata = a.id;
   }
 
-  async function salva(e: SubmitEvent) {
-    e.preventDefault();
-    if (!nome.trim()) { errore = 'Serve un nome.'; return; }
-    try {
-      await salvaMagazzino({ ...anteprima, nome: nome.trim(), note: note.trim() || undefined, creato: esistente?.creato ?? Date.now() });
-      if (esistente) chiudi(); else chiudiEVai({ k: 'magazzino', id: idMag });
-    } catch (err) { errore = (err as Error).message; }
+  const stato = $derived(JSON.stringify([nome, note, larghezzaM, profonditaM, altezzaM, pavimento, materialeMuri, aperture]));
+  async function salva() {
+    if (!nome.trim()) throw new Error('Serve un nome.');
+    await salvaMagazzino({ ...anteprima, nome: nome.trim(), note: note.trim() || undefined, creato: esistente?.creato ?? Date.now() });
   }
+  function dopo() { if (!esistente) alTermine(() => vai({ k: 'magazzino', id: idMag })); }
+  let apMisure = $state(!esistente), apPorte = $state(false), apAspetto = $state(false), apNote = $state(false);
   async function elimina() {
     if (!esistente) return;
     const c = contenutoMagazzino(esistente.id);
@@ -94,104 +87,77 @@
     const msg = vuoto ? `Eliminare ${esistente.nome}?`
       : `Eliminare ${esistente.nome} con tutto quello che contiene?\n\n${cosa.join(', ')}.\n\nNon si può annullare: se servisse, fai prima un backup.`;
     if (!(await chiedi(msg, 'Elimina tutto'))) return;
-    try { await eliminaMagazzino(esistente.id); chiudiETorna(); avvisa('Magazzino eliminato'); }
-    catch (err) { errore = (err as Error).message; }
+    await eliminaMagazzino(esistente.id); chiudiETorna(); avvisa('Magazzino eliminato');
   }
   const muroDi = (l: Lato) => ({ sopra: 'in alto', sotto: 'in basso', sinistra: 'a sinistra', destra: 'a destra' })[l];
 </script>
 
-<form onsubmit={salva}>
-  <h2 class="titolo">{esistente ? 'Modifica magazzino' : 'Nuovo magazzino'}</h2>
-  <div class="passi">
-    {#each PASSI as p, i}<button type="button" class:on={passo === i} class:fatto={passo > i} onclick={() => (passo = i)}><b>{i + 1}</b> {p}</button>{/each}
-  </div>
-  {#if errore}<div class="errore">{errore}</div>{/if}
+<Scheda etichetta="Magazzino" icona="magazzino" bind:nome segnaposto="Nome: es. Garage" {stato} nuovo={!esistente} pronta={!!nome.trim()} bind:errore onsalva={salva} {dopo} onelimina={elimina} nomeElimina="magazzino"
+  sotto={esistente ? `${mobiliDi(esistente.id).length} mobili` : 'Poi, nella mappa, aggiungi mobili, scatole e oggetti'}>
 
-  {#if passo === 0}
-    <label class="campo"><span>Nome</span><input bind:value={nome} placeholder="es. Garage, Capannone, Cantina" /></label>
-    <p class="guida">Misure interne, da muro a muro. Basta una misura indicativa.</p>
-    <div class="riga-campi">
-      <label class="campo"><span>Larghezza (m)</span><input type="number" inputmode="decimal" step="0.1" min="1" bind:value={larghezzaM} /></label>
-      <label class="campo"><span>Profondità (m)</span><input type="number" inputmode="decimal" step="0.1" min="1" bind:value={profonditaM} /></label>
-      <label class="campo"><span>Soffitto (m)</span><input type="number" inputmode="decimal" step="0.1" min="1.5" bind:value={altezzaM} /></label>
-    </div>
-    <div class="card" style="padding:6px;margin-bottom:14px"><Pianta magazzinoId={idMag} magazzino={anteprima} altezzaMax="34vh" /></div>
-  {:else if passo === 1}
-    <p class="guida"><b>Tocca un muro</b> dove c'è una porta o una finestra. Trascinala per spostarla, toccala per cambiarla.</p>
-    <div class="scelte" style="margin-bottom:8px">
-      <button type="button" class:on={vista === 'pianta'} onclick={() => (vista = 'pianta')}>Pianta</button>
-      <button type="button" class:on={vista === '3d'} onclick={() => (vista = '3d')}>Controlla in 3D</button>
-    </div>
-    <div class="card" style="padding:6px;margin-bottom:14px">
-      {#if vista === '3d'}<Vista3D magazzinoId={idMag} magazzino={anteprima} altezza="40vh" />
+  <Sezione icona="righello" titolo="Misure" riass="{larghezzaM} × {profonditaM} × {altezzaM} m" bind:aperta={apMisure}>
+    <Misure l={larghezzaM} p={profonditaM} h={altezzaM} unita="m" passo={0.1} onset={(k, v) => { const n = v ?? 1; if (k === 'l') larghezzaM = n; else if (k === 'p') profonditaM = n; else altezzaM = n; }} />
+    <p class="nota">Misure interne, da muro a muro.</p>
+    <div class="dis"><Pianta magazzinoId={idMag} magazzino={anteprima} altezzaMax="30vh" /></div>
+  </Sezione>
+
+  <Sezione icona="porta" titolo="Porte e finestre" riass={aperture.length ? String(aperture.length) : 'nessuna'} bind:aperta={apPorte}>
+    <p class="nota" style="margin:0 0 10px"><b>Tocca un muro</b> dove c'è una porta o una finestra. Trascinala per spostarla, toccala per cambiarla.</p>
+    <Scelte voci={[['pianta', 'Pianta'], ['3d', '3D']]} valore={vista} onscegli={(k) => (vista = k)} />
+    <div class="dis">
+      {#if vista === '3d'}<Vista3D magazzinoId={idMag} magazzino={anteprima} altezza="38vh" />
       {:else}
-        <Pianta magazzinoId={idMag} magazzino={anteprima} evidApertura={selezionata ?? undefined} altezzaMax="40vh"
+        <Pianta magazzinoId={idMag} magazzino={anteprima} evidApertura={selezionata ?? undefined} altezzaMax="38vh"
           onmuro={suMuro} onapertura={(x) => (selezionata = x)} onspostaApertura={(x, pos) => { const a = aperture.find((q) => q.id === x); if (a) { a.pos = pos; selezionata = x; } }} />
       {/if}
     </div>
-
-    {#if sel}
-      <div class="card" style="padding:14px 14px 4px;margin-bottom:14px;border:2px solid var(--accent)">
-        <div class="campo"><span>Che cos'è</span>
-          <div class="scelte scorri">{#each TIPI as t}<button type="button" class:on={sel.tipo === t} onclick={() => cambiaTipo(sel, t)}>{TIPI_APERTURA[t].nome}</button>{/each}</div>
-        </div>
-        <div class="riga-campi">
-          <label class="campo"><span>Larghezza cm</span><input type="number" inputmode="numeric" bind:value={sel.larghezza} /></label>
-          <label class="campo"><span>Altezza cm</span><input type="number" inputmode="numeric" bind:value={sel.altezza} /></label>
-          <label class="campo"><span>Da terra cm</span><input type="number" inputmode="numeric" bind:value={sel.quota} /></label>
-        </div>
-        {#if problema(sel)}<div class="errore">{problema(sel)}</div>{/if}
-        <VistaMuro magazzino={anteprima} lato={sel.lato} evid={sel.id} onapertura={(x) => (selezionata = x)} />
-        <details class="extra" style="margin-top:8px">
-          <summary>Posizione precisa e cardini</summary>
-          <div class="campo"><span>Su quale muro</span>
-            <div class="scelte">{#each LATI as l}<button type="button" class:on={sel.lato === l.k} onclick={() => { sel.lato = l.k; centra(sel); }}>{l.t}</button>{/each}</div>
-          </div>
-          <div class="riga-campi">
-            <label class="campo"><span>Distanza dall'angolo {sel.lato === 'sinistra' || sel.lato === 'destra' ? "(dall'alto)" : '(da sinistra)'} cm</span><input type="number" inputmode="numeric" bind:value={sel.pos} /></label>
-            <button type="button" class="btn piccolo" style="align-self:flex-end;margin-bottom:14px" onclick={() => centra(sel)}>Al centro</button>
-          </div>
-          {#if sel.tipo === 'porta-legno' || sel.tipo === 'porta-metallo' || sel.tipo === 'porta-vetro'}
-            <div class="scelte">
-              <button type="button" class:on={(sel.cardini ?? 'sinistra') === 'sinistra'} onclick={() => (sel.cardini = 'sinistra')}>Cardini a sinistra</button>
-              <button type="button" class:on={sel.cardini === 'destra'} onclick={() => (sel.cardini = 'destra')}>Cardini a destra</button>
+    <div class="aperture">
+      {#each aperture as a (a.id)}
+        <div class="ap" class:sel={selezionata === a.id}>
+          <button type="button" class="riga-ap" onclick={() => (selezionata = selezionata === a.id ? null : a.id)}>
+            <Icona n={TIPI_APERTURA[a.tipo].porta ? (a.tipo === 'saracinesca' || a.tipo === 'basculante' ? 'saracinesca' : 'porta') : 'finestra'} s={20} />
+            <span><b>{TIPI_APERTURA[a.tipo].nome}</b><small>Muro {muroDi(a.lato)} · {a.larghezza} × {a.altezza} cm{a.quota ? ` · da terra ${a.quota}` : ''}</small></span>
+            <Icona n={selezionata === a.id ? 'su' : 'giu'} s={18} />
+          </button>
+          {#if problema(a)}<div class="errore">{problema(a)}</div>{/if}
+          {#if sel && sel.id === a.id}
+            <div class="dett">
+              <Scelte titolo="Tipo" scorri voci={TIPI.map((t) => [t, TIPI_APERTURA[t].nome] as const)} valore={sel.tipo} onscegli={(t) => cambiaTipo(sel, t)} />
+              <Misure l={sel.larghezza} p={sel.quota} h={sel.altezza} nomi={{ p: 'Da terra' }} onset={(k, v) => { if (k === 'l') sel.larghezza = v ?? 80; else if (k === 'p') sel.quota = v ?? 0; else sel.altezza = v ?? 100; }} />
+              <div style="margin:10px 0"><VistaMuro magazzino={anteprima} lato={sel.lato} evid={sel.id} onapertura={(x) => (selezionata = x)} /></div>
+              <Scelte titolo="Su quale muro" voci={LATI.map((l) => [l.k, l.t] as const)} valore={sel.lato} onscegli={(l) => { sel.lato = l; centra(sel); }} />
+              <div class="riga-c"><span>Distanza dall'angolo<small>{sel.lato === 'sinistra' || sel.lato === 'destra' ? "dall'alto" : 'da sinistra'}, cm</small></span><Contatore nome="Distanza dall'angolo" valore={Math.round(sel.pos)} onset={(v) => (sel.pos = v)} /></div>
+              {#if sel.tipo === 'porta-legno' || sel.tipo === 'porta-metallo' || sel.tipo === 'porta-vetro'}
+                <Scelte titolo="Cardini" voci={[['sinistra', 'A sinistra'], ['destra', 'A destra']]} valore={sel.cardini ?? 'sinistra'} onscegli={(k) => (sel.cardini = k)} />
+              {/if}
+              <div class="azioni"><button type="button" class="btn piccolo" onclick={() => centra(sel)}>Al centro</button><button type="button" class="btn piccolo pericolo" onclick={() => togli(sel.id)}>Togli</button></div>
             </div>
           {/if}
-        </details>
-        <div class="azioni" style="margin-bottom:12px">
-          <button type="button" class="btn piccolo" onclick={() => (selezionata = null)}>Fatto</button>
-          <button type="button" class="btn piccolo pericolo" onclick={() => togli(sel.id)}>Togli</button>
         </div>
-      </div>
-    {/if}
-
-    <div class="card">
-      {#each aperture as a (a.id)}
-        <button type="button" class="riga" onclick={() => (selezionata = selezionata === a.id ? null : a.id)} style={selezionata === a.id ? 'background:var(--accent-soft)' : ''}>
-          <span class="ico-tondo"><Icona n={TIPI_APERTURA[a.tipo].porta ? (a.tipo === 'saracinesca' || a.tipo === 'basculante' ? 'saracinesca' : 'porta') : 'finestra'} /></span>
-          <span class="testo">
-            <div class="t1">{TIPI_APERTURA[a.tipo].nome}</div>
-            <div class="t2">Muro {muroDi(a.lato)} · {a.larghezza}×{a.altezza} cm{a.quota ? ` · da terra ${a.quota}` : ''}</div>
-            {#if problema(a)}<div class="t2" style="color:var(--danger);white-space:normal">{problema(a)}</div>{/if}
-          </span>
-        </button>
-      {:else}
-        <div class="vuoto">Nessuna porta o finestra. Tocca un muro nella pianta per aggiungerla.</div>
       {/each}
     </div>
-  {:else}
-    <div class="campo"><span>Pavimento</span><div class="scelte">{#each PAVIMENTI as p}<button type="button" class:on={pavimento === p} onclick={() => (pavimento = p)}>{p}</button>{/each}</div></div>
-    <div class="campo"><span>Muri</span><div class="scelte">{#each MURI as m}<button type="button" class:on={materialeMuri === m} onclick={() => (materialeMuri = m)}>{m}</button>{/each}</div></div>
-    <div class="card" style="padding:6px;margin-bottom:14px"><Vista3D magazzinoId={idMag} magazzino={anteprima} altezza="34vh" /></div>
-    <label class="campo"><span>Note (facoltative)</span><textarea bind:value={note} placeholder="es. indirizzo, dove sono le chiavi"></textarea></label>
-  {/if}
+  </Sezione>
 
-  <div class="azioni fondo">
-    {#if passo > 0}<button type="button" class="btn" onclick={() => (passo -= 1)}>Indietro</button>{/if}
-    {#if passo < 2}<button type="button" class="btn {esistente ? '' : 'primario'}" onclick={() => (passo += 1)}>Avanti</button>{/if}
-    {#if esistente || passo === 2}<button type="submit" class="btn primario">Salva</button>{/if}
-  </div>
-  {#if !esistente && passo < 2}<button type="submit" class="btn largo" style="margin-top:8px">Salva così</button>{/if}
-  {#if esistente}<button type="button" class="btn pericolo largo" style="margin-top:8px" onclick={elimina}>Elimina magazzino</button>{/if}
-</form>
+  <Sezione icona="pennello" titolo="Aspetto" riass="{pavimento}, {materialeMuri}" bind:aperta={apAspetto}>
+    <Scelte titolo="Pavimento" voci={PAVIMENTI.map((k) => [k, k[0].toUpperCase() + k.slice(1)] as const)} valore={pavimento} onscegli={(k) => (pavimento = k)} />
+    <Scelte titolo="Muri" voci={MURI.map((k) => [k, k[0].toUpperCase() + k.slice(1)] as const)} valore={materialeMuri} onscegli={(k) => (materialeMuri = k)} />
+    <div class="dis"><Vista3D magazzinoId={idMag} magazzino={anteprima} altezza="32vh" /></div>
+  </Sezione>
 
+  <Sezione icona="nota" titolo="Note" riass={note.trim().split('\n')[0]} bind:aperta={apNote}>
+    <label class="campo"><textarea bind:value={note} aria-label="Note" placeholder="es. indirizzo, dove sono le chiavi"></textarea></label>
+  </Sezione>
+</Scheda>
+
+<style>
+  .dis { border: 1px solid var(--line); border-radius: 14px; padding: 4px; overflow: hidden; margin-top: 10px; }
+  .aperture { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .ap { background: var(--bg); border-radius: 12px; border: 2px solid transparent; }
+  .ap.sel { border-color: var(--accent); }
+  .ap .errore { margin: 0 10px 10px; }
+  .riga-ap { width: 100%; display: flex; align-items: center; gap: 10px; border: 0; background: none; color: var(--ink); text-align: left; padding: 10px 12px; }
+  .riga-ap span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .riga-ap b { font-weight: 650; font-size: 16px; }
+  .riga-ap small { color: var(--ink2); font-size: 13px; }
+  .dett { padding: 4px 14px 14px; }
+</style>

@@ -1,8 +1,15 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy } from 'svelte';
+  import Scheda from '../components/Scheda.svelte';
+  import Sezione from '../components/Sezione.svelte';
+  import Misure from '../components/Misure.svelte';
+  import Contatore from '../components/Contatore.svelte';
+  import Scelte from '../components/Scelte.svelte';
+  import Icona from '../components/Icona.svelte';
+  import Foto from '../components/Foto.svelte';
   import FotoInput from '../components/FotoInput.svelte';
   import { ogg, scat, uid, salvaOggetto, eliminaOggetto, eliminaFoto, soloElenco, magazzinoDi, vano, mob, doveBreve } from '../lib/store.svelte';
-  import { chiudi, avvisa, chiedi, apriSopra, nav, tagliaPer } from '../lib/nav.svelte';
+  import { chiudiETorna, chiudiTutto, avvisa, chiedi, nav, tagliaPer } from '../lib/nav.svelte';
   import { FORME_OGGETTO, formaOggetto } from '../lib/geometria';
   import SceltaColore from '../components/SceltaColore.svelte';
   import { CATALOGO, CATEGORIE, cercaModelli, cercabilePredefinito, type Categoria } from '../lib/catalogo';
@@ -23,7 +30,7 @@
   let colore = $state<string | undefined>(es?.colore);
   // nei cassetti, sui pannelli e nelle scatole le cose non si disegnano: forma e misure non servono
   const sciolto = !(es ? es.scatolaId : scatolaId) && !soloElenco(es ? es.vanoId : vanoId);
-  const fm = $derived(formaOggetto({ forma: forma ?? 'cubo', misure: mL && mP && mH ? { l: mL, p: mP, h: mH } : undefined }));
+  const fm = $derived(formaOggetto({ modello, forma: forma ?? 'cubo', misure: mL && mP && mH ? { l: mL, p: mP, h: mH } : undefined }));
   function scegliForma(k: string) {
     // da un oggetto del catalogo a una forma base: si ripartono dalle misure tipiche
     if (modello) { modello = undefined; mL = mP = mH = undefined; }
@@ -38,6 +45,7 @@
   const trovati = $derived(cercaModelli(cercaCat, cercaCat.trim() ? undefined : categoria === 'forme' ? undefined : categoria));
   const mostrati = $derived(tutti || cercaCat.trim() ? trovati.slice(0, 120) : trovati.slice(0, 18));
   function scegliModello(k: string) {
+    apTipo = false; apMisure = true;
     const m = CATALOGO[k], prima = mod;
     // il nome: quello del catalogo, se non ne è già stato scritto un altro
     if (!nome.trim() || nome.trim() === prima?.nome) nome = m.nome;
@@ -59,11 +67,8 @@
   let errore = $state('');
   let fotoIniziale = es?.fotoId;
   let salvato = false;
-  let campoNome: HTMLInputElement;
 
   const sc0 = scat(es ? es.scatolaId : scatolaId);
-  // "Aspetto nel 3D" aperto solo per un oggetto nuovo: dopo resta come l'utente lo lascia
-  const aspettoAperto = !es;
   // a terra (o appeso al muro): si può dire a che altezza sta (caldaia, quadro elettrico…)
   const aTerra = !(es ? es.scatolaId : scatolaId) && mob(vano(es ? es.vanoId : vanoId)?.mobileId)?.tipo === 'pavimento';
   let quota = $state<number | undefined>(es?.quota);
@@ -78,7 +83,7 @@
         : forma && mL && mL > 0 ? (unaMisura ? { l: Math.round(mL), p: Math.round(mL), h: Math.round(mL) } : { l: Math.round(mL), p: Math.round(tondo ? mL : mP || mL), h: Math.round(mH || mL) }) : undefined,
       quota: aTerra && quota && quota > 0 ? Math.round(quota) : undefined,
       cercabile: cercabile === cercabilePredefinito(modello) ? undefined : cercabile,
-      rotazione: es?.rotazione, rotX: es?.rotX, rotZ: es?.rotZ,
+      rotazione: rot || undefined, rotX: rotX || undefined, rotZ: rotZ || undefined,
       sacco: !modello && sacco ? true : undefined, colore: colore || undefined, paroleChiave: paroleChiave.trim() || undefined,
       note: note.trim() || undefined, fotoId,
       scatolaId: es ? es.scatolaId : scatolaId, vanoId: es ? es.vanoId : scatolaId ? undefined : vanoId,
@@ -88,148 +93,105 @@
     return idOgg;
   }
 
-  async function salva(e: SubmitEvent) {
-    e.preventDefault();
-    try {
-      const nuovoId = await registra(); salvato = true; chiudi();
-      if (!es) { avvisa(`Aggiunto "${nome.trim()}"`); if (daMondo && sciolto) nav.selezione3d = { id: nuovoId }; }
-    }
-    catch (err) { errore = (err as Error).message; }
-  }
+  // ---- posizione: gira e corica, come nella mappa ----
+  let rot = $state<0 | 90 | 180 | 270>(es?.rotazione ?? 0), rotX = $state<0 | 90 | 180 | 270>(es?.rotX ?? 0), rotZ = $state<0 | 90 | 180 | 270>(es?.rotZ ?? 0);
+  const gira = () => { rot = ((rot + 90) % 360) as typeof rot; };
+  const corica = () => { const n = ((rotX ? 1 : rotZ ? 2 : 0) + 1) % 3; rotX = n === 1 ? 90 : 0; rotZ = n === 2 ? 90 : 0; };
+
+  const stato = $derived(JSON.stringify([nome, quantita, forma, modello, mL, mP, mH, sacco, colore, cercabile, paroleChiave, note, fotoId, quota, rot, rotX, rotZ]));
+  let nuovoId = '';
+  async function salva() { nuovoId = await registra(); salvato = true; }
+  function dopo() { if (!es) { avvisa(`Aggiunto "${nome.trim()}"`); if (daMondo && sciolto) nav.selezione3d = { id: nuovoId }; } }
   async function elimina() {
     if (!es || !(await chiedi(`Eliminare "${es.nome}"?`, 'Elimina'))) return;
-    try { await eliminaOggetto(es.id); salvato = true; chiudi(); avvisa('Oggetto eliminato'); }
-    catch (err) { errore = (err as Error).message; }
+    await eliminaOggetto(es.id); salvato = true;
+    if (nav.sotto.length) chiudiETorna(); else chiudiTutto();
+    avvisa('Oggetto eliminato');
   }
+  // sezioni aperte: per una cosa nuova si parte da "Tipo", che riempie anche nome e misure
+  let apTipo = $state(!es), apMisure = $state(false), apAspetto = $state(false), apPos = $state(false), apNote = $state(false), apCerca = $state(false);
+  const nomeTipo = $derived(mod ? mod.nome : forma ? FORME_OGGETTO[forma].nome : 'da scegliere');
+  const unita = $derived(quantita ?? 1);
   onDestroy(() => { if (!salvato && fotoId && fotoId !== fotoIniziale) eliminaFoto(fotoId); });
 </script>
 
-<form onsubmit={salva}>
-  <h2 class="titolo">{es ? 'Oggetto' : 'Nuovo oggetto'}</h2>
-  {#if errore}<div class="errore">{errore}</div>{/if}
+<Scheda etichetta="Oggetto" bind:nome segnaposto="Nome dell'oggetto" {stato} nuovo={!es} pronta={!!nome.trim()} bind:errore onsalva={salva} {dopo} onelimina={elimina} nomeElimina="oggetto"
+  sotto={es ? doveBreve(es.id) : sc0 ? `Nella scatola ${sc0.numero}${sc0.scritta ? ` · ${sc0.scritta}` : ''}` : aTerra ? 'A terra' : daMondo ? 'Dove hai toccato' : ''}>
+  {#snippet tessera()}
+    <button type="button" class="tessera" onclick={() => (apNote = true)} aria-label="Foto">{#if fotoId}<Foto id={fotoId} alt="Foto" />{:else}<Icona n="oggetto" s={26} />{/if}</button>
+  {/snippet}
 
-  <!-- quello che conta: foto, nome, quantità -->
-  <div class="testa-ogg">
-    <FotoInput bind:fotoId compatta />
-    <div class="nome-qta">
-      <input class="nome" bind:this={campoNome} bind:value={nome} placeholder="es. Trapano Bosch" autocapitalize="sentences" aria-label="Nome" />
-      <div class="qta"><span>Quantità</span>
-        <button type="button" aria-label="Meno" onclick={() => (quantita = quantita && quantita > 2 ? quantita - 1 : undefined)}>−</button>
-        <b>{quantita ?? 1}</b>
-        <button type="button" aria-label="Più" onclick={() => (quantita = (quantita ?? 1) + 1)}>+</button>
-      </div>
-    </div>
-  </div>
+  <div class="qta"><b>Quantità</b><Contatore nome="Quantità" min={1} valore={unita} onset={(v) => (quantita = v > 1 ? v : undefined)} /></div>
 
-  <!-- dove sta: si legge, non si compila -->
-  {#if es || sc0}
-    <div class="riga-dove">
-      <div class="dove-t"><small>DOVE</small><span>{es ? doveBreve(es.id) : `Nella scatola ${sc0!.numero}${sc0!.scritta ? ` · ${sc0!.scritta}` : ''}`}</span></div>
-      {#if es}<button type="button" class="btn piccolo" onclick={() => tagliaPer('oggetto', es.id, magazzinoDi(es.id))}>Sposta</button>{/if}
-    </div>
-  {/if}
-
-  <label class="campo"><span>Note</span><textarea bind:value={note} placeholder="es. olio cambiato a marzo"></textarea></label>
-
-  <!-- aspetto nel 3D: si sceglie una volta, poi resta chiuso -->
   {#if sciolto}
-    <details class="extra" open={aspettoAperto}>
-      <summary>Aspetto nel 3D <span class="riass">{mod ? mod.nome : forma ? FORME_OGGETTO[forma].nome : 'cubetto di 10 cm'}</span></summary>
-    <div class="campo"><span>Cos'è</span>
-      {#if mod}
-        <div class="scelto"><b>{mod.nome}</b><button type="button" class="btn piccolo" onclick={togliModello}>Cambia</button></div>
-        <div class="misure">
-          <label><small>Largo</small><input type="number" inputmode="numeric" min="1" bind:value={mL} /></label>
-          <label><small>Profondo</small><input type="number" inputmode="numeric" min="1" bind:value={mP} /></label>
-          <label><small>Alto</small><input type="number" inputmode="numeric" min="1" bind:value={mH} /><small>cm</small></label>
-        </div>
-        <small class="nota">Misure tipiche {mod.l} × {mod.p} × {mod.h} cm: cambiale come vuoi, anche una sola (es. solo la lunghezza).</small>
+    <Sezione icona="cubo" titolo="Tipo" riass={nomeTipo} bind:aperta={apTipo}>
+      {#if mod}<div class="scelto"><b>{mod.nome}</b><button type="button" class="btn piccolo" onclick={togliModello}>Cambia</button></div>
       {:else}
-        {#if !forma}<p class="suggerisci">Cerca cos'è (tosaerba, gomma, scopa…) o scegli una forma: nel 3D lo riconosci al volo.</p>{/if}
-        <input class="cerca-cat" type="search" bind:value={cercaCat} placeholder="Cerca: zappa, tubo, damigiana, gomma…" aria-label="Cerca nel catalogo" />
+        <input class="cerca-cat" type="search" bind:value={cercaCat} placeholder="Cerca: zappa, tubo, damigiana, gomma…" aria-label="Cerca nel catalogo" onkeydown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
         {#if !cercaCat.trim()}
-          <div class="scelte scorri cat">
-            {#each CATEGORIE as c}<button type="button" class:on={categoria === c.k} onclick={() => { categoria = categoria === c.k ? undefined : c.k; tutti = false; }}>{c.nome}</button>{/each}
-            <button type="button" class:on={categoria === 'forme'} onclick={() => (categoria = categoria === 'forme' ? undefined : 'forme')}>Forme base</button>
-          </div>
+          <Scelte scorri voci={[...CATEGORIE.map((c) => [c.k, c.nome] as const), ['forme', 'Forme base'] as const]} valore={categoria} onscegli={(k) => { categoria = categoria === k ? undefined : k; tutti = false; }} />
         {/if}
         {#if categoria === 'forme' && !cercaCat.trim()}
-          <div class="scelte">
-            {#each Object.entries(FORME_OGGETTO) as [k, f]}<button type="button" class:on={forma === k} onclick={() => scegliForma(k)}>{f.nome}</button>{/each}
-          </div>
+          <Scelte voci={Object.entries(FORME_OGGETTO).map(([k, x]) => [k, x.nome] as const)} valore={forma} onscegli={scegliForma} />
+          {#if forma}<label class="interr"><span>È un sacco (morbido)</span><input type="checkbox" class="interruttore" bind:checked={sacco} /></label>{/if}
         {:else if categoria || cercaCat.trim()}
           <div class="modelli">
             {#each mostrati as x (x.k)}<button type="button" onclick={() => scegliModello(x.k)}>{x.nome}</button>{/each}
-            {#if !mostrati.length}<p class="nota">Non c'è: usa una forma base (sotto "Forme base") e dagli il nome che vuoi.</p>{/if}
+            {#if !mostrati.length}<p class="nota">Non c'è: usa una forma base e dagli il nome che vuoi.</p>{/if}
             {#if mostrati.length < trovati.length}<button type="button" class="altri" onclick={() => (tutti = true)}>Altri {trovati.length - mostrati.length}…</button>{/if}
           </div>
         {/if}
-        {#if forma}
-          <div class="misure">
-            {#if unaMisura}
-              <label><small>{forma === 'sfera' ? 'Diametro' : 'Lato'}</small><input type="number" inputmode="numeric" min="1" bind:value={mL} /><small>cm</small></label>
-            {:else}
-              <label><small>{tondo ? 'Diametro' : 'Largo'}</small><input type="number" inputmode="numeric" min="1" bind:value={mL} /></label>
-              {#if !tondo}<label><small>Profondo</small><input type="number" inputmode="numeric" min="1" bind:value={mP} /></label>{/if}
-              <label><small>Alto</small><input type="number" inputmode="numeric" min="1" bind:value={mH} /><small>cm</small></label>
-            {/if}
-          </div>
-          <small class="nota">{FORME_OGGETTO[forma].nome}: {fm.misure.l} × {fm.misure.p} × {fm.misure.h} cm</small>
-          <label class="interruttore-riga"><input type="checkbox" bind:checked={sacco} /> È un sacco (morbido)</label>
-        {/if}
       {/if}
-      {#if aTerra && (mod?.quota || quota)}
-        <label class="campo" style="margin-top:12px"><span>Appeso al muro a (cm da terra)</span><input type="number" inputmode="numeric" min="0" bind:value={quota} style="max-width:140px" /></label>
-      {/if}
+    </Sezione>
+
+    <Sezione icona="righello" titolo="Misure" riass="{fm.misure.l} × {fm.misure.p} × {fm.misure.h} cm" bind:aperta={apMisure}>
+      <Misure l={mL} p={!modello && (unaMisura || tondo) ? null : mP} h={!modello && unaMisura ? null : mH} tipiche={mod ?? FORME_OGGETTO[forma ?? 'cubo'].misure}
+        nomi={!modello && (unaMisura || tondo) ? { l: forma === 'cubo' ? 'Lato' : 'Diametro' } : {}}
+        onset={(k, v) => { if (!modello && !forma) scegliForma('parallelepipedo'); if (k === 'l') mL = v; else if (k === 'p') mP = v; else mH = v; }} />
+      {#if mod}<p class="nota">Misure tipiche: {mod.l} × {mod.p} × {mod.h} cm. Cambiale come vuoi, anche una sola.</p>{/if}
+    </Sezione>
+
+    <Sezione icona="pennello" titolo="Aspetto" bind:aperta={apAspetto} riass={colore ? 'colore scelto' : 'colore automatico'}>
       <SceltaColore bind:valore={colore} />
-    </div>
-    </details>
+    </Sezione>
   {/if}
 
-  <!-- ricerca: di rado -->
-  <details class="extra" open={!!es?.paroleChiave}>
-    <summary>Ricerca <span class="riass">{cercabile ? (paroleChiave.trim() ? paroleChiave.trim() : 'compare') : 'non compare'}</span></summary>
-    <label class="interruttore-riga cerca"><input type="checkbox" bind:checked={cercabile} onchange={() => (cercaToccato = true)} />
-      <span>Compare nella ricerca<small>{cercabile ? '' : 'Si vede nel 3D ma non esce cercando (es. caldaia, pilastri)'}</small></span></label>
-    <label class="campo"><span>Altre parole per trovarlo</span><input bind:value={paroleChiave} placeholder="es. avvitatore, utensile, batteria" /></label>
-  </details>
+  {#if es || sciolto}
+    <Sezione icona="punto" titolo="Posizione" riass={es ? '' : quota ? `a ${quota} cm da terra` : ''} bind:aperta={apPos}>
+      <div class="azioni">
+        {#if es}<button type="button" class="btn" onclick={() => tagliaPer('oggetto', es.id, magazzinoDi(es.id))}><Icona n="croce" s={18} /> Sposta</button>{/if}
+        {#if sciolto}
+          <button type="button" class="btn" onclick={gira}><Icona n="gira" s={18} /> Gira{rot ? ` · ${rot}°` : ''}</button>
+          <button type="button" class="btn" onclick={corica}><Icona n="corica" s={18} /> Corica{rotX ? ' · in avanti' : rotZ ? ' · sul fianco' : ''}</button>
+        {/if}
+      </div>
+      {#if aTerra}
+        <div class="riga-c"><span>Appeso al muro, cm da terra<small>0 = appoggiato a terra</small></span><Contatore nome="Altezza da terra" valore={quota ?? 0} onset={(v) => (quota = v || undefined)} /></div>
+      {/if}
+    </Sezione>
+  {/if}
 
-  <div class="azioni">
-    <button type="button" class="btn" onclick={chiudi} style="flex:0 1 auto">Annulla</button>
-    <button type="submit" class="btn primario" disabled={!nome.trim()}>Salva</button>
-  </div>
-  {#if es}<button type="button" class="link-pericolo" onclick={elimina}>Elimina oggetto</button>{/if}
-</form>
+  <Sezione icona="nota" titolo="Foto e note" riass={note.trim().split('\n')[0]} bind:aperta={apNote}>
+    <FotoInput bind:fotoId />
+    <label class="campo"><span>Note</span><textarea bind:value={note} placeholder="es. olio cambiato a marzo"></textarea></label>
+  </Sezione>
+
+  <Sezione icona="cerca" titolo="Ricerca" riass={cercabile ? paroleChiave.trim() || 'compare' : 'non compare'} bind:aperta={apCerca}>
+    <label class="interr"><span>Compare nella ricerca<small>{cercabile ? '' : 'Si vede nel 3D ma non esce cercando (es. caldaia, pilastri)'}</small></span><input type="checkbox" class="interruttore" bind:checked={cercabile} onchange={() => (cercaToccato = true)} /></label>
+    <label class="campo"><span>Altre parole per trovarlo</span><input bind:value={paroleChiave} placeholder="es. avvitatore, utensile, batteria" /></label>
+  </Sezione>
+</Scheda>
 
 <style>
-  .testa-ogg { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px; }
-  .nome-qta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
-  .nome { font-size: 19px; font-weight: 650; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); width: 100%; box-sizing: border-box; }
-  .qta { display: flex; align-items: center; gap: 10px; color: var(--ink2); font-size: 15px; }
-  .qta span { margin-right: auto; }
-  .qta button { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--fill); color: var(--ink); font-size: 20px; }
-  .qta b { min-width: 24px; text-align: center; color: var(--ink); font-size: 17px; }
-  .riga-dove { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 14px; padding: 10px 12px; margin-bottom: 14px; box-shadow: var(--shadow); }
-  .dove-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .dove-t small { font-size: 11px; color: var(--ink2); letter-spacing: .05em; font-weight: 600; }
-  .riass { font-weight: 500; color: var(--ink2); margin-left: 6px; }
-  .link-pericolo { display: block; margin: 16px auto 0; border: 0; background: none; color: var(--danger, #b3261e); font-size: 15px; font-weight: 600; padding: 8px; }
-  .suggerisci { margin: 0 0 8px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-text); font-size: 14px; }
-  .misure { display: flex; gap: 8px; margin-top: 10px; }
-  .misure label { flex: 1; display: flex; align-items: center; gap: 6px; background: var(--fill); border-radius: 12px; padding: 6px 10px; }
-  .misure input { width: 100%; min-width: 0; border: 0; background: transparent; font: inherit; color: var(--ink); padding: 6px 0; }
-  .misure small, .nota { color: var(--ink2); font-size: 12px; }
-  .interruttore-riga { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-weight: 600; }
-  .interruttore-riga input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
-  .interruttore-riga.cerca { margin: 4px 0 16px; }
-  .interruttore-riga span { display: flex; flex-direction: column; }
-  .interruttore-riga small { font-weight: 400; color: var(--ink2); font-size: 13px; }
-  .scelto { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-text); }
-  .cerca-cat { width: 100%; margin-bottom: 8px; }
-  .scelte.cat { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  .scelte.cat button { flex: none; }
-  .modelli { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; margin-top: 8px; max-height: 260px; overflow-y: auto; }
-  .modelli button { padding: 10px 8px; border-radius: 12px; border: 0; background: var(--fill); color: var(--ink); font: inherit; font-size: 14px; text-align: left; line-height: 1.2; }
+  .tessera { flex: none; width: 52px; height: 52px; border: 0; padding: 0; border-radius: 15px; overflow: hidden; background: var(--accent-soft); color: var(--accent-text); display: grid; place-items: center; }
+  .tessera :global(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .qta { display: flex; align-items: center; justify-content: space-between; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 6px 8px 6px 16px; }
+  .qta b { font-size: 16.5px; font-weight: 650; }
+  .scelto { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-text); }
+  .cerca-cat { width: 100%; margin-bottom: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 12px; padding: 12px 14px; font-size: 17px; outline: 0; }
+  .cerca-cat:focus { border-color: var(--accent); }
+  .modelli { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+  .modelli button { padding: 11px 9px; border-radius: 12px; border: 0; background: var(--fill); color: var(--ink); font-size: 14.5px; text-align: left; line-height: 1.2; }
   .modelli button:active { background: var(--accent-soft); }
   .modelli .altri { color: var(--accent-text); font-weight: 600; }
   .modelli .nota { grid-column: 1 / -1; }

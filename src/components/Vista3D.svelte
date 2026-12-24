@@ -7,6 +7,7 @@
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { S, mag, mobiliDi, pavimentoDi, layoutPezzi } from '../lib/store.svelte';
   import { costruisciScena } from '../lib/scena3d';
+  import { Vista, paretiDi, pareteDi } from '../lib/visibilita';
   import type { Magazzino, Mobile } from '../lib/types';
 
   let {
@@ -32,19 +33,15 @@
   const scene = new THREE.Scene();
   let corrente: ReturnType<typeof costruisciScena> | null = null;
   let primaVolta = true;
+  let vistaOra: Vista | null = null;
+  let cose = new Map<THREE.Object3D, number>();
 
   function disegna() {
     if (!renderer || !corrente) return;
-    // muri tra la telecamera e il centro: trasparenti
-    const dir = new THREE.Vector3().subVectors(controls.target, camera.position).setY(0).normalize();
-    for (const w of corrente.muri) {
-      const davanti = w.normale.dot(dir) > 0.15;
-      for (const mt of w.materiali) {
-        const m = mt as THREE.MeshStandardMaterial;
-        const op = (m.userData.op as number) ?? 1;
-        m.opacity = davanti ? op * 0.12 : op; m.depthWrite = !davanti && op >= 1;
-      }
-    }
+    // si vede solo ciò che sta nella direzione in cui si guarda (stesse regole della mappa grande)
+    vistaOra!.aggiorna(camera.position, controls.target);
+    corrente.muri.forEach((w, i) => (w.mesh.visible = !vistaOra!.muri.has(i)));
+    for (const [n, parete] of cose) n.visible = !vistaOra!.cose.has(parete);
     renderer.render(scene, camera);
   }
 
@@ -70,6 +67,15 @@
       evidMobile: evidMobile ?? anteprima?.id, evidScatola, evidVano,
     });
     scene.add(corrente.radice);
+    corrente.radice.updateMatrixWorld(true);
+    vistaOra = new Vista(paretiDi(corrente.muri, corrente.W, corrente.P));
+    cose = new Map();
+    for (const [id, n] of corrente.nodi) {
+      // il mobile che si sta mettendo e le cose impilate o dentro altre restano come sono
+      if (id === anteprima?.id || id === evidMobile || id === pav?.id) continue;
+      if (!n.userData.nodoMobile && (n.parent?.userData.nodoMobile || S.oggetti.find((o) => o.id === id)?.posizione?.sopraId || S.scatole.find((o) => o.id === id)?.posizione?.sopraId)) continue;
+      cose.set(n, pareteDi(new THREE.Box3().setFromObject(n), vistaOra.pareti));
+    }
     if (primaVolta) {
       primaVolta = false;
       const { W, P, H } = corrente;

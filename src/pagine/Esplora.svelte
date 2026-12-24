@@ -17,9 +17,6 @@
 
 <header class="barra">
   <div class="titoli"><h1>Magazzini</h1></div>
-  {#if !S.modalitaSemplice}
-    <button class="icona-btn" onclick={() => apri({ k: 'magazzino' })} aria-label="Nuovo magazzino"><Icona n="piu" s={28} /></button>
-  {/if}
 </header>
 
 <div class="contenuto">
@@ -32,7 +29,7 @@
       </span>
     </button>
   {:else}
-    <div class="card"><div class="vuoto">Nessun magazzino. Tocca + in alto per crearne uno.</div></div>
+    <div class="card"><div class="vuoto">Nessun magazzino. Tocca + in basso per crearne uno.</div></div>
   {/each}
 
   {#if sp.scatole.length || sp.oggetti.length}
@@ -57,11 +54,13 @@
   {/if}
 
   {#if !S.modalitaSemplice && S.magazzini.length}
-    <button class="btn largo" onclick={() => apri({ k: 'magazzino' })}><Icona n="piu" /> Nuovo magazzino</button>
+    <div style="height:56px"></div>
   {/if}
 </div>
+{#if !S.modalitaSemplice}<button class="fab-pag" onclick={() => apri({ k: 'magazzino' })} aria-label="Aggiungi un magazzino"><Icona n="piu" s={28} /></button>{/if}
 
 <style>
+  .fab-pag { position: fixed; right: max(12px, calc(50vw - 308px)); bottom: calc(env(safe-area-inset-bottom) + 84px); z-index: 4; width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 24px rgba(0,0,0,.22); display: grid; place-items: center; }
   .mag { display: block; width: 100%; padding: 0; border: 0; text-align: left; color: var(--ink); }
   .mini-pianta { display: block; pointer-events: none; padding: 10px 10px 0; }
   .riga-mag { display: flex; align-items: center; gap: 10px; padding: 12px 16px 14px; }

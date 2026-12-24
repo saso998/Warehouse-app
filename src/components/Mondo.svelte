@@ -7,7 +7,8 @@
   //    sopra altre scatole; una pila si sposta tutta insieme)
   //  - mobili ed elementi: si spostano solo dopo aver premuto "Muovi" (sono grandi: niente spostamenti per sbaglio)
   //  - lontano o in un altro magazzino: "Taglia" e poi si tocca dove metterlo
-  //  - ciò che sta tra la telecamera e il punto guardato diventa trasparente
+  //  - si vede solo ciò che sta nella direzione in cui si guarda: la parete dalla parte di chi guarda sparisce con tutto
+  //    ciò che le è appoggiato (regole in lib/visibilita.ts), e ricompare girando
   import { onMount } from 'svelte';
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -16,17 +17,18 @@
   import {
     S, mag, mob, scat, ogg, vano, mobiliDi, layoutPezzi, misurePezzo, nomePezzo, sopraA, posizionaPezzo, nomeMobile, nomeScatola,
     oggettiIn, scatoleIn, scatoleDentro, DIM_SCATOLA, posizionaScatola, spostaSoloScatola, salvaPosizioni, posizionaOggetto,
-    salvaMobile, salvaOggetto, eliminaOggetto, spostaScatola, togliDallaPila, spostaOggetto, impronta, dimMagazzino, magazzinoDi, pavimentoDi, vaniDi,
+    salvaMobile, salvaOggetto, salvaScatolaEFigli, spostaScatola, togliDallaPila, spostaOggetto, impronta, dimMagazzino, magazzinoDi, pavimentoDi, vaniDi,
   } from '../lib/store.svelte';
   import type { Oggetto, Scatola } from '../lib/types';
   import { costruisciScena } from '../lib/scena3d';
   import { cerca } from '../lib/ricerca';
+  import { Vista, paretiDi, pareteDi } from '../lib/visibilita';
   import { dimMobile, ingombroOggetto } from '../lib/geometria';
   import { nav, apri, vai, avvisa, chiedi } from '../lib/nav.svelte';
   import Foto from './Foto.svelte';
   import { inRicerca, cercabilePredefinito } from '../lib/catalogo';
 
-  let { magazzinoId, focus, altezza = '70dvh', pieno = false, comandi }: { magazzinoId: string; focus?: string; altezza?: string; pieno?: boolean; comandi?: import('svelte').Snippet } = $props();
+  let { magazzinoId, focus, altezza = '70dvh', pieno = false, comandi, altri }: { magazzinoId: string; focus?: string; altezza?: string; pieno?: boolean; comandi?: import('svelte').Snippet; altri?: import('svelte').Snippet } = $props();
   // ricerca compatta: un'icona che si apre in una casella; il suggerimento sparisce da solo dopo pochi secondi
   let cercaAperta = $state(false);
   let aiutoVisibile = $state(true);
@@ -48,8 +50,7 @@
   /** interruttore "Spostamento" (a destra): solo quando è acceso scatole e oggetti si trascinano col dito,
    *  così non si spostano mai per sbaglio. Spento: il dito gira soltanto la vista. */
   let spostamento = $state(false);
-  let menuPiu = $state(false);
-  let menuAltro = $state(false); // il menu ⋯ con le cose che si fanno di rado
+  let menuPiu = $state(false); // "Aggiungi" aperto: si sceglie cosa
   let q = $state('');
   let errore = $state('');
   let trascinando = $state(false);
@@ -83,18 +84,29 @@
     });
     scene.add(corrente.radice);
     corrente.radice.updateMatrixWorld(true); // le misure (Box3) devono vedere le posizioni vere
-    nascosti.clear();
-    // mobili e cose grandi a terra (auto, frigorifero, pilastri…) che possono diventare trasparenti (con tutto quello che contengono)
+    via.clear();
+    // ingombri dei mobili e delle cose grandi a terra (auto, frigorifero, pilastri…)
     scatole3 = new Map();
     for (const n of corrente.nodi.values()) if (n.userData.nodoMobile || grandeATerra(n)) scatole3.set(n, new THREE.Box3().setFromObject(n));
-    // cose che possono diventare trasparenti: i mobili (non il pavimento) e tutto ciò che sta a terra, scatole comprese
-    velabili = new Map();
-    for (const [n, bb] of scatole3) if (!(n.userData.nodoMobile && mob(n.userData.nodoMobile)?.tipo === 'pavimento')) velabili.set(n, bb);
-    for (const n of corrente.nodi.values())
-      if ((n.userData.scatolaId || n.userData.oggettoId) && !velabili.has(n) && aTerra(n)) velabili.set(n, new THREE.Box3().setFromObject(n));
+    // tutto ciò che può sparire: i mobili (non il pavimento) con quello che contengono, e ogni cosa a terra
+    vistaOra = new Vista(paretiDi(corrente.muri, corrente.W, corrente.P));
+    cose = new Map();
+    const fronteDi = (n: THREE.Object3D) => new THREE.Vector3(0, 0, 1).applyQuaternion(n.getWorldQuaternion(new THREE.Quaternion()));
+    for (const n of corrente.nodi.values()) {
+      const mobile = n.userData.nodoMobile ? mob(n.userData.nodoMobile) : undefined;
+      if (mobile ? mobile.tipo === 'pavimento' : !((n.userData.scatolaId || n.userData.oggettoId) && aTerra(n))) continue;
+      const bb = scatole3.get(n) ?? new THREE.Box3().setFromObject(n);
+      cose.set(n, { bb, parete: pareteDi(bb, vistaOra.pareti, fronteDi(n)) });
+    }
+    // una pila segue quello che ha sotto: le scatole in cima non restano mai sospese
+    for (const [n, c] of cose) {
+      const base = n.userData.nodoMobile ? undefined : corrente.nodi.get(basePila(idPezzo(n) ?? ''));
+      if (base && base !== n && cose.has(base)) c.parete = cose.get(base)!.parete;
+    }
     if (primaVolta) { primaVolta = false; inquadraTutto(false); }
     if (incolla) annullaIncolla(false); // la scena è nuova: l'anteprima va rifatta
     evidenzia();
+    aggiornaVista(true);
     cadendo = [];
     avviaCadute();
     sporco = true;
@@ -102,6 +114,8 @@
 
   /** Sta appoggiato sul pavimento della stanza (anche impilato su altre cose a terra)? */
   function aTerra(n: THREE.Object3D) { for (let a: THREE.Object3D | null = n.parent; a; a = a.parent) if (a.userData.nodoPavimento) return true; return false; }
+  /** Il primo pezzo in basso della pila in cui sta `id`. */
+  function basePila(id: string) { let x = id; for (let g = 0; g < 20; g++) { const su = (scat(x) ?? ogg(x))?.posizione?.sopraId; if (!su) break; x = su; } return x; }
   /** Un oggetto grande a terra (o appeso al muro): come i mobili, copre la vista e fa da ostacolo. */
   function grandeATerra(n: THREE.Object3D) {
     const id = n.userData.oggettoId as string | undefined, d = n.userData.dim as { w: number; h: number; d: number } | undefined;
@@ -130,7 +144,7 @@
       tinte.push([mesh, mesh.material]);
       const cl = (mt: THREE.Material) => {
         const c = (mt as THREE.MeshStandardMaterial).clone();
-        if ('emissive' in c) { c.emissive = new THREE.Color('#e8951c'); c.emissiveIntensity = 0.28; }
+        if ('emissive' in c) { c.emissive = new THREE.Color('#e8951c'); c.emissiveIntensity = 0.06; }
         c.userData = { ...c.userData, temp: true };
         return c;
       };
@@ -156,7 +170,7 @@
     surf.add(evid); contorni.push(evid);
   }
   function evidenzia() {
-    togliFantasmi(); // prima si tolgono le trasparenze, poi si tinge (si ricalcolano al fotogramma dopo)
+    finisciDissolvenze(); // prima si rimettono i materiali veri, poi si tinge
     for (const c of contorni) c.parent?.remove(c);
     contorni = [];
     for (const [mesh, orig] of tinte) {
@@ -165,7 +179,12 @@
       mesh.material = orig;
     }
     tinte = [];
-    if (!corrente || !sel) { sporco = true; return; }
+    if (!corrente || !sel) {
+      // la cosa che si sta spostando resta segnata finché non si sceglie dove metterla
+      const nodo = corrente && nav.appunti ? corrente.nodi.get(nav.appunti.id) : undefined;
+      if (nodo) { const h = new THREE.BoxHelper(nodo, 0xe8951c); scene.add(h); contorni.push(h); tingi(nodo); }
+      sporco = true; return;
+    }
     if (sel.tipo === 'vano') {
       // cassetto: contorno sul frontale (è già aperto)
       const vid = sel.id;
@@ -180,57 +199,117 @@
     sporco = true;
   }
 
-  // Mobili ed elementi tra la telecamera e il punto guardato diventano trasparenti, a ogni movimento:
-  // così ciò che sta "davanti" non si sovrappone mai a quello che si vuole vedere.
-  const nascosti = new Map<THREE.Object3D, [THREE.Mesh, THREE.Material | THREE.Material[]][]>();
+  // ---------------------------------------------------------------------------
+  // cosa si vede: solo ciò che sta nella direzione in cui si guarda
+  // ---------------------------------------------------------------------------
   let scatole3 = new Map<THREE.Object3D, THREE.Box3>(); // ingombri dei mobili (si calcolano una volta per scena)
-  let velabili = new Map<THREE.Object3D, THREE.Box3>(); // tutto ciò che può coprire la vista (mobili e cose a terra)
-  function svela(n: THREE.Object3D) {
-    for (const [mesh, orig] of nascosti.get(n) ?? []) {
-      const now = mesh.material;
-      (Array.isArray(now) ? now : [now]).forEach((x) => x.dispose());
-      mesh.material = orig;
-    }
-    nascosti.delete(n);
-  }
-  function velo(n: THREE.Object3D) {
-    const lista: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+  let cose = new Map<THREE.Object3D, { bb: THREE.Box3; parete: number }>(); // tutto ciò che può sparire, con la sua parete
+  let vistaOra: Vista | null = null;
+  /** Cose sparite o che stanno sparendo/ricomparendo: k = quanto si vedono (0…1), meta = dove vanno. */
+  type Via = { k: number; meta: 0 | 1; lista: [THREE.Mesh, THREE.Material | THREE.Material[]][] | null };
+  const via = new Map<THREE.Object3D, Via>();
+  const DURATA = 170; // ms della dissolvenza
+  /** Materiali provvisori per la dissolvenza (quelli veri si rimettono alla fine). */
+  function sfuma(n: THREE.Object3D) {
+    const lista: NonNullable<Via['lista']> = [];
     n.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh || mesh.userData.superficie) return;
       lista.push([mesh, mesh.material]);
-      // resta un "fantasma" leggero: si capisce che c'è, ma si vede attraverso (e il dito ci passa attraverso)
-      const cl = (mt: THREE.Material) => { const c = mt.clone(); c.transparent = true; c.opacity = 0.22; c.depthWrite = false; c.userData = { ...c.userData, temp: true, velato: true }; return c; };
+      const cl = (mt: THREE.Material) => { const c = mt.clone(); c.userData = { ...c.userData, temp: true, op0: mt.opacity }; c.transparent = true; return c; };
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(cl) : cl(mesh.material);
     });
-    nascosti.set(n, lista);
+    return lista;
   }
-  function togliFantasmi() { for (const n of [...nascosti.keys()]) svela(n); sporco = true; }
+  function rimetti(v: Via) {
+    for (const [mesh, orig] of v.lista ?? []) { const ora = mesh.material; (Array.isArray(ora) ? ora : [ora]).forEach((x) => x.dispose()); mesh.material = orig; }
+    v.lista = null;
+  }
+  function fine(n: THREE.Object3D, v: Via) {
+    rimetti(v);
+    v.k = v.meta; n.visible = v.meta === 1;
+    if (v.meta === 1) via.delete(n);
+    sporco = true; // le ombre cambiano
+  }
+  function finisciDissolvenze() { for (const [n, v] of [...via]) if (v.lista) fine(n, v); }
+  /** Un passo delle dissolvenze (mobili, cose e muri). Vero se qualcosa si è mosso. */
+  function dissolvi(dt: number) {
+    let mosso = false;
+    for (const [n, v] of [...via]) {
+      if (v.k === v.meta && !v.lista) continue;
+      mosso = true;
+      v.k = v.meta ? Math.min(1, v.k + dt / DURATA) : Math.max(0, v.k - dt / DURATA);
+      if (v.k === v.meta) { fine(n, v); continue; }
+      for (const [mesh] of v.lista ?? []) for (const mt of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) mt.opacity = (mt.userData.op0 as number) * v.k;
+    }
+    corrente?.muri.forEach((w, i) => {
+      const meta = vistaOra?.muri.has(i) ? 0 : 1, k0 = (w.mesh.userData.k as number) ?? 1;
+      if (k0 === meta) return;
+      mosso = true;
+      muro(i, meta ? Math.min(1, k0 + dt / DURATA) : Math.max(0, k0 - dt / DURATA));
+    });
+    return mosso;
+  }
+  /** Quanto si vede una parete: 1 piena, 0 non si disegna. */
+  function muro(i: number, k: number) {
+    const w = corrente!.muri[i];
+    w.mesh.userData.k = k; w.mesh.visible = k > 0;
+    for (const mt of w.materiali) {
+      const mm = mt as THREE.MeshStandardMaterial, op = (mm.userData.op as number) ?? 1, tr = k < 1 || op < 1;
+      mm.opacity = op * k; mm.depthWrite = k === 1 && op >= 1;
+      // pieni = opachi: così il vetro delle finestre si disegna sempre dopo il muro.
+      // Cambiare "transparent" richiede di ricompilare il materiale, altrimenti three.js lo ignora
+      if (mm.transparent !== tr) { mm.transparent = tr; mm.needsUpdate = true; }
+    }
+    if (k === 0 || k === 1) sporco = true;
+  }
+  /** Si vede (o sta per ricomparire)? Ciò che è sparito non riceve tocchi e non è un posto dove mettere le cose. */
+  function visto(o: THREE.Object3D) {
+    for (let a: THREE.Object3D | null = o; a; a = a.parent) if (via.get(a)?.meta === 0 || a.userData.k < 0.5 || !a.visible) return false;
+    return true;
+  }
+  /** Fa sparire le cose in `voglio` e ricomparire le altre. */
+  function applicaVia(voglio: Set<THREE.Object3D>, subito: boolean) {
+    for (const n of voglio) {
+      let v = via.get(n);
+      if (v?.meta === 0 && !(subito && v.lista)) continue;
+      if (!v) via.set(n, (v = { k: 1, meta: 0, lista: null }));
+      v.meta = 0;
+      if (subito) fine(n, v); else v.lista ??= sfuma(n);
+      girato = true;
+    }
+    for (const [n, v] of [...via]) if (!voglio.has(n) && v.meta === 0) {
+      v.meta = 1; n.visible = true;
+      if (subito) fine(n, v); else v.lista ??= sfuma(n);
+      girato = true;
+    }
+  }
+  /** La cosa scelta, il mobile che la contiene e la pila di cui fa parte si vedono sempre, da qualunque lato. */
   function protetto(n: THREE.Object3D) {
     const id = sel?.id;
     if (!id) return false;
-    // la cosa scelta (e ciò che la contiene) resta sempre piena
-    for (let a: THREE.Object3D | null = n; a; a = a.parent) {
-      const u = a.userData;
-      if (u.nodoMobile === id || u.scatolaId === id || u.oggettoId === id) return true;
-    }
-    let c = false;
-    n.traverse((o) => { if (o.userData.scatolaId === id || o.userData.oggettoId === id || o.userData.superficieDi === id || o.userData.vanoId === id) c = true; });
-    return c;
+    if (sel!.tipo === 'vano') return n.userData.nodoMobile === vano(id)?.mobileId;
+    const suo = idPezzo(n);
+    if (suo) return suo === id || basePila(suo) === basePila(id);
+    if (n.userData.nodoMobile === id) return true;
+    const nodo = corrente?.nodi.get(id);
+    for (let a = nodo?.parent ?? null; a; a = a.parent) if (a === n) return true;
+    return false;
   }
   const _v = new THREE.Vector3();
-  /** Rende trasparente SOLO ciò che copre davvero la vista: un mobile o un elemento attraversato dalla linea
-   *  tra la telecamera e il punto guardato (più quattro linee vicine, per non lasciare spigoli davanti).
-   *  Quello che si vede di lato, o che sta dietro al punto guardato, resta pieno. */
-  function aggiornaOstacoli() {
-    if (!corrente || !camera || !controls) return;
-    if (drag && drag.tipo === 'mobile') return;
-    if (velabili.size === 0) return;
+  function aggiornaVista(subito = false) {
+    if (!corrente || !camera || !controls || !vistaOra) return;
+    if (drag) return; // mentre si trascina la scena resta com'è
     const cp = camera.position, tg = controls.target;
-    // C'è qualcosa di scelto? Allora diventa trasparente tutto ciò che sta tra l'occhio e QUELLO,
-    // da qualunque lato lo si guardi (anche ruotando): raggi verso il centro, gli spigoli e le facce della cosa scelta.
-    // (non la cosa che si sta spostando: lì conta dove la si mette)
-    const scelto = sel && !trascinando && !muovendo && sel.id !== nav.appunti?.id ? corrente.nodi.get(sel.id) : undefined;
+    vistaOra.aggiorna(cp, tg);
+    if (subito) corrente.muri.forEach((_, i) => muro(i, vistaOra!.muri.has(i) ? 0 : 1));
+    const voglio = new Set<THREE.Object3D>();
+    for (const [n, c] of cose) {
+      if (protetto(n)) continue;
+      if (vistaOra.cose.has(c.parete) || c.bb.containsPoint(cp)) voglio.add(n);
+    }
+    // C'è qualcosa di scelto? Allora sparisce anche ciò che, da questo lato, lo copre.
+    const scelto = sel && !muovendo && sel.tipo !== 'vano' ? corrente.nodi.get(sel.id) : undefined;
     if (scelto) {
       camera.updateMatrixWorld();
       // riquadro sullo schermo di un ingombro (coordinate -1…1); null se è (anche in parte) dietro l'occhio
@@ -248,10 +327,8 @@
       const tb = new THREE.Box3().setFromObject(scelto);
       const rt = riquadro(tb);
       const dt = tb.distanceToPoint(cp), ct = tb.getCenter(new THREE.Vector3()).distanceTo(cp);
-      const voglio = new Set<THREE.Object3D>();
-      for (const [n, bb] of velabili) {
-        if (protetto(n)) continue;
-        if (bb.containsPoint(cp)) { voglio.add(n); continue; }
+      for (const [n, { bb }] of cose) {
+        if (voglio.has(n) || protetto(n)) continue;
         // almeno un pezzo deve stare più vicino all'occhio della cosa scelta
         if (!(bb.distanceToPoint(cp) < dt - 0.02)) continue;
         const rc = riquadro(bb);
@@ -270,38 +347,19 @@
         }
         if (davanti || (!provati && bb.getCenter(_v).distanceTo(cp) < ct)) voglio.add(n);
       }
-      applicaVeli(voglio);
-      return;
-    }
-    const dist = cp.distanceTo(tg);
-    const destra = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
-    const su = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
-    const r = 0.25;
-    const mete = [tg.clone(), tg.clone().addScaledVector(destra, r), tg.clone().addScaledVector(destra, -r), tg.clone().addScaledVector(su, r), tg.clone().addScaledVector(su, -r)];
-    const raggi = mete.map((p) => new THREE.Ray(cp.clone(), p.clone().sub(cp).normalize()));
-    const voglio = new Set<THREE.Object3D>();
-    const hit = new THREE.Vector3();
-    for (const [n, bb] of velabili) {
-      if (protetto(n)) continue;
-      if (bb.containsPoint(cp)) { voglio.add(n); continue; } // la telecamera ci è dentro
-      // ciò che sta vicino al punto guardato è quello che si vuole vedere: mai trasparente
-      // (prima uno scaffale col punto guardato appena dietro, sul muro, spariva tutto)
-      if (bb.distanceToPoint(tg) < 0.9) continue;
-      for (const ry of raggi) {
-        // solo ciò che sta tra la telecamera e il punto guardato: davvero "davanti"
-        if (ry.intersectBox(bb, hit) && hit.distanceTo(cp) < dist * 0.6) { voglio.add(n); break; }
+    } else {
+      // In mezzo alla stanza (un'auto, un tavolo): sparisce solo ciò che sta davvero tra l'occhio e il punto guardato
+      const dist = cp.distanceTo(tg), r = 0.25, hit = new THREE.Vector3();
+      const destra = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+      const su = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+      const raggi = [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].map(([a, b]) => new THREE.Ray(cp.clone(), tg.clone().addScaledVector(destra, a).addScaledVector(su, b).sub(cp).normalize()));
+      for (const [n, { bb, parete }] of cose) {
+        if (parete >= 0 || voglio.has(n) || bb.distanceToPoint(tg) < 0.9) continue;
+        const lim = dist * (via.get(n)?.meta === 0 ? 0.68 : 0.6);
+        if (raggi.some((ry) => ry.intersectBox(bb, hit) && hit.distanceTo(cp) < lim)) voglio.add(n);
       }
     }
-    applicaVeli(voglio);
-  }
-  function applicaVeli(voglio: Set<THREE.Object3D>) {
-    if (!corrente) return;
-    let cambiato = false;
-    const tagliato = nav.appunti ? corrente.nodi.get(nav.appunti.id) : undefined;
-    if (tagliato) voglio.add(tagliato);
-    for (const n of [...nascosti.keys()]) if (!voglio.has(n)) { svela(n); cambiato = true; }
-    for (const n of voglio) if (!nascosti.has(n)) { velo(n); cambiato = true; }
-    if (cambiato) sporco = true;
+    applicaVia(voglio, subito);
   }
 
   // ---------------------------------------------------------------------------
@@ -335,10 +393,19 @@
     if (!corrente) return;
     const { W, P, H } = corrente;
     const t = new THREE.Vector3(W / 2, 0.5, P / 2);
-    const dist = Math.max(W, P) * 0.95 + H;
-    const dirs = [[0.3, 0.75], [0.75, -0.3], [-0.3, -0.75], [-0.75, 0.3]];
+    // quasi di fronte a ogni parete: si vedono quella in fondo e le due di lato
+    const dirs = [[0.14, 0.75], [0.75, -0.14], [-0.14, -0.75], [-0.75, 0.14]];
     const d = dirs[angolo++ % 4];
-    const p = new THREE.Vector3(W / 2 + dist * d[0], dist * 0.85, P / 2 + dist * d[1]);
+    // tanto lontano da far stare tutta la stanza nello schermo (sotto i pulsanti in alto e sopra la barra in basso)
+    const prova = camera.clone(), ang = new THREE.Vector3(), h = Math.min(H, 2.2);
+    let p = new THREE.Vector3(), dist = 2;
+    for (; dist < 60; dist *= 1.04) {
+      p = new THREE.Vector3(W / 2 + dist * d[0], 0.5 + dist * 0.85, P / 2 + dist * d[1]);
+      prova.position.copy(p); prova.lookAt(t); prova.updateMatrixWorld(true);
+      let ok = true;
+      for (const x of [0, W]) for (const y of [0, h]) for (const z of [0, P]) { ang.set(x, y, z).project(prova); if (Math.abs(ang.x) > 0.95 || ang.y > 0.8 || ang.y < -0.72 || ang.z > 1) ok = false; }
+      if (ok) break;
+    }
     if (anima) animazione = { da: [controls.target.clone(), camera.position.clone()], a: [t, p], t0: performance.now(), dur: 650 };
     else { controls.target.copy(t); camera.position.copy(p); controls.update(); }
   }
@@ -354,7 +421,7 @@
       r.set(p, centro.clone().sub(p).normalize());
       const lung = p.distanceTo(centro);
       let coperto = 0;
-      for (const bb of scatole3.values()) if (!bb.containsPoint(centro) && r.intersectBox(bb, hit) && hit.distanceTo(p) < lung - 0.05) coperto++;
+      for (const [n, bb] of scatole3) if (!bb.containsPoint(centro) && !vistaOra?.sparirebbe(cose.get(n)?.parete ?? -1, p, centro) && r.intersectBox(bb, hit) && hit.distanceTo(p) < lung - 0.05) coperto++;
       // si preferisce la prima direzione (il davanti) se c'è abbastanza spazio e niente in mezzo
       const punteggio = (reale >= dist * 0.85 ? 1000 - direzioni.indexOf(d) : reale) - coperto * 2000;
       if (punteggio > best) { best = punteggio; migliore = p; }
@@ -433,8 +500,8 @@
     return ray.intersectObject(corrente!.radice, true).filter((h) => {
       const mt = (h.object as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (h.object.userData.nonColpire || contorni.includes(h.object)) return false;
-      if (mt && !Array.isArray(mt) && ((mt.transparent && mt.opacity < 0.3) || mt.userData.velato) && !h.object.userData.superficie) return false; // muri e mobili trasparenti
-      if (Array.isArray(mt) && mt.some((x) => x.userData.velato)) return false;
+      if (!visto(h.object)) return false; // ciò che è sparito non riceve tocchi
+      if (mt && !Array.isArray(mt) && mt.transparent && mt.opacity < 0.3 && !h.object.userData.superficie) return false;
       return true;
     });
   }
@@ -599,9 +666,11 @@
     incolla = null; incollaAlt = null; incollaStato = { pronta: false, problema: null, testo: null, dentro: null };
     for (const c of contorni.filter((x) => x.userData.incolla)) { c.parent?.remove(c); }
     contorni = contorni.filter((x) => !x.userData.incolla);
-    if (tutto) { nav.appunti = null; togliFantasmi(); }
+    if (tutto && nav.appunti) { nav.appunti = null; evidenzia(); }
     sporco = true;
   }
+  /** Annulla lo spostamento: la cosa resta dov'era, e resta scelta (se è in questo magazzino). */
+  function lasciaDov() { const ap = nav.appunti; annullaIncolla(); if (ap && corrente?.nodi.get(ap.id)) { sel = { ...ap }; evidenzia(); } }
   function provaIncolla(e: PointerEvent) {
     const ap = nav.appunti;
     if (!ap) return;
@@ -650,6 +719,7 @@
       drag = incolla; incolla = null; incollaStato = { pronta: false, problema: null, testo: null, dentro: null };
       nav.appunti = null;
       await fineTrascina();
+      sel = { tipo: ap.tipo, id: ap.id }; // appena messa resta scelta
     } catch (err) { avvisa((err as Error).message); }
   }
 
@@ -723,7 +793,10 @@
 
   /** Il dito parte sopra qualcosa che si può trascinare? (la scatola o l'oggetto scelti, o il mobile con "Muovi" attivo) */
   function trascinabile(e: PointerEvent): boolean {
-    if (!corrente || !sel) return false;
+    if (!corrente) return false;
+    // "Sposta" premuto su una scatola o un oggetto: oltre a toccare dove metterlo, lo si può trascinare
+    if (nav.appunti && modo === 'naviga') { const h = scegli(e); return !!h && 'id' in h && h.id === nav.appunti.id && !!corrente.nodi.get(h.id); }
+    if (!sel) return false;
     if (sel.tipo === 'scatola' || sel.tipo === 'oggetto') {
       // una scatola (o un oggetto) già scelta si trascina partendo col dito sopra di lei;
       // partendo da un'altra parte la scena gira: così non si sposta niente per sbaglio
@@ -731,16 +804,21 @@
       const h = scegli(e);
       return !!h && h.tipo === sel.tipo && h.id === sel.id && !!corrente.nodi.get(sel.id);
     }
-    return sel.tipo === 'mobile' && muovendo;
+    if (sel.tipo !== 'mobile') return false;
+    if (muovendo) return true;
+    if (!spostamento || S.modalitaSemplice) return false;
+    const h = scegli(e);
+    return h?.tipo === 'mobile' && h.id === sel.id;
   }
   function iniziaTrascina(e: PointerEvent): boolean {
+    if (corrente && nav.appunti) { const ap = nav.appunti; annullaIncolla(false); sel = { tipo: ap.tipo, id: ap.id }; }
     if (!corrente || !sel) return false;
     if (sel.tipo === 'scatola' || sel.tipo === 'oggetto') {
       fissaVicine();
       const d = preparaScatola(sel.tipo, sel.id, true);
       if (!d) return false;
       drag = d;
-    } else if (sel.tipo === 'mobile' && muovendo) {
+    } else if (sel.tipo === 'mobile') {
       const nodo = corrente.nodi.get(sel.id);
       if (!nodo) return false;
       ray.setFromCamera(ndc(e), camera);
@@ -799,7 +877,7 @@
       let migliore: { sotto: THREE.Object3D; t: number; lx: number; lz: number; hs: number; w: number; d: number } | null = null;
       const pl = new THREE.Plane(), hit = new THREE.Vector3(), cen = new THREE.Vector3();
       for (const sotto of dd.tetti) {
-        if (nascosti.has(sotto)) continue; // trasparente perché sta davanti: ci si guarda attraverso
+        if (!visto(sotto)) continue; // non si vede: non ci si appoggia niente
         const g = misure(sotto);
         sotto.getWorldPosition(cen);
         pl.set(new THREE.Vector3(0, 1, 0), -(cen.y + g.height / 2));
@@ -814,7 +892,7 @@
       }
       // con un tocco (senza trascinare) basta toccare la scatola, anche sul davanti
       if (!migliore && tocco) {
-        const h = ray.intersectObjects(dd.tetti.filter((t) => !nascosti.has(t)), true)[0];
+        const h = ray.intersectObjects(dd.tetti.filter(visto), true)[0];
         let sotto: THREE.Object3D | null = h?.object ?? null;
         while (sotto && !dd.tetti.includes(sotto)) sotto = sotto.parent;
         if (h && sotto) { const g = misure(sotto); migliore = { sotto, t: h.distance, lx: 0, lz: 0, hs: g.height, w: g.width, d: g.depth }; }
@@ -866,7 +944,7 @@
   function pianoSotto(lista: Superficie[], senzaTerra = false): { s: Superficie; t: number; x: number; z: number } | null {
     const q = new THREE.Quaternion(), loc = new THREE.Ray(), vol = new THREE.Box3(), entra = new THREE.Vector3();
     const prova = (s: Superficie) => {
-      if (senzaTerra && s.terra) return null;
+      if ((senzaTerra && s.terra) || !visto(s.rif)) return null;
       s.rif.getWorldQuaternion(q);
       loc.origin.copy(s.rif.worldToLocal(ray.ray.origin.clone()));
       loc.direction.copy(ray.ray.direction).applyQuaternion(q.invert());
@@ -969,6 +1047,7 @@
         if (!annulla && dd.ultimo) calcolaTrascina(dd.ultimo, dd); // l'ultimo movimento non ancora elaborato
         if (!annulla && dd.meta && dd.problema) { avvisa(dd.problema); annulla = true; }
         if (!annulla && dd.meta) {
+          nav.appunti = null;
           const pos = 'sopraId' in dd.meta ? { sopraId: dd.meta.sopraId, dx: dd.meta.dx, dz: dd.meta.dz } : { x: dd.meta.x, profondita: dd.meta.z };
           if (dd.pila || !dd.sopra.size) await posizionaPezzo(dd.id, dd.meta.vanoId, pos); // la pila si sposta tutta insieme
           else {
@@ -976,7 +1055,11 @@
             for (const id of dd.sopra) { const n = corrente?.nodi.get(id); if (n) cadute.set(id, n.getWorldPosition(new THREE.Vector3())); }
             await spostaSoloScatola(dd.id, dd.meta.vanoId, pos, dd.vecchia);
           }
-        } else { for (const o of dd.celati) o.visible = true; for (const c of contorni) c.visible = true; sporco = true; }
+        } else {
+          for (const o of dd.celati) o.visible = true;
+          if (nav.appunti) { sel = null; evidenzia(); } // non ci stava: resta "in mano"
+          for (const c of contorni) c.visible = true; sporco = true;
+        }
       } else if (!annulla) {
         const dm = dd as DragM;
         const mm = mob(dm.id); if (mm) await salvaMobile({ ...mm, x: dm.x, y: dm.y });
@@ -1144,6 +1227,7 @@
 
     let raf = 0;
     let ultimiOst = 0, ostacoliDaFare = true;
+    let tPrima = performance.now();
     const ciclo = (t: number) => {
       raf = requestAnimationFrame(ciclo);
       if (animazione) {
@@ -1181,6 +1265,8 @@
         }
       }
       if (ostacoliDaFare && corrente && t - ultimiOst > 80) sporco = true;
+      const dt = Math.min(50, t - tPrima); tPrima = t;
+      if (dissolvi(dt)) girato = true;
       if ((!sporco && !girato) || !corrente) return;
       // le ombre non dipendono da dove si guarda: si rifanno solo quando cambia qualcosa nella scena
       renderer!.shadowMap.needsUpdate = sporco;
@@ -1191,25 +1277,8 @@
       tg.z = Math.min(corrente.P, Math.max(0, tg.z));
       tg.y = Math.min(corrente.H - 0.2, Math.max(0.2, tg.y));
       if (camera.position.y < 0.35) camera.position.y = 0.35;
-      // un muro diventa trasparente quando la telecamera sta dalla sua parte esterna (fuori dalla stanza, a qualunque
-      // altezza): così dall'esterno si vede sempre dentro. Da dentro i muri restano pieni (sono lo sfondo).
-      const cp = camera.position;
-      for (const w of corrente.muri) {
-        const fuori = w.normale.dot(_v.subVectors(cp, w.mesh.position)) < 0.1;
-        for (const mt of w.materiali) {
-          const mm = mt as THREE.MeshStandardMaterial;
-          const op = (mm.userData.op as number) ?? 1;
-          mm.opacity = fuori ? op * 0.1 : op; mm.depthWrite = !fuori && op >= 1;
-          // pieni = opachi: così il vetro delle finestre si disegna sempre dopo il muro (prima l'ordine cambiava ruotando e sfarfallava)
-          const tr = fuori || op < 1;
-          // cambiare "transparent" richiede di ricompilare il materiale: senza, three.js continua a disegnarlo
-          // pieno (il muro risultava trasparente "nei dati" ma restava solido a schermo)
-          if (mm.transparent !== tr) { mm.transparent = tr; mm.needsUpdate = true; }
-        }
-      }
-      // mobili davanti a ciò che si guarda: trasparenti (al massimo 12 volte al secondo)
-      // (se il fotogramma cade nella pausa, si rifà appena possibile: prima a volte non si rifaceva più)
-      if (t - ultimiOst > 80) { ultimiOst = t; ostacoliDaFare = false; aggiornaOstacoli(); } else ostacoliDaFare = true;
+      // (al massimo 12 volte al secondo; se il fotogramma cade nella pausa, si rifà appena possibile)
+      if (t - ultimiOst > 80) { ultimiOst = t; ostacoliDaFare = false; aggiornaVista(); } else ostacoliDaFare = true;
       renderer!.render(scene, camera);
     };
     raf = requestAnimationFrame(ciclo);
@@ -1239,17 +1308,18 @@
       fantasma: () => (drag && 'ghost' in drag ? { x: drag.ghost.position.x, y: drag.ghost.position.y, z: drag.ghost.position.z, meta: drag.meta, problema: drag.problema } : null),
       pos: (id: string) => { const n = corrente?.nodi.get(id); if (!n) return null; const c = new THREE.Box3().setFromObject(n).getCenter(new THREE.Vector3()); return { x: c.x, y: c.y, z: c.z }; },
       seleziona: (id: string) => seleziona(id),
-      muriVisibili: (v: boolean) => { corrente?.muri.forEach((w) => { if (!v && w.materiali.some((x) => (x as THREE.MeshStandardMaterial).opacity < ((x.userData.op as number) ?? 1) * 0.5)) w.mesh.visible = false; if (v) w.mesh.visible = true; }); sporco = true; },
       colpiCentro: () => { ray.setFromCamera(new THREE.Vector2(0, -0.2), camera); return ray.intersectObject(scene, true).slice(0, 6).map((h) => { const mt = (h.object as THREE.Mesh).material as THREE.MeshStandardMaterial; return { d: +h.distance.toFixed(2), tipo: h.object.type, op: Array.isArray(mt) ? 'arr' : mt?.opacity, tr: Array.isArray(mt) ? '' : mt?.transparent, col: Array.isArray(mt) ? '' : mt?.color?.getHexString(), u: Object.keys(h.object.userData).join(','), par: h.object.parent?.type, vis: h.object.visible }; }); },
-      muriTrasparenti: () => corrente?.muri.filter((w) => w.materiali.some((x) => (x as THREE.MeshStandardMaterial).opacity < ((x.userData.op as number) ?? 1) * 0.5)).map((w) => w.normale.toArray().map(Math.round).join(',')) ?? [],
-      velati: () => [...nascosti.keys()].map((n) => n.userData.nodoMobile ?? n.userData.oggettoId ?? n.userData.scatolaId ?? '?'),
+      muriVia: () => [...(vistaOra?.muri ?? [])].map((i) => ['sopra', 'sotto', 'sinistra', 'destra'][i]),
+      via: () => [...via].filter(([, v]) => v.meta === 0).map(([n]) => n.userData.nodoMobile ?? idPezzo(n)),
+      aMezzo: () => [...via.values()].filter((v) => v.lista).length,
       pezzi: (vanoId: string) => { const sup = superfici().find((q) => q.vanoId === vanoId); return sup ? layoutPezzi(vanoId, sup.wcm, undefined, sup.dcm).map((b) => ({ id: b.s ? 'S' + b.s.numero : b.o?.nome, x: b.x, z: b.z, y: b.y, w: b.w, d: b.d, h: b.h, pos: (b.s ?? b.o)?.posizione })) : null; },
       scat: (id: string) => { const x = scat(id); return x && JSON.parse(JSON.stringify(x)); },
       ogg: (id: string) => { const x = ogg(id); return x && JSON.parse(JSON.stringify(x)); },
       posa: (x: number, y: number, z: number, tx: number, ty: number, tz: number) => { animazione = null; camera.position.set(x, y, z); controls.target.set(tx, ty, tz); controls.update(); sporco = true; },
+      piani: () => superfici().map((q) => ({ v: vano(q.vanoId)?.tipo, m: mobileDi(q.rif), alt: q.altcm, visto: visto(q.rif) })),
       sel: () => sel && { ...sel },
       conPila: (v: boolean) => (conPila = v),
-      cam: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z, tx: controls.target.x, ty: controls.target.y, tz: controls.target.z, W: corrente?.W, P: corrente?.P, H: corrente?.H, nascosti: nascosti.size }),
+      cam: () => ({ x: camera.position.x, y: camera.position.y, z: camera.position.z, tx: controls.target.x, ty: controls.target.y, tz: controls.target.z, W: corrente?.W, P: corrente?.P, H: corrente?.H, nascosti: [...via.values()].filter((v) => v.meta === 0).length }),
       pavimento: (x: number, z: number) => versoSchermo(new THREE.Vector3(x, 0, z)),
     };
     return () => {
@@ -1296,7 +1366,7 @@
   // elemento appena creato da qui (o scelto nella pianta): selezionalo
   $effect(() => {
     const x = nav.selezione3d;
-    if (x && renderer) { nav.selezione3d = null; setTimeout(() => seleziona(x.id), 60); }
+    if (x && renderer) { nav.selezione3d = null; setTimeout(() => { seleziona(x.id); if (x.sposta && sel?.tipo === 'mobile') muovendo = true; }, 60); }
   });
   $effect(() => { if (sel?.tipo !== 'mobile') muovendo = false; });
   // se la selezione sparisce (eliminata), deselezionala
@@ -1313,15 +1383,15 @@
   // ---------------------------------------------------------------------------
   const qta = (o: { quantita?: number }) => (o.quantita ? ` ×${o.quantita}` : '');
   /** Cosa c'è in un cassetto o su un pannello: le scatole (con dentro cosa) e gli oggetti. */
-  type Riga = { t: string; q?: string; on?: boolean };
+  type Riga = { t: string; q?: string; on?: boolean; apre: { k: 'scatola' | 'oggetto'; id: string } };
   function elencoVano(vanoId: string): Riga[] {
     return [
       ...scatoleIn(vanoId).map((s) => {
         const den = oggettiIn({ scatolaId: s.id });
-        return { t: `Scatola ${s.numero}${s.scritta ? ' · ' + s.scritta : ''}`, q: den.length ? `${den.length} cose` : 'vuota',
+        return { t: `Scatola ${s.numero}${s.scritta ? ' · ' + s.scritta : ''}`, q: den.length ? `${den.length} cose` : 'vuota', apre: { k: 'scatola' as const, id: s.id },
           on: !!trovato && (trovato === s.id || den.some((o) => o.id === trovato)) };
       }),
-      ...oggettiIn({ vanoId }).map((o) => ({ t: o.nome, q: qta(o).trim(), on: o.id === trovato })),
+      ...oggettiIn({ vanoId }).map((o) => ({ t: o.nome, q: qta(o).trim(), on: o.id === trovato, apre: { k: 'oggetto' as const, id: o.id } })),
     ];
   }
   const info = $derived.by(() => {
@@ -1338,10 +1408,10 @@
       return {
         titolo: s.scritta || `Scatola ${s.numero}`, numero: s.numero as number | undefined, fotoId: undefined as string | undefined,
         sotto: [dove, n ? `${n} ${n === 1 ? 'cosa' : 'cose'}` : 'vuota'].filter(Boolean).join(' · '), pila,
-        elenco: [...[...og].sort((x, y) => +(y.id === trovato) - +(x.id === trovato)).map((o) => ({ t: o.nome, q: qta(o).trim(), on: o.id === trovato }) as Riga),
-          ...den.map((d) => ({ t: `Scatola ${d.numero}${d.scritta ? ' · ' + d.scritta : ''}`, q: `${oggettiIn({ scatolaId: d.id }).length} cose`,
+        elenco: [...[...og].sort((x, y) => +(y.id === trovato) - +(x.id === trovato)).map((o) => ({ t: o.nome, q: qta(o).trim(), on: o.id === trovato, apre: { k: 'oggetto', id: o.id } }) as Riga),
+          ...den.map((d) => ({ t: `Scatola ${d.numero}${d.scritta ? ' · ' + d.scritta : ''}`, q: `${oggettiIn({ scatolaId: d.id }).length} cose`, apre: { k: 'scatola' as const, id: d.id },
             on: d.id === trovato || oggettiIn({ scatolaId: d.id }).some((o) => o.id === trovato) }))],
-        aiuto: spostamento ? 'Trascinala col dito per spostarla' : 'Per spostarla col dito accendi ✥ a destra',
+        aiuto: spostamento ? 'Trascinala col dito per spostarla' : '',
       };
     }
     if (c.tipo === 'oggetto') {
@@ -1349,7 +1419,7 @@
       const sc = scat(o.scatolaId), v = vano(sc ? sc.vanoId : o.vanoId), mm = mob(v?.mobileId);
       const dove = sc ? `Nella scatola ${sc.numero}` : mm ? (mm.tipo === 'pavimento' ? ((o.quota ?? 0) > 0 ? 'Appeso al muro' : 'A terra') : nomeMobile(mm)) : '';
       return { titolo: o.nome + qta(o), numero: undefined, fotoId: o.fotoId, sotto: [dove, o.note?.split('\n')[0]].filter(Boolean).join(' · '), pila: quanteSopra(o.id), elenco: [] as Riga[],
-        aiuto: spostamento ? 'Trascinalo col dito: anche sopra una scatola o un altro oggetto' : 'Per spostarlo col dito accendi ✥ a destra' };
+        aiuto: spostamento ? 'Trascinalo col dito per spostarlo' : '' };
     }
     if (c.tipo === 'vano') {
       const v = vano(c.id); if (!v) return null;
@@ -1364,7 +1434,7 @@
         return { titolo: nomeMobile(mm), numero: undefined, fotoId: undefined, sotto: el.length ? `${el.length} ${el.length === 1 ? 'cosa appesa' : 'cose appese'}` : 'Niente appeso', pila: 0, elenco: el, aiuto: '' };
       }
       const d = dimMobile(mm);
-      return { titolo: nomeMobile(mm), numero: undefined, fotoId: undefined, sotto: `${d.l}×${d.p}×${d.h} cm`, pila: 0, elenco: [] as Riga[], aiuto: c.qui ? 'Puoi aggiungere qualcosa dove hai toccato' : '' };
+      return { titolo: nomeMobile(mm), numero: undefined, fotoId: undefined, sotto: `${d.l}×${d.p}×${d.h} cm`, pila: 0, elenco: [] as Riga[], aiuto: spostamento ? 'Trascinalo col dito per spostarlo' : '' };
     }
     return null;
   });
@@ -1372,44 +1442,54 @@
   const piu90 = (r?: number) => (((r ?? 0) + 90) % 360) as 0 | 90 | 180 | 270;
   /** Gira (sull'asse verticale) o corica (in piedi → in avanti → sul fianco → in piedi) l'oggetto o l'elemento scelto. */
   async function ruota(come: 'gira' | 'corica') {
-    if (!sel) return;
+    const cosa = sel ?? nav.appunti;
+    if (!cosa) return;
     const corica = <T extends { rotX?: number; rotZ?: number }>(x: T) => {
       const n = ((x.rotX ? 1 : x.rotZ ? 2 : 0) + 1) % 3;
       return { ...x, rotX: n === 1 ? 90 : undefined, rotZ: n === 2 ? 90 : undefined };
     };
     try {
-      if (sel.tipo === 'mobile') { const mm = mob(sel.id); if (mm) await salvaMobile({ ...mm, rotazione: piu90(mm.rotazione) }); }
-      if (sel.tipo === 'oggetto') {
-        const o = ogg(sel.id); if (!o) return;
+      if (cosa.tipo === 'mobile') { const mm = mob(cosa.id); if (mm) await salvaMobile({ ...mm, rotazione: piu90(mm.rotazione) }); }
+      if (cosa.tipo === 'oggetto') {
+        const o = ogg(cosa.id); if (!o) return;
         await salvaOggetto(come === 'gira' ? { ...o, rotazione: piu90(o.rotazione) || undefined } : (corica(o) as typeof o));
       }
+      // una scatola gira scambiando larghezza e profondità
+      if (cosa.tipo === 'scatola') { const x = scat(cosa.id); if (x) await salvaScatolaEFigli({ ...x, larghezza: x.profondita ?? DIM_SCATOLA.p, profondita: x.larghezza ?? DIM_SCATOLA.l }); }
     } catch (err) { avvisa((err as Error).message); }
   }
-  /** "Aggiungi qui" dal punto toccato su un piano. */
+  /** "Aggiungi" dal punto toccato su un piano (o, se non se n'è toccato uno, scegliendo dove). */
   function aggiungiQui(scatola: boolean) {
-    if (sel?.tipo !== 'mobile' || !sel.qui) return;
+    menuPiu = false;
+    if (vanoPannello) { apri({ k: scatola ? 'scatola' : 'oggetto', vanoId: vanoPannello, daMondo: true }); return; }
+    if (sel?.tipo !== 'mobile' || !sel.qui) { sel = null; evidenzia(); modo = scatola ? 'nuovaScatola' : 'nuovoOggetto'; return; }
     fissaVicine();
     const w = scatola ? DIM_SCATOLA.l : 10;
     const posizione = { x: Math.max(0, Math.round(sel.qui.punto.x - w / 2)), profondita: Math.max(0, Math.round(sel.qui.punto.z - w / 2)) };
     apri({ k: scatola ? 'scatola' : 'oggetto', vanoId: sel.qui.vanoId, posizione, daMondo: true });
   }
-  /** Azioni del menu ⋯ */
-  function accendiSpostamento() { menuAltro = false; if (!spostamento) { spostamento = true; avvisa('Spostamento acceso: trascina col dito'); } }
-  async function cambiaRicerca() {
-    if (sel?.tipo !== 'oggetto') return;
-    const o = ogg(sel.id); if (!o) return;
-    const nuovo = !inRicerca(o);
-    await salvaOggetto({ ...o, cercabile: nuovo === cercabilePredefinito(o.modello) ? undefined : nuovo });
-    avvisa(nuovo ? 'Ora compare nella ricerca' : 'Non compare più nella ricerca');
+  // ---- le azioni sulla cosa scelta: sempre le stesse quattro, sempre nello stesso ordine ----
+  function apriSel() {
+    if (!sel) return;
+    if (sel.tipo === 'vano') apri({ k: 'elenco', vanoId: sel.id });
+    else apri({ k: sel.tipo, id: sel.id });
   }
-  async function eliminaSel() {
-    if (sel?.tipo !== 'oggetto') return;
-    const o = ogg(sel.id); if (!o) return;
-    menuAltro = false;
-    if (!(await chiedi(`Eliminare "${o.nome}"?`, 'Elimina'))) return;
-    try { await eliminaOggetto(o.id); sel = null; avvisa('Oggetto eliminato'); } catch (err) { avvisa((err as Error).message); }
+  function aggiungiSel() {
+    if (sel?.tipo === 'scatola') apri({ k: 'scatola', id: sel.id, aggiungi: true });
+    else if (sel?.tipo === 'vano') apri({ k: 'elenco', vanoId: sel.id, aggiungi: true });
+    else menuPiu = true;
   }
-  $effect(() => { if (!sel) menuAltro = false; });
+  function spostaSel() { if (sel?.tipo === 'mobile') muovendo = true; else taglia(); }
+  const azioni = $derived.by(() => {
+    const t = sel?.tipo, m3 = t === 'mobile', fermo = m3 && S.modalitaSemplice;
+    return [
+      { t: 'Apri', i: 'apri', f: apriSel, si: !fermo },
+      { t: 'Aggiungi', i: 'piu', f: aggiungiSel, si: t !== 'oggetto' },
+      { t: 'Sposta', i: 'croce', f: spostaSel, si: t !== 'vano' && !fermo },
+      { t: 'Gira', i: 'gira', f: () => ruota('gira'), si: t !== 'vano' && !fermo },
+    ].filter((a) => a.si);
+  });
+  const muovendoCosa = $derived((S.rev, nav.appunti ? { corica: nav.appunti.tipo === 'oggetto', pila: quanteSopra(nav.appunti.id) } : { corica: false, pila: 0 }));
   function chiudiSel() {
     const era = sel; sel = null;
     if (era?.tipo === 'vano') ricostruisci(); else evidenzia();
@@ -1452,53 +1532,51 @@
   </div>
   {/if}
 
-  <!-- comandi a destra, piccoli -->
+  <!-- comandi a destra: icona e nome, sempre gli stessi -->
   <div class="lato">
-    <button onclick={() => (cercaAperta = !cercaAperta)} aria-label="Cerca in questo magazzino" title="Cerca" class:attivo={cercaAperta}><Icona n="cerca" s={20} /></button>
-    <button onclick={() => inquadraTutto()} aria-label="Vedi tutto" title="Vedi tutto (ogni tocco cambia lato)"><Icona n="magazzino" s={20} /></button>
-    {#if sel}<button onclick={() => sel && inquadra(sel.tipo === 'vano' ? (vano(sel.id)?.mobileId ?? '') : sel.id)} aria-label="Avvicinati" title="Avvicinati"><Icona n="mirino" s={20} /></button>{/if}
-    <!-- interruttore dello spostamento col dito: acceso = arancione -->
-    <button class="interr" class:attivo={spostamento} onclick={() => { spostamento = !spostamento; avvisa(spostamento ? 'Spostamento acceso: scegli una scatola e trascinala' : 'Spostamento spento'); }} aria-label="Spostamento" aria-pressed={spostamento} title="Spostamento col dito"><Icona n="croce" s={20} /></button>
+    <button onclick={() => (cercaAperta = !cercaAperta)} class:attivo={cercaAperta} aria-label="Cerca in questo magazzino"><Icona n="cerca" s={19} /><small>Cerca</small></button>
+    <button onclick={() => inquadraTutto()} aria-label="Vedi tutto" title="Ogni tocco cambia lato"><Icona n="magazzino" s={19} /><small>Tutto</small></button>
+    {#if sel}<button onclick={() => sel && inquadra(sel.tipo === 'vano' ? (vano(sel.id)?.mobileId ?? '') : sel.id)} aria-label="Avvicinati"><Icona n="mirino" s={19} /><small>Vicino</small></button>{/if}
+    {#if altri}{@render altri()}{/if}
+    <!-- spostamento col dito: acceso = arancione -->
+    <button class="interr3d" class:attivo={spostamento} onclick={() => { spostamento = !spostamento; avvisa(spostamento ? 'Tocca una cosa e trascinala' : 'Spostamento spento'); }} aria-label="Spostamento" aria-pressed={spostamento}><Icona n="croce" s={19} /><small>Sposta</small></button>
   </div>
 
-  {#if tagliata}
-    <!-- taglia e incolla: si tocca dove metterla -->
-    <div class="modo muovi incolla" role="status">
-      <span class="mt"><b><Icona n="forbici" s={16} /> {tagliata}</b><span>{incollaStato.problema ?? (incollaStato.pronta ? (incollaStato.testo ?? 'Va bene qui?') + ' · puoi toccare un altro punto' : 'Tocca dove metterla: un ripiano, il pavimento, una scatola o un cassetto')}</span>
-        {#if !incollaStato.pronta && !spostamento}<small class="suggerimento">Oppure annulla e trascinala col dito: accendi ✥ a destra</small>{/if}</span>
-      <span class="pulsanti">
-        {#if incollaStato.pronta && !incollaStato.problema}<button class="ok" onclick={() => confermaIncolla()}>Metti qui</button>{/if}
-        {#if incollaStato.dentro}<button onclick={() => confermaIncolla(true)}>Dentro la {incollaStato.dentro.numero}</button>{/if}
-        <button onclick={() => annullaIncolla()}>Annulla</button>
-      </span>
+  {#if menuPiu && !tagliata && modo === 'naviga' && !muovendo}
+    <!-- Aggiungi: lo stesso riquadro dappertutto -->
+    <div class="riquadro" role="dialog" aria-label="Aggiungi">
+      <div class="testa"><div class="tt"><div class="t1">Aggiungi</div><div class="t2">{sel ? (info?.titolo ?? '') + (sel.tipo === 'mobile' && sel.qui ? ', dove hai toccato' : '') : 'Poi tocchi dove metterlo'}</div></div>
+        <button class="chiudi" onclick={() => (menuPiu = false)} aria-label="Chiudi"><Icona n="x" s={20} /></button></div>
+      <div class="azioni3d">
+        <button onclick={() => aggiungiQui(false)}><Icona n="oggetto" s={22} /><span>Oggetto</span></button>
+        <button onclick={() => aggiungiQui(true)}><Icona n="scatola" s={22} /><span>Scatola</span></button>
+        {#if !sel && !S.modalitaSemplice}<button onclick={() => { menuPiu = false; apri({ k: 'mobile', magazzinoId, daMondo: true }); }}><Icona n="scaffale" s={22} /><span>Mobile</span></button>{/if}
+      </div>
     </div>
-  {:else if modo !== 'naviga'}
-    <div class="modo" role="status"><span class="mt"><b>{modo === 'nuovaScatola' ? 'Nuova scatola' : 'Nuovo oggetto'}</b><span>Tocca dove metterl{modo === 'nuovaScatola' ? 'a' : 'o'}: un ripiano, il pavimento, un cassetto o {modo === 'nuovaScatola' ? 'sopra' : 'dentro'} una scatola</span></span>
-      <button onclick={() => (modo = 'naviga')}>Annulla</button></div>
-  {:else if muovendo && info}
-    <div class="modo muovi" role="status"><span class="mt"><b>Muovi: {info.titolo}</b><span>Trascinalo col dito, o tocca il pavimento dove metterlo</span></span>
-      <button onclick={() => (muovendo = false)}>Fatto</button></div>
-  {/if}
-
-  <!-- pulsante + -->
-  {#if !sel && !tagliata && modo === 'naviga'}
-    <div class="piu">
-      {#if menuPiu}
-        <div class="menu">
-          <button onclick={() => { modo = 'nuovaScatola'; menuPiu = false; }}><Icona n="scatola" s={20} /> Scatola</button>
-          <button onclick={() => { modo = 'nuovoOggetto'; menuPiu = false; }}><Icona n="oggetto" s={20} /> Oggetto</button>
-          {#if !S.modalitaSemplice}
-            <button onclick={() => { menuPiu = false; apri({ k: 'mobile', magazzinoId, daMondo: true }); }}><Icona n="scaffale" s={20} /> Mobile</button>
-          {/if}
-        </div>
+  {:else if tagliata || (muovendo && info) || modo !== 'naviga'}
+    <!-- mettere o spostare qualcosa: lo stesso riquadro per scatole, oggetti e mobili -->
+    <div class="riquadro posa" role="status">
+      <div class="testa"><div class="tt">
+        <div class="t1">{tagliata ? 'Sposta: ' + tagliata : modo === 'nuovaScatola' ? 'Nuova scatola' : modo === 'nuovoOggetto' ? 'Nuovo oggetto' : 'Sposta: ' + info!.titolo}</div>
+        <div class="t2 lungo" class:no={!!(tagliata && incollaStato.problema)}>{tagliata
+          ? incollaStato.problema ?? (incollaStato.pronta ? (incollaStato.testo ?? 'Va bene qui?') + ' · puoi toccare un altro punto' : 'Trascinalo col dito, oppure tocca dove metterlo')
+          : modo !== 'naviga' ? `Tocca dove metterl${modo === 'nuovaScatola' ? 'a' : 'o'}: un ripiano, il pavimento, un cassetto o una scatola` : 'Trascinalo col dito, oppure tocca dove metterlo'}</div>
+      </div></div>
+      {#if tagliata && muovendoCosa.pila}
+        <label class="interr"><span>{muovendoCosa.pila === 1 ? 'Anche quella sopra' : `Anche le ${muovendoCosa.pila} sopra`}</span><input type="checkbox" class="interruttore" bind:checked={conPila} onchange={() => annullaIncolla(false)} /></label>
       {/if}
-      <button class="fab" class:aperto={menuPiu} onclick={() => (menuPiu = !menuPiu)} aria-label="Aggiungi"><Icona n={menuPiu ? 'x' : 'piu'} s={28} /></button>
+      <div class="riga-p">
+        {#if modo === 'naviga'}<button onclick={() => ruota('gira')}><Icona n="gira" s={18} /> Gira</button>{/if}
+        {#if tagliata && muovendoCosa.corica}<button onclick={() => ruota('corica')}><Icona n="corica" s={18} /> Corica</button>{/if}
+        {#if tagliata && incollaStato.dentro}<button onclick={() => confermaIncolla(true)}>Dentro la {incollaStato.dentro.numero}</button>{/if}
+        {#if tagliata || modo !== 'naviga'}<button onclick={() => { if (tagliata) lasciaDov(); else modo = 'naviga'; }}>Annulla</button>{/if}
+        {#if tagliata && incollaStato.pronta && !incollaStato.problema}<button class="ok" onclick={() => confermaIncolla()}>Metti qui</button>{/if}
+        {#if muovendo && !tagliata}<button class="ok" onclick={() => (muovendo = false)}>Fatto</button>{/if}
+      </div>
     </div>
-  {/if}
-
-  <!-- barra della selezione -->
-  {#if info && sel && !trascinando && !muovendo && !tagliata && modo === 'naviga'}
-    <div class="barra3d">
+  {:else if info && sel && !trascinando}
+    <!-- la cosa scelta: in alto cos'è, sotto cosa contiene, poi le azioni (sempre le stesse) -->
+    <div class="riquadro barra3d">
       <div class="testa">
         {#if info.numero != null}<div class="num" aria-hidden="true">{info.numero}</div>
         {:else if info.fotoId}<span class="fotino"><Foto id={info.fotoId} alt="" /></span>{/if}
@@ -1506,99 +1584,26 @@
           <div class="t1">{info.titolo}</div>
           {#if info.sotto}<div class="t2">{info.sotto}</div>{/if}
         </div>
-        {#if sel.tipo === 'scatola' || sel.tipo === 'oggetto'}
-          <button class="chiudi puntini" onclick={() => (menuAltro = true)} aria-label="Altre azioni"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg></button>
-        {/if}
         <button class="chiudi" onclick={chiudiSel} aria-label="Chiudi"><Icona n="x" s={20} /></button>
       </div>
       {#if info.elenco.length}
-        {@const apriElenco = () => { if (!sel) return; if (sel.tipo === 'scatola') apri({ k: 'contenuto', id: sel.id, inMondo: true }); else if (sel.tipo === 'vano') apri({ k: 'elenco', vanoId: sel.id }); else if (vanoPannello) apri({ k: 'elenco', vanoId: vanoPannello }); }}
-        <div class="righe">
-          <!-- tutte le righe, alla stessa altezza: se sono tante si scorrono qui dentro -->
-          <div class="scorri-righe" class:lunga={info.elenco.length > 3}>
-            {#each [...info.elenco.filter((r) => r.on), ...info.elenco.filter((r) => !r.on)] as r}
-              <button class="riga" class:on={r.on} onclick={apriElenco}><span>{r.t}</span>{#if r.q}<b>{r.q}</b>{/if}</button>
-            {/each}
-          </div>
-          <button class="tutte" onclick={apriElenco}>{sel.tipo === 'scatola' ? 'Apri la scatola' : 'Apri'} ›</button>
+        <div class="righe" class:lunga={info.elenco.length > 3}>
+          {#each [...info.elenco.filter((r) => r.on), ...info.elenco.filter((r) => !r.on)] as r}
+            <button class="riga" class:on={r.on} onclick={() => apri(r.apre)}><span>{r.t}</span>{#if r.q}<b>{r.q}</b>{/if}</button>
+          {/each}
         </div>
       {/if}
       <div class="azioni3d">
-        {#if sel.tipo === 'scatola'}
-          {@const id = sel.id}
-          <button class="primo" onclick={() => apri({ k: 'contenuto', id, inMondo: true, aggiungi: true })}><Icona n="piu" s={18} /> Aggiungi dentro</button>
-          <button onclick={taglia}>Sposta</button>
-        {:else if sel.tipo === 'oggetto'}
-          {@const id = sel.id}
-          <button class="primo" onclick={() => apri({ k: 'oggetto', id })}>Apri</button>
-          <button onclick={taglia}>Sposta</button>
-          {#if spostamento}
-            <button class="tondino" onclick={() => ruota('gira')} aria-label="Gira di 90 gradi" title="Gira">↻</button>
-            <button class="tondino" onclick={() => ruota('corica')} aria-label="Corica o rialza" title="Corica">⤵</button>
-          {/if}
-        {:else if sel.tipo === 'vano'}
-          {@const vid = sel.id}
-          <button class="primo" onclick={() => apri({ k: 'oggetto', vanoId: vid, daMondo: true })}><Icona n="piu" s={18} /> Oggetto</button>
-          <button onclick={() => apri({ k: 'scatola', vanoId: vid, daMondo: true })}><Icona n="piu" s={18} /> Scatola</button>
-        {:else if sel.tipo === 'mobile'}
-          {@const id = sel.id}
-          {#if sel.qui}
-            <button class="primo" onclick={() => aggiungiQui(true)}><Icona n="piu" s={18} /> Scatola qui</button>
-            <button onclick={() => aggiungiQui(false)}><Icona n="piu" s={18} /> Oggetto qui</button>
-          {:else if vanoPannello}
-            {@const vp = vanoPannello}
-            <button class="primo" onclick={() => apri({ k: 'oggetto', vanoId: vp, daMondo: true })}><Icona n="piu" s={18} /> Oggetto</button>
-          {/if}
-          {#if !S.modalitaSemplice}
-            <button onclick={() => (muovendo = true)}><Icona n="croce" s={17} /> Muovi</button>
-            <button onclick={() => ruota('gira')}>↻ Ruota</button>
-            <button onclick={() => apri({ k: 'mobile', id })}>Modifica</button>
-          {/if}
-        {/if}
+        {#each azioni as a (a.t)}<button onclick={a.f}><Icona n={a.i} s={22} /><span>{a.t}</span></button>{/each}
       </div>
-      {#if info.pila || info.aiuto}
-        <div class="aiuto-barra">
-          {#if info.pila && spostamento}
-            <label class="pila"><input type="checkbox" bind:checked={conPila} /> Sposta anche {info.pila === 1 ? 'quella sopra' : `le ${info.pila} sopra`}</label>
-          {/if}
-          {#if info.aiuto}<span>{info.aiuto}</span>{/if}
-        </div>
+      {#if spostamento && (info.pila || info.aiuto)}
+        {#if info.pila}<label class="interr"><span>{info.pila === 1 ? 'Sposta anche quella sopra' : `Sposta anche le ${info.pila} sopra`}</span><input type="checkbox" class="interruttore" bind:checked={conPila} /></label>
+        {:else}<div class="aiuto-barra">{info.aiuto}</div>{/if}
       {/if}
     </div>
-    {#if menuAltro}
-      <!-- menu ⋯: le cose che si fanno di rado -->
-      <div class="velo-menu" role="presentation" onclick={() => (menuAltro = false)}></div>
-      <div class="menu-altro" role="menu" aria-label="Altre azioni">
-        <div class="ma-titolo">{info.titolo}</div>
-        {#if sel.tipo === 'scatola'}
-          {@const id = sel.id}
-          <div class="gruppo">
-            <button role="menuitem" onclick={() => { menuAltro = false; apri({ k: 'contenuto', id, inMondo: true }); }}>Apri la scatola</button>
-            <button role="menuitem" onclick={() => { menuAltro = false; apri({ k: 'scatola', id }); }}>Foto, misure e note</button>
-            <button role="menuitem" onclick={() => { menuAltro = false; apri({ k: 'scatola', dentroScatolaId: id }); }}>Metti una scatola dentro</button>
-          </div>
-          <div class="gruppo"><button role="menuitem" onclick={accendiSpostamento}>✥ Sposta col dito</button></div>
-        {:else if sel.tipo === 'oggetto'}
-          {@const id = sel.id}
-          {@const o = ogg(id)}
-          <div class="gruppo">
-            <div class="etich">Posizione nel 3D</div>
-            <button role="menuitem" onclick={() => { menuAltro = false; ruota('gira'); }}>↻ Gira di 90°</button>
-            <button role="menuitem" onclick={() => { menuAltro = false; ruota('corica'); }}>⤵ Corica / rialza</button>
-            <button role="menuitem" onclick={accendiSpostamento}>✥ Sposta col dito</button>
-          </div>
-          <div class="gruppo">
-            <div class="etich">Aspetto e ricerca</div>
-            <button role="menuitem" onclick={() => { menuAltro = false; apri({ k: 'oggetto', id }); }}>Forma, misure e colore</button>
-            {#if o}<label class="voce-check"><span>Compare nella ricerca</span><input type="checkbox" checked={inRicerca(o)} onchange={cambiaRicerca} /></label>{/if}
-          </div>
-          <div class="gruppo"><button role="menuitem" class="rosso" onclick={eliminaSel}>Elimina</button></div>
-        {/if}
-        <button class="chiudi-menu" onclick={() => (menuAltro = false)}>Chiudi</button>
-      </div>
-    {/if}
-  {:else if !sel && modo === 'naviga' && !tagliata && !trascinando}
-    <div class="aiuto" class:via={!aiutoVisibile}>Un dito: gira · Due dita: zoom e sposta · Per spostare le scatole accendi ✥</div>
+  {:else if !sel && !trascinando}
+    <div class="aiuto" class:via={!aiutoVisibile}>Un dito: gira · Due dita: zoom e sposta · Tocca una cosa per aprirla o spostarla</div>
+    <button class="fab" onclick={() => (menuPiu = true)} aria-label="Aggiungi"><Icona n="piu" s={28} /></button>
   {/if}
 </div>
 
@@ -1610,8 +1615,8 @@
   .testa3d { position: absolute; left: 0; right: 0; top: 0; z-index: 6; padding: calc(env(safe-area-inset-top) + 10px) 12px 0; display: flex; align-items: center; gap: 8px; pointer-events: none; }
   .testa3d :global(> *) { pointer-events: auto; }
   .err { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink2); padding: 20px; text-align: center; }
-  .cerca3d { position: absolute; top: var(--alto); left: 12px; right: 62px; z-index: 5; }
-  .campo3d, .lato button, .menu button, .barra3d, .risultati, .aiuto, .modo { background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid var(--glass-line); }
+  .cerca3d { position: absolute; top: var(--alto); left: 12px; right: 70px; z-index: 5; }
+  .campo3d, .riquadro, .risultati, .aiuto { background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid var(--glass-line); }
   .campo3d { display: flex; align-items: center; gap: 6px; border-radius: 16px; padding: 4px 8px 4px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.12); color: var(--ink2); }
   .campo3d input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 17px; padding: 8px 0; color: var(--ink); }
   .campo3d input::-webkit-search-cancel-button { display: none; }
@@ -1621,16 +1626,12 @@
   .risultati button:first-child { border-top: 0; }
   .risultati b { display: block; font-size: 16px; font-weight: 600; }
   .risultati span { font-size: 13px; color: var(--ink2); }
-  .lato { position: absolute; top: var(--alto); right: 12px; display: flex; flex-direction: column; gap: 8px; z-index: 3; }
-  .lato button { width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; color: var(--ink); box-shadow: 0 6px 20px rgba(0,0,0,.12); }
-  .lato .interr.attivo { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  .lato button.attivo { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
-  .piu { position: absolute; right: 12px; bottom: var(--basso); z-index: 4; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-  .fab { width: 50px; height: 50px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 24px rgba(0,0,0,.22); display: grid; place-items: center; }
-  .fab.aperto { background: var(--ink); color: var(--bg); }
-  .menu { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
-  .menu button { border-radius: 16px; padding: 10px 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.14); color: var(--ink); }
-  .barra3d { position: absolute; left: 10px; right: 10px; bottom: var(--basso); z-index: 5; border-radius: 26px; padding: 14px 16px; box-shadow: var(--shadow-alta); color: var(--ink); }
+  .lato { position: absolute; top: var(--alto); right: 10px; display: flex; flex-direction: column; gap: 7px; z-index: 3; }
+  .lato :global(button) { width: 50px; height: 48px; padding: 0; border-radius: 15px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: var(--ink); background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid var(--glass-line); box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+  .lato :global(small) { font-size: 10.5px; font-weight: 600; line-height: 1.1; }
+  .lato :global(button.attivo) { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .fab { position: absolute; right: 12px; bottom: var(--basso); z-index: 4; width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 24px rgba(0,0,0,.22); display: grid; place-items: center; }
+  .riquadro { position: absolute; left: 10px; right: 10px; bottom: var(--basso); z-index: 5; border-radius: 26px; padding: 14px 16px; box-shadow: var(--shadow-alta); color: var(--ink); }
   .testa { display: flex; align-items: flex-start; gap: 8px; }
   .tt { flex: 1; min-width: 0; }
   .t1 { font-weight: 700; font-size: 19px; letter-spacing: -0.01em; }
@@ -1642,43 +1643,26 @@
   .fotino :global(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
   .righe { display: flex; flex-direction: column; margin-top: 10px; background: var(--card); border-radius: 14px; overflow: hidden; }
   /* tre righe e mezza: la mezza riga fa capire che si scorre */
-  .scorri-righe { display: flex; flex-direction: column; max-height: 147px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-  .scorri-righe.lunga { mask-image: linear-gradient(#000 calc(100% - 14px), #0008); -webkit-mask-image: linear-gradient(#000 calc(100% - 14px), #0008); }
+  .righe { max-height: 147px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .righe.lunga { mask-image: linear-gradient(#000 calc(100% - 14px), #0008); -webkit-mask-image: linear-gradient(#000 calc(100% - 14px), #0008); }
   .riga { flex: none; min-height: 0; height: 42px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; justify-content: space-between; border: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); }
   .riga span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .riga b { flex: none; font-weight: 600; color: var(--ink2); font-size: 14px; }
   .riga.on { background: var(--accent-soft); font-weight: 700; }
-  .tutte { border: 0; border-top: 1px solid var(--line); background: none; text-align: left; padding: 9px 12px; font: inherit; font-size: 15px; font-weight: 650; color: var(--accent-text); }
-  .azioni3d button { white-space: nowrap; }
-  .azioni3d button.tondino { width: 44px; padding: 0; justify-content: center; font-size: 19px; }
-  .azioni3d button:not(.tondino) { flex: 1; justify-content: center; }
-  .velo-menu { position: absolute; inset: 0; z-index: 7; background: #0000004d; }
-  .menu-altro { position: absolute; left: 10px; right: 10px; bottom: var(--basso); z-index: 8; background: var(--bg); border-radius: 24px; padding: 14px; max-height: calc(100% - var(--basso) - var(--alto)); overflow-y: auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 -10px 30px #00000033; }
-  .ma-titolo { text-align: center; font-size: 14px; color: var(--ink2); font-weight: 600; }
-  .gruppo { display: flex; flex-direction: column; background: var(--card); border-radius: 14px; overflow: hidden; }
-  .gruppo .etich { font-size: 12px; color: var(--ink2); letter-spacing: .04em; text-transform: uppercase; padding: 10px 14px 2px; font-weight: 600; }
-  .gruppo button, .voce-check { border: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; text-align: left; padding: 13px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .gruppo > button + button, .gruppo > button + .voce-check { border-top: 1px solid var(--line); }
-  .voce-check input { width: 22px; height: 22px; accent-color: var(--accent); margin: 0; }
-  .gruppo button.rosso { color: var(--danger, #b3261e); }
-  .chiudi-menu { border: 0; background: var(--fill); color: var(--ink); border-radius: 14px; padding: 14px; font: inherit; font-weight: 650; font-size: 16px; }
-  .azioni3d { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .azioni3d button { flex: none; border: 0; background: var(--fill); color: var(--ink); border-radius: 14px; padding: 11px 14px; font-weight: 600; font-size: 15px; display: inline-flex; align-items: center; gap: 5px; }
-  .azioni3d button.primo { background: var(--accent); color: var(--accent-ink); }
+  /* le azioni: tutte uguali, icona sopra e nome sotto */
+  .azioni3d { display: flex; gap: 8px; margin-top: 12px; }
+  .azioni3d button { flex: 1; min-width: 0; border: 0; background: var(--card); color: var(--ink); border-radius: 15px; padding: 9px 4px 8px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-weight: 600; font-size: 13.5px; }
+  .azioni3d button :global(svg) { color: var(--accent-text); }
+  .azioni3d button:active, .riga-p button:active { background: var(--accent-soft); }
+  .riga-p { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .riga-p button { flex: 1 1 auto; border: 0; background: var(--card); color: var(--ink); border-radius: 14px; padding: 12px 12px; font-weight: 600; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+  .riga-p button.ok { background: var(--accent); color: var(--accent-ink); }
+  .posa { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+  .t2.lungo { white-space: normal; font-size: 14px; }
+  .t2.no { color: var(--danger); font-weight: 600; }
+  .riquadro .interr { margin: 8px 0 0; min-height: 40px; font-size: 15px; }
   .aiuto.via { opacity: 0; }
-  .aiuto-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px; font-size: 13px; color: var(--ink2); }
-  .pila { display: inline-flex; align-items: center; gap: 7px; font-weight: 650; color: var(--ink); background: var(--fill); border-radius: 999px; padding: 6px 12px 6px 8px; }
-  .pila input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+  .aiuto-barra { margin-top: 10px; font-size: 13px; color: var(--ink2); }
   .niente { padding: 12px 14px; color: var(--ink2); font-size: 15px; }
-  .aiuto { position: absolute; left: 12px; right: 76px; bottom: var(--basso); z-index: 2; font-size: 12.5px; transition: opacity .6s; color: var(--ink2); border-radius: 12px; padding: 7px 11px; pointer-events: none; }
-  .modo { position: absolute; left: 12px; right: 12px; top: var(--alto); z-index: 4; color: var(--ink); border-radius: 18px; padding: 12px 14px; font-weight: 600; display: flex; align-items: center; gap: 10px; justify-content: space-between; box-shadow: var(--shadow-alta); }
-  .mt { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; color: var(--ink2); font-weight: 500; }
-  .mt b { font-size: 16px; color: var(--ink); font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
-  .suggerimento { font-size: 12.5px; color: var(--ink2); font-weight: 500; margin-top: 2px; }
-  .modo.incolla .pulsanti { display: flex; flex-direction: column; gap: 6px; }
-  .modo.muovi { top: auto; bottom: var(--basso); border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
-  .modo button { flex: none; border: 0; background: var(--fill); color: var(--ink); border-radius: 12px; padding: 9px 12px; font-weight: 600; }
-  .modo.muovi button:last-child { background: var(--accent); color: var(--accent-ink); }
-  .modo.incolla button.ok { background: var(--accent); color: var(--accent-ink); }
-  .modo.incolla .pulsanti button:last-child:not(.ok) { background: var(--fill); color: var(--ink); }
+  .aiuto { position: absolute; left: 12px; right: 80px; bottom: var(--basso); z-index: 2; font-size: 12.5px; transition: opacity .6s; color: var(--ink2); border-radius: 12px; padding: 7px 11px; pointer-events: none; }
 </style>

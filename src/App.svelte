@@ -9,7 +9,6 @@
   import FormMobile from './fogli/FormMobile.svelte';
   import FormScatola from './fogli/FormScatola.svelte';
   import FormOggetto from './fogli/FormOggetto.svelte';
-  import Contenuto from './components/Contenuto.svelte';
   import ElencoVano from './components/ElencoVano.svelte';
   import { S, carica, scat, ogg } from './lib/store.svelte';
   import { proponiRecupero } from './lib/esempi';
@@ -75,15 +74,14 @@
       {#if nav.sotto.length}
         <!-- foglio aperto sopra un altro: si torna a quello di prima -->
         {@const prima = nav.sotto[nav.sotto.length - 1]}
-        <button class="indietro-foglio" onclick={chiudi}><Icona n="indietro" s={18} /> {prima.k === 'contenuto' ? `Scatola ${scat(prima.id)?.numero ?? ''}` : prima.k === 'oggetto' && prima.id ? (ogg(prima.id)?.nome ?? 'Indietro') : 'Indietro'}</button>
+        <button class="indietro-foglio" onclick={() => chiudi()}><Icona n="indietro" s={18} /> {prima.k === 'scatola' && prima.id ? `Scatola ${scat(prima.id)?.numero ?? ''}` : prima.k === 'oggetto' && prima.id ? (ogg(prima.id)?.nome ?? 'Indietro') : 'Indietro'}</button>
       {/if}
       {#key f}
       {#if f.k === 'magazzino'}<FormMagazzino id={f.id} />
       {:else if f.k === 'mobile'}<FormMobile id={f.id} magazzinoId={f.magazzinoId} daMondo={f.daMondo} />
-      {:else if f.k === 'scatola'}<FormScatola id={f.id} vanoId={f.vanoId} dentroScatolaId={f.dentroScatolaId} posizione={f.posizione} daMondo={f.daMondo} scritta={f.k === 'scatola' ? f.scritta : undefined} />
+      {:else if f.k === 'scatola'}<FormScatola id={f.id} vanoId={f.vanoId} dentroScatolaId={f.dentroScatolaId} posizione={f.posizione} daMondo={f.daMondo} scritta={f.scritta} aggiungi={f.aggiungi} />
       {:else if f.k === 'oggetto'}<FormOggetto id={f.id} vanoId={f.vanoId} scatolaId={f.scatolaId} posizione={f.posizione} daMondo={f.daMondo} />
-      {:else if f.k === 'contenuto'}<Contenuto id={f.id} foglio inMondo={f.inMondo} aggiungi={f.aggiungi} />
-      {:else if f.k === 'elenco'}<ElencoVano vanoId={f.vanoId} />
+      {:else if f.k === 'elenco'}<ElencoVano vanoId={f.vanoId} aggiungi={f.aggiungi} />
       {/if}
       {/key}
     </div>
@@ -96,7 +94,7 @@
     <div class="card" role="alertdialog" aria-modal="true" style="padding:20px;max-width:420px;width:100%">
       <p style="margin:0 0 18px;font-size:18px;white-space:pre-line">{d.testo}</p>
       <div class="azioni">
-        <button class="btn" onclick={() => d.risolvi(false)}>Annulla</button>
+        <button class="btn" onclick={() => d.risolvi(false)}>{d.no}</button>
         <button class="btn {d.pericolo ? 'scuro' : 'primario'}" style={d.pericolo ? 'background:var(--danger)' : ''} onclick={() => d.risolvi(true)}>{d.si}</button>
       </div>
     </div>

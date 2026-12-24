@@ -2,13 +2,18 @@
   import SceltaColore from '../components/SceltaColore.svelte';
   // Editor completo di un mobile: modello di partenza, colonne, ripiani e cassetti con le loro
   // altezze, ante, zoccolo, quota da terra, misure, posizione in pianta e anteprima 3D.
+  import Scheda from '../components/Scheda.svelte';
+  import Sezione from '../components/Sezione.svelte';
+  import Misure from '../components/Misure.svelte';
+  import Contatore from '../components/Contatore.svelte';
+  import Scelte from '../components/Scelte.svelte';
   import Icona from '../components/Icona.svelte';
   import Fronte from '../components/Fronte.svelte';
   import Pianta from '../components/Pianta.svelte';
   import Vista3D from '../components/Vista3DPigra.svelte';
-  import { mob, uid, salvaMobile, eliminaMobile, prossimoCodice, posizioneLibera, nomeMobile } from '../lib/store.svelte';
+  import { S, mob, uid, salvaMobile, eliminaMobile, prossimoCodice, posizioneLibera, nomeMobile, ETICHETTA_TIPO, vaniDi, scatoleIn, oggettiIn } from '../lib/store.svelte';
   import { MODELLI, aColonne, dimMobile, fiancoDi, spessoreDi, zoccoloDi, colonneDi, haCappello, type Modello } from '../lib/geometria';
-  import { chiudi, avvisa, chiedi, nav } from '../lib/nav.svelte';
+  import { chiudiTutto, apriSopra, avvisa, chiedi, nav, guardia } from '../lib/nav.svelte';
   import type { Ante, Colonna, Mobile, TipoElemento, TipoMobile } from '../lib/types';
   let { id, magazzinoId, daMondo = false }: { id?: string; magazzinoId?: string; daMondo?: boolean } = $props();
   const es = mob(id);
@@ -135,7 +140,8 @@
   }
   function tocca(c: number, pos: number) { colSel = c - 1; elSel = pos; }
 
-  const ANTE: { k: Ante; t: string }[] = [{ k: 'nessuna', t: 'Nessuna' }, { k: 'battente', t: 'A battente' }, { k: 'scorrevole', t: 'Scorrevoli' }, { k: 'ribalta', t: 'A ribalta' }];
+  const ANTE: [Ante, string][] = [['nessuna', 'Nessuna'], ['battente', 'A battente'], ['scorrevole', 'Scorrevoli'], ['ribalta', 'A ribalta']];
+  const MATERIALI = [['', 'Automatico'], ['metallo', 'Metallo'], ['legno', 'Legno'], ['truciolato', 'Truciolato'], ['plastica', 'Plastica']] as const;
   const ruota = () => { rotazione = ((rotazione + 90) % 360) as 0 | 90 | 180 | 270; };
 
   // ---- salvataggio -----------------------------------------------------------
@@ -169,9 +175,6 @@
   });
   const conCappello = $derived(haCappello({ tipo, materiale, fianchi, cappello }));
 
-  // ---- passi: modello → misure → ripiani e cassetti → posizione ---------------
-  const PASSI = ['Tipo', 'Misure', 'Interno', 'Posizione'] as const;
-  let passo = $state(es ? 1 : 0);
 
   // ---- regolazione semplice: totali e numeri, il resto si distribuisce da solo ----
   const conta = (t: TipoElemento) => (colonne[0]?.elementi.filter((e) => e.tipo === t).length ?? 0);
@@ -221,247 +224,186 @@
     }
   }
 
-  async function salva(e: SubmitEvent) {
-    e.preventDefault();
+  const stato = $derived(JSON.stringify([nome, note, modello, tipo, nRipiani, colonne, profondita, zoccolo, cima, cappello, spessore, z, fianchi, schienale, larghezza, altezza, materiale, colore, rotazione, x, y]));
+  async function salva() {
     if (colonneTipo) {
-      if (!colonne.length) { errore = 'Serve almeno una colonna.'; return; }
-      if (colonne.some((c) => !c.elementi.length)) { errore = 'Ogni colonna deve avere almeno un ripiano o un cassetto.'; return; }
-      if (colonne.some((c) => !(c.larghezza > 0) || c.elementi.some((x) => !(x.altezza > 0)))) { errore = 'Controlla le misure: devono essere maggiori di zero.'; return; }
+      if (!colonne.length) throw new Error('Serve almeno una colonna.');
+      if (colonne.some((c) => !c.elementi.length)) throw new Error('Ogni colonna deve avere almeno un ripiano o un cassetto.');
+      if (colonne.some((c) => !(c.larghezza > 0) || c.elementi.some((x) => !(x.altezza > 0)))) throw new Error('Controlla le misure: devono essere maggiori di zero.');
     }
-    try {
-      const nuovoId = idAnteprima;
-      await salvaMobile({ ...anteprima, codice: codice || prossimoCodice(magId), nome: nome.trim() || undefined, note: note.trim() || undefined, creato: es?.creato ?? Date.now() });
-      chiudi();
-      nav.selezione3d = { id: nuovoId }; // si vede subito, selezionato, nel 3D
-    } catch (err) { errore = (err as Error).message; }
+    await salvaMobile({ ...anteprima, codice: codice || prossimoCodice(magId), nome: nome.trim() || undefined, note: note.trim() || undefined, creato: es?.creato ?? Date.now() });
   }
+  function dopo() { nav.selezione3d = { id: idAnteprima }; } // si vede subito, scelto, nel 3D
   async function elimina() {
     if (!es || !(await chiedi(`Eliminare "${nomeMobile(es)}"?`, 'Elimina'))) return;
-    try { await eliminaMobile(es.id); chiudi(); avvisa('Mobile eliminato'); }
-    catch (err) { errore = (err as Error).message; }
+    await eliminaMobile(es.id); chiudiTutto(); avvisa('Mobile eliminato');
   }
+  /** "Sposta": si chiude la scheda e lo si sposta nella mappa, come le scatole e gli oggetti. */
+  async function spostaNel3D() {
+    if (guardia.attuale?.sporca() && !(await guardia.attuale.salva())) return;
+    chiudiTutto(); nav.selezione3d = { id: idAnteprima, sposta: true };
+  }
+  // ---- cosa contiene, ripiano per ripiano ----
+  const contenuto = $derived((S.rev, es ? vaniDi(es.id).map((v) => ({ v, sc: scatoleIn(v.id), og: oggettiIn({ vanoId: v.id }) })).filter((q) => q.sc.length + q.og.length) : []));
+  const nCose = $derived(contenuto.reduce((t, q) => t + q.sc.length + q.og.length, 0));
+  // sezioni aperte: per un mobile nuovo si parte dal tipo, poi dalle misure
+  let apCont = $state(false), apTipo = $state(!es), apMisure = $state(!!es), apInt = $state(false), apAspetto = $state(false), apPos = $state(false), apNote = $state(false);
+  let unaPerUna = $state(false);
+  const plur = (n: number, u: string, t: string) => `${n} ${n === 1 ? u : t}`;
 </script>
 
-<form onsubmit={salva}>
-  <h2 class="titolo">{es ? `Modifica: ${nomeMobile(es)}` : 'Nuovo mobile'}</h2>
+<Scheda etichetta={apTipo && !es ? 'Mobile' : ETICHETTA_TIPO[tipo]} icona={tipo === 'pavimento' ? 'zona' : tipo} bind:nome segnaposto="Nome (facoltativo)" {stato} nuovo={!es} bind:errore onsalva={salva} {dopo} onelimina={elimina} nomeElimina="mobile"
+  sotto="{Math.round(dim.l)} × {Math.round(dim.p)} × {Math.round(dim.h)} cm{z ? ` · a ${z} cm da terra` : ''}">
 
-  <!-- i passi: si può saltare avanti e indietro in qualsiasi momento -->
-  <div class="passi">
-    {#each PASSI as p, i}
-      {#if i !== 2 || colonneTipo}
-        <button type="button" class:on={passo === i} class:fatto={passo > i} onclick={() => (passo = i)}><b>{i + 1}</b> {p}</button>
-      {/if}
-    {/each}
-  </div>
-  {#if errore}<div class="errore">{errore}</div>{/if}
-
-  {#if passo !== 0}
-    <!-- anteprima sempre visibile: tocca un ripiano per sceglierlo, trascina i pallini per regolare -->
+  {#if !(apTipo && !es)}
+    <!-- disegno sempre in vista: si tocca un ripiano per sceglierlo, si trascinano i pallini per regolare -->
     <div class="card anteprima">
-      <Fronte mobile={anteprima} quote selezione={passo === 2 && elSel != null ? { colonna: colSel + 1, pos: elSel } : undefined}
-        onelemento={(c, p) => { tocca(c, p); passo = 2; }} onregola={colonneTipo ? regola : undefined} altezzaMax="26vh" />
-      <div class="misure">{Math.round(dim.l)} × {Math.round(dim.p)} × {Math.round(dim.h)} cm{z ? ` · a ${z} cm da terra` : ''}{colonneTipo ? ' · trascina i pallini per regolare' : ''}</div>
+      <Fronte mobile={anteprima} quote selezione={apInt && elSel != null ? { colonna: colSel + 1, pos: elSel } : undefined}
+        onelemento={(c, p) => { tocca(c, p); apInt = true; unaPerUna = true; }} onregola={colonneTipo ? regola : undefined} altezzaMax="22vh" />
     </div>
   {/if}
 
-  {#if passo === 0}
-    <!-- ===== 1. che mobile è ===== -->
-    <p class="guida">Scegli quello che gli somiglia di più. Le misure si sistemano dopo.</p>
-    <div class="modelli">
-      {#each MODELLI as md (md.id)}
-        {@const prova = { id: 'm-' + md.id, magazzinoId: '', tipo: md.tipo, codice: '', nRipiani: md.valori.nRipiani ?? 0, nCassetti: 0, ...md.valori, x: 0, y: 0, z: 0, creato: 0 } as Mobile}
-        <button type="button" class="modello" class:on={modello === md.id} onclick={() => { applicaModello(md); passo = 1; }}>
-          <div class="mini"><Fronte mobile={prova} altezzaMax="90px" /></div>
-          <span>{md.nome}</span>
-        </button>
-      {/each}
-    </div>
-  {:else if passo === 1}
-    <!-- ===== 2. misure principali ===== -->
-    <div class="riga-campi">
-      <label class="campo"><span>Nome (facoltativo)</span><input bind:value={nome} placeholder="es. Scaffale degli attrezzi" /></label>
-    </div>
+  {#if es}
+    <Sezione icona="scatola" titolo="Contenuto" riass={nCose ? plur(nCose, 'cosa', 'cose') : 'vuoto'} bind:aperta={apCont}>
+      {#each contenuto as q (q.v.id)}
+        <div class="vano-t">{q.v.nome}</div>
+        <div class="cose">
+          {#each q.sc as s (s.id)}<button type="button" onclick={() => apriSopra({ k: 'scatola', id: s.id })}><i>{s.numero}</i>{s.scritta || `Scatola ${s.numero}`}<Icona n="avanti" s={16} /></button>{/each}
+          {#each q.og as o (o.id)}<button type="button" onclick={() => apriSopra({ k: 'oggetto', id: o.id })}>{o.nome}{o.quantita ? ` × ${o.quantita}` : ''}<Icona n="avanti" s={16} /></button>{/each}
+        </div>
+      {:else}<p class="nota">Niente. Per metterci qualcosa toccalo nella mappa e scegli Aggiungi.</p>{/each}
+    </Sezione>
+  {:else}
+    <Sezione icona="cubo" titolo="Tipo" riass={MODELLI.find((x) => x.id === modello)?.nome ?? ''} bind:aperta={apTipo}>
+      <p class="nota" style="margin:0 0 10px">Scegli quello che gli somiglia di più: poi si regola tutto.</p>
+      <div class="modelli">
+        {#each MODELLI as md (md.id)}
+          {@const prova = { id: 'm-' + md.id, magazzinoId: '', tipo: md.tipo, codice: '', nRipiani: md.valori.nRipiani ?? 0, nCassetti: 0, ...md.valori, x: 0, y: 0, z: 0, creato: 0 } as Mobile}
+          <button type="button" class="modello" class:on={modello === md.id} onclick={() => { applicaModello(md); apTipo = false; apMisure = true; }}>
+            <div class="mini"><Fronte mobile={prova} altezzaMax="80px" /></div><span>{md.nome}</span>
+          </button>
+        {/each}
+      </div>
+    </Sezione>
+  {/if}
+
+  <Sezione icona="righello" titolo="Misure" riass="{Math.round(dim.l)} × {Math.round(dim.p)} × {Math.round(dim.h)} cm" bind:aperta={apMisure}>
     {#if colonneTipo}
-      <div class="riga-campi">
-        <label class="campo"><span>Larghezza cm</span><input type="number" inputmode="numeric" value={Math.round(dim.l)} onchange={(e) => { larghezzaVoluta = Number((e.target as HTMLInputElement).value); distribuisciLarghezza(); }} /></label>
-        <label class="campo"><span>Altezza cm</span><input type="number" inputmode="numeric" value={Math.round(dim.h)} onchange={(e) => impostaAltezza(Number((e.target as HTMLInputElement).value))} /></label>
-        <label class="campo"><span>Profondità cm</span><input type="number" inputmode="numeric" bind:value={profondita} /></label>
-      </div>
-      <div class="contatori">
-        <div class="campo"><span>Colonne</span><div class="stepper"><button type="button" onclick={() => impostaColonne(colonne.length - 1)}>−</button><output>{colonne.length}</output><button type="button" onclick={() => impostaColonne(colonne.length + 1)}>+</button></div></div>
-        <div class="campo"><span>Ripiani</span><div class="stepper"><button type="button" onclick={() => impostaNumero('ripiano', conta('ripiano') - 1)}>−</button><output>{conta('ripiano')}</output><button type="button" onclick={() => impostaNumero('ripiano', conta('ripiano') + 1)}>+</button></div></div>
-        <div class="campo"><span>Cassetti</span><div class="stepper"><button type="button" onclick={() => impostaNumero('cassetto', conta('cassetto') - 1)}>−</button><output>{conta('cassetto')}</output><button type="button" onclick={() => impostaNumero('cassetto', conta('cassetto') + 1)}>+</button></div></div>
-      </div>
-      {#if misti}
-        <div class="campo"><span>Cassetti</span>
-          <div class="scelte">
-            <button type="button" class:on={dovCassetti === 'basso'} onclick={() => posCassetti('basso')}>In basso</button>
-            <button type="button" class:on={dovCassetti === 'meta'} onclick={() => posCassetti('meta')}>A metà</button>
-            <button type="button" class:on={dovCassetti === 'alto'} onclick={() => posCassetti('alto')}>In alto</button>
-          </div>
-        </div>
-      {/if}
-      {#if tipo !== 'mensola'}
-        <div class="campo"><span>Ante</span>
-          <div class="scelte">{#each ANTE as a}<button type="button" class:on={anteTutte === a.k} onclick={() => colonne.forEach((c) => (c.ante = a.k))}>{a.t}</button>{/each}</div>
-        </div>
-      {/if}
-      <p class="guida">Cambiando l'altezza cambia solo lo spazio libero in cima: ripiani e cassetti restano come li hai regolati.
-        <button type="button" class="link" onclick={ripianiUguali}>Ripiani tutti uguali</button> · piedi, spazio in cima e altezze una per una in <button type="button" class="link" onclick={() => (passo = 2)}>Interno</button>.</p>
+      <Misure l={Math.round(dim.l)} p={profondita} h={Math.round(dim.h)} onset={(k, v) => { if (k === 'l') { larghezzaVoluta = v; distribuisciLarghezza(); } else if (k === 'p') profondita = v; else impostaAltezza(v ?? 0); }} />
+      <p class="nota">Cambiando l'altezza cambia solo lo spazio libero in cima: ripiani e cassetti restano come sono.</p>
     {:else}
-      <div class="riga-campi">
-        <label class="campo"><span>Largh. cm</span><input type="number" inputmode="numeric" bind:value={larghezza} /></label>
-        <label class="campo"><span>Prof. cm</span><input type="number" inputmode="numeric" bind:value={profondita} /></label>
-        <label class="campo"><span>Alt. cm</span><input type="number" inputmode="numeric" bind:value={altezza} /></label>
-      </div>
-      {#if tipo === 'tavolo'}
-        <div class="campo"><span>Ripiani</span>
-          <div class="scelte">
-            <button type="button" class:on={nRipiani < 2} onclick={() => (nRipiani = 1)}>Solo piano</button>
-            <button type="button" class:on={nRipiani >= 2} onclick={() => (nRipiani = 2)}>Piano + ripiano sotto</button>
-          </div>
-        </div>
-      {/if}
+      <Misure l={larghezza} p={profondita} h={altezza} tipiche={{ l: Math.round(dim.l), p: Math.round(dim.p), h: Math.round(dim.h) }} onset={(k, v) => { if (k === 'l') larghezza = v; else if (k === 'p') profondita = v; else altezza = v; }} />
     {/if}
-    <div class="riga-campi">
-      <label class="campo"><span>Materiale</span>
-        <select bind:value={materiale}><option value="">—</option><option>metallo</option><option>legno</option><option>truciolato</option><option>plastica</option></select>
-      </label>
-    </div>
-    <SceltaColore bind:valore={colore} />
-  {:else if passo === 2 && colonneTipo}
-    <!-- ===== 3. interno, una colonna alla volta ===== -->
-    <p class="guida">Tocca un ripiano nel disegno o nell'elenco per cambiarlo. L'altezza di un ripiano è lo spazio libero sopra il piano.</p>
-    {#if colonne.length > 1}
-      <div class="scelte" style="margin-bottom:10px">
-        {#each colonne as _, i}<button type="button" class:on={colSel === i} onclick={() => { colSel = i; elSel = null; }}>Colonna {i + 1}</button>{/each}
+  </Sezione>
+
+  {#if colonneTipo}
+    <Sezione icona="ripiano" titolo="Ripiani e cassetti" riass={[conta('ripiano') ? plur(conta('ripiano'), 'ripiano', 'ripiani') : '', conta('cassetto') ? plur(conta('cassetto'), 'cassetto', 'cassetti') : '', colonne.length > 1 ? `${colonne.length} colonne` : ''].filter(Boolean).join(', ')} bind:aperta={apInt}>
+      <div class="riga-c"><span>Colonne</span><Contatore nome="Colonne" min={1} max={12} valore={colonne.length} onset={impostaColonne} /></div>
+      <div class="riga-c"><span>Ripiani</span><Contatore nome="Ripiani" max={30} valore={conta('ripiano')} onset={(v) => impostaNumero('ripiano', v)} /></div>
+      <div class="riga-c"><span>Cassetti</span><Contatore nome="Cassetti" max={30} valore={conta('cassetto')} onset={(v) => impostaNumero('cassetto', v)} /></div>
+      {#if misti}<Scelte titolo="I cassetti stanno" voci={[['basso', 'In basso'], ['meta', 'A metà'], ['alto', 'In alto']]} valore={dovCassetti as 'basso' | 'meta' | 'alto' | undefined} onscegli={posCassetti} />{/if}
+      <div class="azioni" style="margin-bottom:10px">
+        <button type="button" class="btn piccolo" onclick={ripianiUguali}>Tutti uguali</button>
+        <button type="button" class="btn piccolo" class:scuro={unaPerUna} onclick={() => (unaPerUna = !unaPerUna)}>Una per una</button>
       </div>
-    {/if}
-    {#if col}
-      <div class="card blocco">
-        <div class="riga-campi">
-          <label class="campo"><span>Larghezza colonna {colSel + 1} (cm)</span><input type="number" inputmode="numeric" min="5" bind:value={col.larghezza} /></label>
-          {#if colonne.length > 1}<button type="button" class="btn piccolo" style="align-self:flex-end;margin-bottom:14px" onclick={copiaSuTutte}><Icona n="copia" s={18} /> Uguale per tutte</button>{/if}
-        </div>
-        <div class="campo"><span>Ante</span>
-          <div class="scelte">{#each ANTE as a}<button type="button" class:on={col.ante === a.k} onclick={() => (col.ante = a.k)}>{a.t}</button>{/each}</div>
-        </div>
-        <p class="guida" style="margin:0 0 8px">Tocca un elemento per spostarlo su o giù (es. un cassetto a metà) o toglierlo.</p>
+      {#if unaPerUna && col}
+        {#if colonne.length > 1}
+          <Scelte voci={colonne.map((_, i) => [String(i), `Colonna ${i + 1}`] as const)} valore={String(colSel)} onscegli={(k) => { colSel = +k; elSel = null; }} scorri={colonne.length > 3} />
+          <div class="riga-c"><span>Larga</span><Contatore nome="Larghezza colonna" min={5} valore={Math.round(col.larghezza)} onset={(v) => (col.larghezza = v)} unita="cm" /></div>
+        {/if}
         <div class="elementi">
-          <!-- bordo in cima: spazio libero e piano di chiusura (uguali per tutto il mobile) -->
-          <div class="el bordo">
-            <span class="nome"><Icona n="su" s={20} /> In cima</span>
-            <label class="chiusura"><input type="checkbox" checked={conCappello} onchange={(e) => (cappello = (e.target as HTMLInputElement).checked)} /> piano</label>
-            <div class="stepper piccolo">
-              <button type="button" onclick={() => (cima = Math.max(0, cima - 1))} aria-label="Meno spazio in cima">−</button>
-              <input type="number" inputmode="numeric" min="0" bind:value={cima} aria-label="Spazio libero in cima, cm" />
-              <button type="button" onclick={() => (cima += 1)} aria-label="Più spazio in cima">+</button>
-            </div>
-          </div>
+          <!-- in cima: spazio libero e piano di chiusura (uguali per tutto il mobile) -->
+          <div class="el bordo"><span class="ne">In cima<small>spazio libero</small></span><Contatore piccolo nome="Spazio in cima" valore={cima} onset={(v) => (cima = v)} /></div>
+          <label class="el bordo"><span class="ne">Piano di chiusura</span><input type="checkbox" class="interruttore" checked={conCappello} onchange={(e) => (cappello = (e.target as HTMLInputElement).checked)} /></label>
           {#each [...col.elementi.keys()].reverse() as i (i)}
             {@const el = col.elementi[i]}
             <div class="el" class:sel={elSel === i}>
-              <button type="button" class="nome" onclick={() => (elSel = elSel === i ? null : i)}>
-                <Icona n={el.tipo === 'cassetto' ? 'cassetto' : 'ripiano'} s={20} />
-                {el.tipo === 'cassetto' ? 'Cassetto' : 'Ripiano'}
-              </button>
-              <div class="stepper piccolo">
-                <button type="button" onclick={() => (el.altezza = Math.max(3, el.altezza - 1))} aria-label="Meno">−</button>
-                <input type="number" inputmode="numeric" min="3" bind:value={el.altezza} aria-label="Altezza in cm" />
-                <button type="button" onclick={() => (el.altezza += 1)} aria-label="Più">+</button>
-              </div>
+              <button type="button" class="ne" onclick={() => (elSel = elSel === i ? null : i)}><Icona n={el.tipo === 'cassetto' ? 'cassetto' : 'ripiano'} s={20} />{el.tipo === 'cassetto' ? 'Cassetto' : 'Ripiano'}</button>
+              <Contatore piccolo nome="Altezza" min={3} valore={el.altezza} onset={(v) => (el.altezza = v)} />
               {#if elSel === i}
-                <button type="button" class="icona-btn" onclick={() => sposta(i, 1)} aria-label="Su" disabled={i === col.elementi.length - 1}><Icona n="su" s={20} /></button>
-                <button type="button" class="icona-btn" onclick={() => sposta(i, -1)} aria-label="Giù" disabled={i === 0}><Icona n="giu" s={20} /></button>
-                <button type="button" class="icona-btn" onclick={() => togli(i)} aria-label="Togli" style="color:var(--danger)"><Icona n="elimina" s={20} /></button>
+                <span class="mosse">
+                  <button type="button" onclick={() => sposta(i, 1)} aria-label="Su" disabled={i === col.elementi.length - 1}><Icona n="su" s={20} /></button>
+                  <button type="button" onclick={() => sposta(i, -1)} aria-label="Giù" disabled={i === 0}><Icona n="giu" s={20} /></button>
+                  <button type="button" onclick={() => togli(i)} aria-label="Togli" style="color:var(--danger)"><Icona n="elimina" s={20} /></button>
+                </span>
               {/if}
             </div>
           {/each}
-          <!-- bordo in fondo: piedi / zoccolo -->
           {#if tipo !== 'mensola'}
-            <div class="el bordo">
-              <span class="nome"><Icona n="giu" s={20} /> Piedi</span>
-              <div class="stepper piccolo">
-                <button type="button" onclick={() => (zoccolo = Math.max(0, (zoccolo ?? zoccoloDi({ tipo })) - 1))} aria-label="Piedi più bassi">−</button>
-                <input type="number" inputmode="numeric" min="0" value={zoccolo ?? zoccoloDi({ tipo })} oninput={(e) => (zoccolo = Math.max(0, Number((e.target as HTMLInputElement).value) || 0))} aria-label="Altezza dei piedi, cm" />
-                <button type="button" onclick={() => (zoccolo = (zoccolo ?? zoccoloDi({ tipo })) + 1)} aria-label="Piedi più alti">+</button>
-              </div>
-            </div>
+            <div class="el bordo"><span class="ne">Piedi</span><Contatore piccolo nome="Piedi" valore={zoccolo ?? zoccoloDi({ tipo })} onset={(v) => (zoccolo = v)} /></div>
           {/if}
         </div>
-        <p class="nota">"In cima" è lo spazio sopra l'ultimo elemento, fin dove arrivano montanti e fianchi; "piano" mette un ripiano di chiusura lassù.</p>
-        <div class="azioni" style="margin:10px 0 12px">
+        <p class="nota">Centimetri. Per un ripiano è lo spazio libero sopra il piano. Tocca un elemento per spostarlo su o giù, o toglierlo.</p>
+        <div class="azioni" style="margin-top:10px">
           <button type="button" class="btn piccolo" onclick={() => aggiungi('ripiano')}><Icona n="piu" s={18} /> Ripiano</button>
           <button type="button" class="btn piccolo" onclick={() => aggiungi('cassetto')}><Icona n="piu" s={18} /> Cassetto</button>
-          {#if colonne.length > 1}<button type="button" class="btn piccolo pericolo" onclick={togliColonna}>Togli colonna</button>{/if}
+          {#if colonne.length > 1}
+            <button type="button" class="btn piccolo" onclick={copiaSuTutte}><Icona n="copia" s={18} /> Uguale per tutte</button>
+            <button type="button" class="btn piccolo pericolo" onclick={togliColonna}>Togli colonna</button>
+          {/if}
         </div>
-      </div>
-    {/if}
-    <details class="extra">
-      <summary>Costruzione (spessori, fianchi, schienale)</summary>
-      <div class="riga-campi">
-        <label class="campo"><span>Spessore piani cm</span><input type="number" inputmode="decimal" bind:value={spessore} placeholder={String(spessoreDi({ tipo }))} /></label>
-      </div>
-      <div class="scelte">
-        <button type="button" class:on={fianchi === 'aperti'} onclick={() => (fianchi = 'aperti')}>Fianchi aperti</button>
-        <button type="button" class:on={fianchi === 'chiusi'} onclick={() => (fianchi = 'chiusi')}>Fianchi chiusi</button>
-        <button type="button" class:on={schienale} onclick={() => (schienale = !schienale)}>{schienale ? '✓ ' : ''}Schienale</button>
-      </div>
-      <p class="guida">Con i fianchi aperti le scatole possono stare a cavallo di due colonne.</p>
-    </details>
-  {:else}
-    <!-- ===== 4. posizione ===== -->
-    <p class="guida">Trascina il mobile dov'è nel magazzino. Il bordo scuro è il davanti, quello da cui prendi le cose.</p>
-    <div class="scelte" style="margin-bottom:8px">
-      <button type="button" class:on={vista === 'pianta'} onclick={() => (vista = 'pianta')}>Pianta</button>
-      <button type="button" class:on={vista === '3d'} onclick={() => (vista = '3d')}>Controlla in 3D</button>
-      <button type="button" onclick={ruota}>↻ Ruota</button>
-    </div>
-    <div class="card" style="padding:6px;margin-bottom:14px">
-      {#if vista === '3d'}
-        <Vista3D magazzinoId={magId} {anteprima} altezza="40vh" />
-      {:else}
-        <Pianta magazzinoId={magId} {anteprima} onsposta={(_: string, nx: number, ny: number) => { x = nx; y = ny; }} altezzaMax="40vh" />
+        {#if colonne.length > 1 && tipo !== 'mensola'}<div style="margin-top:12px"><Scelte titolo="Ante di questa colonna" voci={ANTE} valore={col.ante} onscegli={(k) => (col.ante = k)} /></div>{/if}
       {/if}
-    </div>
-    {#if colonneTipo || tipo === 'pannello'}
-      <label class="campo"><span>Appeso al muro? Altezza da terra (cm)</span><input type="number" inputmode="numeric" bind:value={z} placeholder="0 = appoggiato a terra" /></label>
-    {/if}
-    <label class="campo"><span>Note</span><textarea bind:value={note}></textarea></label>
+    </Sezione>
+  {:else if tipo === 'tavolo'}
+    <Sezione icona="ripiano" titolo="Ripiani e cassetti" riass={nRipiani < 2 ? 'solo piano' : 'piano e ripiano sotto'} bind:aperta={apInt}>
+      <Scelte voci={[['1', 'Solo piano'], ['2', 'Piano + ripiano sotto']]} valore={nRipiani < 2 ? '1' : '2'} onscegli={(k) => (nRipiani = +k)} />
+    </Sezione>
   {/if}
 
-  <div class="azioni fondo">
-    {#if passo > 0}<button type="button" class="btn" onclick={() => (passo = passo === 3 && !colonneTipo ? 1 : passo - 1)}>Indietro</button>{/if}
-    {#if passo < 3}<button type="button" class="btn {es ? '' : 'primario'}" onclick={() => (passo = passo === 1 && !colonneTipo ? 3 : passo + 1)}>Avanti</button>{/if}
-    {#if es || passo === 3}<button type="submit" class="btn primario">Salva</button>{/if}
-  </div>
-  {#if !es && passo > 0 && passo < 3}<button type="submit" class="btn largo" style="margin-top:8px">Salva così</button>{/if}
-  {#if es}<button type="button" class="btn pericolo largo" style="margin-top:8px" onclick={elimina}>Elimina mobile</button>{/if}
-</form>
+  <Sezione icona="pennello" titolo="Aspetto" riass={[materiale, anteTutte && anteTutte !== 'nessuna' ? 'ante ' + ANTE.find((a) => a[0] === anteTutte)![1].toLowerCase() : ''].filter(Boolean).join(', ')} bind:aperta={apAspetto}>
+    <Scelte titolo="Materiale" voci={MATERIALI} valore={materiale as ''} onscegli={(k) => (materiale = k)} />
+    <SceltaColore bind:valore={colore} />
+    {#if colonneTipo}
+      {#if tipo !== 'mensola'}<Scelte titolo="Ante" voci={ANTE} valore={anteTutte} onscegli={(k) => colonne.forEach((c) => (c.ante = k))} />{/if}
+      <Scelte titolo="Fianchi" voci={[['aperti', 'Aperti'], ['chiusi', 'Chiusi']]} valore={fianchi} onscegli={(k) => (fianchi = k)} />
+      <label class="interr"><span>Schienale</span><input type="checkbox" class="interruttore" bind:checked={schienale} /></label>
+      <div class="riga-c"><span>Spessore dei piani</span><Contatore nome="Spessore" min={1} max={20} valore={spessore ?? spessoreDi({ tipo })} onset={(v) => (spessore = v)} unita="cm" /></div>
+    {/if}
+  </Sezione>
+
+  <Sezione icona="punto" titolo="Posizione" riass={z ? `a ${z} cm da terra` : ''} bind:aperta={apPos}>
+    <div class="azioni" style="margin-bottom:12px">
+      {#if es}<button type="button" class="btn" onclick={spostaNel3D}><Icona n="croce" s={18} /> Sposta</button>{/if}
+      <button type="button" class="btn" onclick={ruota}><Icona n="gira" s={18} /> Gira</button>
+    </div>
+    <Scelte voci={[['pianta', 'Pianta'], ['3d', '3D']]} valore={vista} onscegli={(k) => (vista = k)} />
+    <div class="dis">
+      {#if vista === '3d'}<Vista3D magazzinoId={magId} {anteprima} altezza="38vh" />
+      {:else}<Pianta magazzinoId={magId} {anteprima} onsposta={(_: string, nx: number, ny: number) => { x = nx; y = ny; }} altezzaMax="38vh" />{/if}
+    </div>
+    <p class="nota">Trascinalo dov'è davvero. Il bordo scuro è il davanti.</p>
+    {#if colonneTipo || tipo === 'pannello'}
+      <div class="riga-c" style="margin-top:10px"><span>Appeso al muro, cm da terra<small>0 = appoggiato a terra</small></span><Contatore nome="Altezza da terra" valore={z} onset={(v) => (z = v)} /></div>
+    {/if}
+  </Sezione>
+
+  <Sezione icona="nota" titolo="Note" riass={note.trim().split('\n')[0]} bind:aperta={apNote}>
+    <label class="campo"><textarea bind:value={note} aria-label="Note"></textarea></label>
+  </Sezione>
+</Scheda>
 
 <style>
-  .link { border: 0; background: none; color: var(--accent-text); font-weight: 700; padding: 0; text-decoration: underline; }
-  .modelli { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .modelli { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
   .modello { border: 2px solid var(--line); background: var(--card); color: var(--ink); border-radius: 14px; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
   .modello.on { border-color: var(--accent); background: var(--accent-soft); }
-  .modello .mini { width: 100%; height: 96px; display: grid; place-items: center; pointer-events: none; }
-  .contatori { display: flex; gap: 10px; flex-wrap: wrap; }
-  .contatori .campo { flex: 1 1 100px; }
-  .stepper.piccolo button { width: 36px; height: 40px; font-size: 20px; }
-  .stepper.piccolo input { width: 52px; border: 0; text-align: center; font-size: 17px; font-weight: 700; padding: 0; }
-  .anteprima { padding: 10px; margin-bottom: 14px; position: sticky; top: -8px; z-index: 2; box-shadow: 0 6px 16px #0000001a; }
-  .misure { text-align: center; font-size: 14px; color: var(--ink2); padding-top: 4px; }
-  .blocco { padding: 14px 14px 4px; margin-bottom: 14px; }
+  .modello .mini { width: 100%; height: 84px; display: grid; place-items: center; pointer-events: none; }
+  .anteprima { padding: 8px; position: sticky; top: -8px; z-index: 2; box-shadow: 0 6px 16px #0000001a; flex: none; }
+  .vano-t { font-size: 13px; font-weight: 600; color: var(--ink2); padding: 8px 0 4px; }
+  .vano-t:first-child { padding-top: 0; }
+  .cose { display: flex; flex-direction: column; background: var(--fill); border-radius: 12px; overflow: hidden; }
+  .cose button { display: flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--ink); font-size: 16px; font-weight: 600; text-align: left; padding: 11px 12px; }
+  .cose button + button { border-top: 1px solid var(--line); }
+  .cose button :global(svg) { margin-left: auto; color: var(--ink3); }
+  .cose i { font-style: normal; flex: none; min-width: 26px; height: 24px; padding: 0 4px; border-radius: 7px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 850; font-size: 13px; }
   .elementi { display: flex; flex-direction: column; gap: 6px; }
-  .el { display: flex; align-items: center; gap: 4px; background: var(--fill); border-radius: 12px; padding: 4px 4px 4px 6px; border: 2px solid transparent; }
+  .el { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; background: var(--bg); border-radius: 12px; padding: 5px 6px 5px 12px; border: 2px solid transparent; min-height: 48px; }
   .el.sel { border-color: var(--accent); background: var(--accent-soft); }
-  .el .nome { flex: 1; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; font-weight: 600; text-align: left; min-height: 44px; }
-  .el input { width: 76px; border: 1px solid var(--line); border-radius: 10px; padding: 8px; font-size: 17px; text-align: center; }
-  .el .icona-btn { width: 40px; height: 40px; }
-  .el .icona-btn:disabled { opacity: 0.25; }
-  .el.bordo { background: transparent; border: 2px dashed var(--line); }
-  .el.bordo .nome { color: var(--ink2); }
-  .chiusura { display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; color: var(--ink2); margin-right: 4px; }
-  .chiusura input { width: 20px; height: 20px; accent-color: var(--accent); margin: 0; }
-  .nota { font-size: 13px; color: var(--ink2); margin: 6px 0 12px; }
+  .el.bordo { background: none; border: 2px dashed var(--line); }
+  .ne { flex: 1; display: flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--ink); font-weight: 600; font-size: 16px; text-align: left; padding: 4px 0; }
+  .ne small { font-weight: 400; color: var(--ink2); font-size: 13px; }
+  .mosse { display: flex; width: 100%; justify-content: flex-end; gap: 6px; }
+  .mosse button { width: 46px; height: 40px; border: 0; border-radius: 10px; background: var(--card); color: var(--ink); display: grid; place-items: center; }
+  .mosse button:disabled { opacity: .3; }
+  .dis { border: 1px solid var(--line); border-radius: 14px; padding: 4px; overflow: hidden; }
 </style>

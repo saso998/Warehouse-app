@@ -1,16 +1,23 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import Scheda from '../components/Scheda.svelte';
+  import Sezione from '../components/Sezione.svelte';
+  import Misure from '../components/Misure.svelte';
+  import Contatore from '../components/Contatore.svelte';
+  import Scelte from '../components/Scelte.svelte';
+  import ListaContenuto from '../components/ListaContenuto.svelte';
+  import BarraAggiungi from '../components/BarraAggiungi.svelte';
   import FotoInput from '../components/FotoInput.svelte';
   import Icona from '../components/Icona.svelte';
   import {
-    S, scat, vano, uid, salvaScatolaEFigli, eliminaScatola, primoNumeroLibero, eliminaFoto, salvaOggetto,
+    S, scat, vano, uid, salvaScatolaEFigli, eliminaScatola, primoNumeroLibero, eliminaFoto, salvaOggetto, magazzinoDi, doveBreve, oggettiIn, scatoleDentro, DIM_SCATOLA,
   } from '../lib/store.svelte';
-  import { chiudi, chiudiTutto, avvisa, chiedi, nav } from '../lib/nav.svelte';
+  import { chiudiETorna, chiudiTutto, avvisa, chiedi, nav, tagliaPer } from '../lib/nav.svelte';
   import { leggiQuantita } from '../lib/testo';
   import SceltaColore from '../components/SceltaColore.svelte';
   import { MATERIALI_PER_FORMA, NOME_MATERIALE } from '../lib/geometria';
   import type { FormaScatola, MaterialeScatola, PosizioneScatola } from '../lib/types';
-  let { id, vanoId, dentroScatolaId, posizione, daMondo = false, scritta: scritta0 }: { id?: string; vanoId?: string; dentroScatolaId?: string; posizione?: PosizioneScatola; daMondo?: boolean; scritta?: string } = $props();
+  let { id, vanoId, dentroScatolaId, posizione, daMondo = false, scritta: scritta0, aggiungi = false }: { id?: string; vanoId?: string; dentroScatolaId?: string; posizione?: PosizioneScatola; daMondo?: boolean; scritta?: string; aggiungi?: boolean } = $props();
   const es = scat(id);
   const genitore = scat(es?.dentroScatolaId ?? dentroScatolaId);
 
@@ -37,110 +44,85 @@
   const dove = es ? '' : genitore ? `Dentro la scatola ${genitore.numero}` : sotto ? `Sopra la scatola ${sotto.numero}` : vano(vanoDest)?.tipo === 'cassetto' ? 'Nel cassetto' : daMondo ? 'Dove hai toccato' : '';
   // cosa contiene (solo per una scatola nuova): diventano oggetti quando si crea
   let cose = $state<string[]>([]);
-  let cosa = $state('');
-  function aggiungiCosa() { const t = cosa.trim(); if (t) cose = [...cose, t]; cosa = ''; }
+  let barraAgg = $state<{ resto: () => string }>();
   const FORME: [FormaScatola, string][] = [['scatola', 'Squadrata'], ['cilindro', 'Tonda (cilindro)'], ['cassetta', 'Cassetta'], ['valigetta', 'Valigetta']];
   // i materiali dipendono dalla forma: un sacco è di carta, tela o rafia; una botte è di legno…
   const chiaveMat = $derived(sacco ? 'sacco' : forma);
   const MATERIALI = $derived(MATERIALI_PER_FORMA[chiaveMat] ?? MATERIALI_PER_FORMA.scatola);
-  $effect(() => { if (!MATERIALI.includes(materiale)) materiale = MATERIALI[0]; });
+  function cambiaForma(f: FormaScatola, sa: boolean) { forma = f; sacco = sa; const l = MATERIALI_PER_FORMA[sa ? 'sacco' : f] ?? MATERIALI_PER_FORMA.scatola; if (!l.includes(materiale)) materiale = l[0]; }
   const categorie = $derived([...new Set(S.scatole.map((s) => s.categoria).filter(Boolean))] as string[]);
 
-  async function salva(e: SubmitEvent) {
-    e.preventDefault();
-    try {
-      const nuovoId = idScatola;
-      await salvaScatolaEFigli({
-        id: nuovoId, numero: Number(numero), scritta: scritta.trim() || undefined,
-        vanoId: es ? es.vanoId : genitore ? genitore.vanoId : vanoId,
-        dentroScatolaId: es ? es.dentroScatolaId : genitore?.id,
-        forma, sacco: sacco || undefined, materiale, colore, larghezza, profondita, altezza,
-        categoria: categoria.trim() || undefined, note: note.trim() || undefined, fotoId,
-        posizione: es?.posizione ?? posizione, aggiornato: Date.now(),
-      });
-      // le cose scritte diventano oggetti della scatola ("3 lampadine", "viti x 20" → quantità)
-      for (const testo of [...cose, ...(cosa.trim() ? [cosa.trim()] : [])]) {
-        const { nome, quantita } = leggiQuantita(testo);
-        await salvaOggetto({ id: uid(), nome, quantita, scatolaId: nuovoId, aggiornato: Date.now() });
-      }
-      salvato = true;
-      if (fotoIniziale && fotoIniziale !== fotoId) await eliminaFoto(fotoIniziale);
-      chiudi();
-      if (!es) { avvisa(`Creata la scatola ${numero}`); if (daMondo) nav.selezione3d = { id: nuovoId }; }
-    } catch (err) { errore = (err as Error).message; }
+  const stato = $derived(JSON.stringify([numero, scritta, forma, sacco, materiale, colore, larghezza, profondita, altezza, categoria, note, fotoId, cose]));
+  async function salva() {
+    const resto = es ? '' : barraAgg?.resto(); if (resto) cose = [...cose, resto]; // scritto ma non ancora aggiunto con +
+    await salvaScatolaEFigli({
+      id: idScatola, numero: Number(numero), scritta: scritta.trim() || undefined,
+      vanoId: es ? es.vanoId : genitore ? genitore.vanoId : vanoId,
+      dentroScatolaId: es ? es.dentroScatolaId : genitore?.id,
+      forma, sacco: sacco || undefined, materiale, colore, larghezza, profondita, altezza,
+      categoria: categoria.trim() || undefined, note: note.trim() || undefined, fotoId,
+      posizione: es?.posizione ?? posizione, aggiornato: Date.now(),
+    });
+    // le cose scritte diventano oggetti della scatola ("3 lampadine", "viti x 20" → quantità)
+    for (const testo of cose) {
+      const { nome, quantita } = leggiQuantita(testo);
+      await salvaOggetto({ id: uid(), nome, quantita, scatolaId: idScatola, aggiornato: Date.now() });
+    }
+    salvato = true;
+    if (fotoIniziale && fotoIniziale !== fotoId) await eliminaFoto(fotoIniziale);
   }
+  function dopo() { if (!es) { avvisa(`Creata la scatola ${numero}`); if (daMondo) nav.selezione3d = { id: idScatola }; } }
   async function elimina() {
     if (!es || !(await chiedi(`Eliminare la scatola ${es.numero}?`, 'Elimina'))) return;
-    try { await eliminaScatola(es.id); salvato = true; chiudiTutto(); avvisa('Scatola eliminata'); }
-    catch (err) { errore = (err as Error).message; }
+    await eliminaScatola(es.id); salvato = true;
+    if (nav.sotto.length) chiudiETorna(); else chiudiTutto();
+    avvisa('Scatola eliminata');
   }
+  const n = $derived((S.rev, es ? oggettiIn({ scatolaId: es.id }).length + scatoleDentro(es.id).length : cose.length));
+  const gira = () => { const l = larghezza ?? DIM_SCATOLA.l; larghezza = profondita ?? DIM_SCATOLA.p; profondita = l; };
+  let apTipo = $state(false), apMisure = $state(false), apAspetto = $state(false), apPos = $state(false), apNote = $state(false), apCerca = $state(false);
   // Foto scattata ma non salvata: la eliminiamo
   onDestroy(() => { if (!salvato && fotoId && fotoId !== fotoIniziale) eliminaFoto(fotoId); });
 </script>
 
-<form onsubmit={salva}>
-  <div class="testa">
-    <div class="num">{numero || '?'}</div>
-    <div class="tt"><h2 class="titolo" style="margin:0">{es ? 'Modifica scatola' : 'Nuova scatola'}</h2>{#if dove}<div class="dove">{dove}</div>{/if}</div>
-  </div>
-  {#if errore}<div class="errore">{errore}</div>{/if}
-
-  <label class="campo"><span>Scritta sopra la scatola</span><input bind:value={scritta} placeholder="es. Natale, Cavi" /></label>
-
-  {#if !es}
-    <div class="campo">
-      <span>Cosa contiene</span>
-      {#if cose.length}
-        <div class="scelte">
-          {#each cose as c, i}<button type="button" class="on" onclick={() => (cose = cose.filter((_, k) => k !== i))} aria-label="Togli {c}">{c} <Icona n="x" s={14} /></button>{/each}
-        </div>
-      {/if}
-      <div class="nuova-cosa">
-        <input bind:value={cosa} placeholder="Aggiungi: es. 3 lampadine" aria-label="Cosa contiene" enterkeyhint="enter"
-          onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); aggiungiCosa(); } }} />
-        <button type="button" onclick={aggiungiCosa} disabled={!cosa.trim()} aria-label="Aggiungi"><Icona n="piu" s={20} /></button>
-      </div>
-    </div>
+<Scheda etichetta="Scatola" numero={numero || '?'} bind:nome={scritta} segnaposto="Scritta: es. Natale" {stato} nuovo={!es} bind:errore onsalva={salva} {dopo} onelimina={elimina} nomeElimina="scatola"
+  sotto={[es ? doveBreve(es.id) : dove, n === 0 ? 'vuota' : n === 1 ? '1 cosa' : `${n} cose`].filter(Boolean).join(' · ')}>
+  <!-- il contenuto è il cuore della scatola: sempre in vista -->
+  {#if es}<ListaContenuto scatolaId={es.id} />
+  {:else if cose.length}
+    <div class="scelte">{#each cose as c, i}<button type="button" class="on" onclick={() => (cose = cose.filter((_, k) => k !== i))} aria-label="Togli {c}">{c} <Icona n="x" s={14} /></button>{/each}</div>
   {/if}
 
-  <details class="extra">
-    <summary>Foto, misure, forma e altro</summary>
-    <label class="campo" style="max-width:140px"><span>Numero</span><input type="number" inputmode="numeric" min="1" bind:value={numero} /></label>
-    <FotoInput bind:fotoId />
-    <div class="riga-campi">
-      <label class="campo"><span>Largh. cm</span><input type="number" inputmode="numeric" bind:value={larghezza} /></label>
-      <label class="campo"><span>Prof. cm</span><input type="number" inputmode="numeric" bind:value={profondita} /></label>
-      <label class="campo"><span>Alt. cm</span><input type="number" inputmode="numeric" bind:value={altezza} /></label>
-    </div>
-    <div class="campo"><span>Forma</span>
-      <div class="scelte">{#each FORME as [f, n]}<button type="button" class:on={forma === f} onclick={() => (forma = f)}>{n}</button>{/each}</div>
-        <label style="display:flex;align-items:center;gap:10px;margin-top:10px;font-weight:600"><input type="checkbox" bind:checked={sacco} style="width:22px;height:22px;accent-color:var(--accent)" /> È un sacco (morbido, di qualunque forma)</label>
-    </div>
-    <div class="campo"><span>Materiale</span>
-      <div class="scelte">{#each MATERIALI as m}<button type="button" class:on={materiale === m} onclick={() => (materiale = m)}>{NOME_MATERIALE[chiaveMat]?.[m] ?? m}</button>{/each}</div>
-    </div>
-    <div class="riga-campi">
-      <label class="campo"><span>Categoria</span><input bind:value={categoria} list="categorie" placeholder="es. Elettrico" /></label>
-    </div>
+  <Sezione icona="cubo" titolo="Tipo" riass={(FORME.find((f) => f[0] === forma)?.[1] ?? '') + (sacco ? ', sacco' : '')} bind:aperta={apTipo}>
+    <Scelte voci={FORME} valore={forma} onscegli={(f) => cambiaForma(f, sacco)} />
+    <label class="interr"><span>È un sacco<small>morbido, di qualunque forma</small></span><input type="checkbox" class="interruttore" checked={sacco} onchange={(e) => cambiaForma(forma, (e.target as HTMLInputElement).checked)} /></label>
+  </Sezione>
+
+  <Sezione icona="righello" titolo="Misure" riass="{larghezza || DIM_SCATOLA.l} × {profondita || DIM_SCATOLA.p} × {altezza || DIM_SCATOLA.h} cm" bind:aperta={apMisure}>
+    <Misure l={larghezza} p={profondita} h={altezza} tipiche={DIM_SCATOLA} onset={(k, v) => { if (k === 'l') larghezza = v; else if (k === 'p') profondita = v; else altezza = v; }} />
+  </Sezione>
+
+  <Sezione icona="pennello" titolo="Aspetto" riass={NOME_MATERIALE[chiaveMat]?.[materiale] ?? materiale} bind:aperta={apAspetto}>
+    <Scelte titolo="Materiale" voci={MATERIALI.map((m) => [m, NOME_MATERIALE[chiaveMat]?.[m] ?? m] as const)} valore={materiale} onscegli={(m) => (materiale = m)} />
     <SceltaColore bind:valore={colore} />
-    <datalist id="categorie">{#each categorie as c}<option value={c}></option>{/each}</datalist>
+  </Sezione>
+
+  <Sezione icona="punto" titolo="Posizione" bind:aperta={apPos}>
+    <div class="azioni">
+      {#if es}<button type="button" class="btn" onclick={() => tagliaPer('scatola', es.id, magazzinoDi(es.id))}><Icona n="croce" s={18} /> Sposta</button>{/if}
+      <button type="button" class="btn" onclick={gira}><Icona n="gira" s={18} /> Gira</button>
+    </div>
+  </Sezione>
+
+  <Sezione icona="nota" titolo="Foto e note" riass={note.trim().split('\n')[0] || (fotoId ? 'c\'è una foto' : '')} bind:aperta={apNote}>
+    <FotoInput bind:fotoId />
     <label class="campo"><span>Note</span><textarea bind:value={note}></textarea></label>
-  </details>
+  </Sezione>
 
-  <div class="azioni">
-    <button type="button" class="btn" onclick={chiudi} style="flex:0 1 auto">Annulla</button>
-    <button type="submit" class="btn primario">{es ? 'Salva' : 'Crea scatola'}</button>
-  </div>
-  {#if es}<button type="button" class="btn pericolo largo" style="margin-top:8px" onclick={elimina}>Elimina scatola</button>{/if}
-</form>
-
-<style>
-  .testa { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
-  .num { flex: none; min-width: 52px; height: 52px; padding: 0 8px; border-radius: 15px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-size: 24px; font-weight: 800; }
-  .tt { min-width: 0; }
-  .dove { font-size: 14px; color: var(--ink2); }
-  .nuova-cosa { display: flex; gap: 8px; }
-  .nuova-cosa input { flex: 1; min-width: 0; }
-  .nuova-cosa button { flex: none; width: 50px; border: 0; border-radius: 14px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; }
-  .nuova-cosa button:disabled { background: var(--fill); color: var(--ink3); }
-</style>
+  <Sezione icona="cerca" titolo="Ricerca" riass={[`numero ${numero}`, categoria].filter(Boolean).join(' · ')} bind:aperta={apCerca}>
+    <div class="riga-c"><span>Numero<small>unico in tutti i magazzini</small></span><Contatore nome="Numero" min={1} valore={numero} onset={(v) => (numero = v)} /></div>
+    <label class="campo"><span>Categoria</span><input bind:value={categoria} list="categorie" placeholder="es. Elettrico" /></label>
+    <datalist id="categorie">{#each categorie as c}<option value={c}></option>{/each}</datalist>
+  </Sezione>
+  {#snippet barra()}<BarraAggiungi bind:this={barraAgg} scatolaId={es?.id} subito={aggiungi} ontesto={es ? undefined : (t) => (cose = [...cose, t])} />{/snippet}
+</Scheda>
